@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup,fireEvent,screen,waitFor } from '@testing-library/react';
+import { cleanup,fireEvent,screen,waitFor,within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Operation } from '../types';
@@ -103,6 +103,31 @@ describe('History',()=>{
     fireEvent.change(screen.getByLabelText('Cerca nei movimenti'),{target:{value:'stipendio'}});
     expect(screen.getByText('Distribuzione')).toBeInTheDocument();
     expect(screen.queryByText('Trasferimento')).not.toBeInTheDocument();
+  });
+
+  it('shows amount and share of every bucket when a distribution is opened',async()=>{
+    apiMock.mockImplementation((path:string)=>{
+      if(path==='/dashboard')return Promise.resolve({totalCents:'0',monthlyChangeCents:'0',buckets:[]});
+      if(path.startsWith('/operations?'))return Promise.resolve({operations,hasMore:false,availableYears:[2026]});
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    renderHistory();
+
+    const toggle=await screen.findByRole('button',{name:/Distribuzione/});
+    expect(toggle).toHaveAttribute('aria-expanded','false');
+    expect(screen.queryByRole('region',{name:'Dettaglio distribuzione'})).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded','true');
+    const detail=screen.getByRole('region',{name:'Dettaglio distribuzione'});
+    const rows=within(detail).getAllByRole('listitem');
+    expect(rows.map(row=>row.textContent)).toEqual(['Risparmi83,3%€750,00','Spese16,7%€150,00']);
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('region',{name:'Dettaglio distribuzione'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:/Trasferimento/})).not.toBeInTheDocument();
   });
 
   it('starts filtered on the bucket opened from its detail page',async()=>{

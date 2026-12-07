@@ -27,15 +27,18 @@ export function Trends(){
   const months=data?.months??emptyMonths;
   const [range,setRange]=useState<Range>('12');
   const [selected,setSelected]=useState('');
-  const activeIndex=Math.max(0,selected?months.findIndex(month=>month.month===selected):months.length-1);
+  // The visible window always ends on the latest month: picking a bar only moves the detail,
+  // it never hides the months around it.
+  const start=Math.max(0,months.length-(range==='all'?months.length:Number(range)));
+  const selectedIndex=selected?months.findIndex(month=>month.month===selected):-1;
+  const activeIndex=selectedIndex>=start?selectedIndex:months.length-1;
   const active=months[activeIndex];
   const view=useMemo(()=>{
     if(!active)return null;
-    const length=range==='all'?activeIndex+1:Number(range);
-    const start=Math.max(0,activeIndex-length+1);
-    const visibleMonths=months.slice(start,activeIndex+1);
+    const visibleMonths=months.slice(start);
+    const periodMonths=months.slice(start,activeIndex+1);
     const previous=activeIndex>0?months[activeIndex-1]:undefined;
-    const first=visibleMonths[0]!;
+    const first=periodMonths[0]!;
     const activeTotal=BigInt(active.totalCents);
     const monthChange=previous?activeTotal-BigInt(previous.totalCents):null;
     const periodChange=activeTotal-BigInt(first.totalCents);
@@ -58,9 +61,9 @@ export function Trends(){
       const before=previousBalances.get(bucket.id);
       return {bucket,balance,share:includedTotal>0n?Number(balance*1000n/includedTotal)/10:0,delta:before===undefined?null:balance-before};
     }).sort((a,b)=>b.balance>a.balance?1:b.balance<a.balance?-1:0);
-    const spanMonths=visibleMonths.length;
+    const spanMonths=periodMonths.length;
     return {visibleMonths,previous,monthChange,periodChange,periodPercent:percentChange(BigInt(first.totalCents),activeTotal),best,bars,composition,spanMonths,averageChange:spanMonths>1?periodChange/BigInt(spanMonths-1):null};
-  },[active,activeIndex,months,range]);
+  },[active,activeIndex,months,start]);
 
   const header=<header className={mobile?'screen-head':'desk-head'}><h1>Andamento</h1><div className="pills mono-pills" role="group" aria-label="Periodo">{ranges.map(item=><button key={item.value} type="button" aria-pressed={range===item.value} onClick={()=>setRange(item.value)}>{item.label}</button>)}</div></header>;
   if(isLoading)return <div className="screen">{header}<div className="skeleton card"/></div>;
@@ -69,7 +72,7 @@ export function Trends(){
   const changeTone=(value:bigint|null)=>value===null?'':value>=0n?'pos':'neg';
   const chip=view.periodPercent!==null&&view.spanMonths>1&&<span className="lime-chip">{formatPercent(view.periodPercent)} {view.spanMonths}m</span>;
   const chart=<>
-    <div className="trend-bars" role="group" aria-label={`Patrimonio mensile da ${formatMonth(view.visibleMonths[0]!.month)} a ${formatMonth(active.month)}`}>
+    <div className="trend-bars" role="group" aria-label={`Patrimonio mensile da ${formatMonth(view.visibleMonths[0]!.month)} a ${formatMonth(view.visibleMonths[view.visibleMonths.length-1]!.month)}`}>
       {view.bars.map(({month,height})=><button type="button" key={month.month} className={`trend-bar${month.month===active.month?' on':''}`} onClick={()=>setSelected(month.month)} aria-label={`${formatMonth(month.month)}: ${formatEuro(month.totalCents,hidden)}`} aria-pressed={month.month===active.month}>
         {!mobile&&<span className="mono trend-bar-value">{hidden?'••':compactThousands(BigInt(month.totalCents))}</span>}
         <span className="trend-bar-fill" style={{height:`${height}%`}}/>
