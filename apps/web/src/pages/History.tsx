@@ -1,13 +1,13 @@
-import { memo,useEffect,useMemo,useRef,useState } from 'react';
+import { memo,useEffect,useId,useMemo,useRef,useState } from 'react';
 import { useInfiniteQuery,useQuery } from '@tanstack/react-query';
-import { ChevronLeft,ChevronRight,Clock3,GitFork,PencilLine,Scale,Search,SlidersHorizontal,ArrowRightLeft,X } from 'lucide-react';
+import { ChevronDown,ChevronLeft,ChevronRight,Clock3,GitFork,PencilLine,Scale,Search,SlidersHorizontal,ArrowRightLeft,X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { formatEuro } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { formatOperationAmount,operationDay,operationTime,summarizeOperation } from '../lib/operations';
 import { useMobileLayout } from '../lib/useMobileLayout';
-import type { Dashboard,Operation } from '../types';
+import type { Dashboard,Operation,OperationEntry } from '../types';
 import { SelectControl } from '../components/SelectControl';
 import { Modal } from '../components/Modal';
 
@@ -152,24 +152,52 @@ export function History(){
 }
 
 const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:{operation:Operation;hidden:boolean;desktop:boolean;colors:Map<string,string>}){
+  const [expanded,setExpanded]=useState(false);
+  const detailId=useId();
   const summary=summarizeOperation(operation,hidden);
   const day=operationDay(operation.occurredAt);
   const Icon=icons[operation.kind];
   const distribution=operation.kind==='distribution';
   const recipients=operation.entries.filter(entry=>BigInt(entry.amountCents)>0n);
-  return <article className="op">
+  const head=<>
+    <div className="op-title"><Icon className="i16 mu" aria-hidden="true"/><strong>{summary.title}</strong>{distribution&&<ChevronDown className="i16 mu op-chevron" aria-hidden="true"/>}</div>
+    <p className="op-sub">{summary.subtitle}</p>
+    {distribution&&(desktop
+      ?<div className="op-entries" aria-label="Bucket destinatari">{recipients.map(entry=><span key={entry.bucketId} className="mono op-entry"><span>{entry.bucketName}</span> {formatEuro(entry.amountCents,hidden,{sign:true})}</span>)}</div>
+      :<div className="op-bar" role="img" aria-label={`Bucket destinatari: ${recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', ')}`}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}
+  </>;
+  return <article className={`op${expanded?' expanded':''}`}>
     <div className="op-date"><div className="mono op-day">{day.day}</div><div className="cap">{day.month}{desktop?` · ${operationTime(operation.occurredAt)}`:''}</div></div>
     {!desktop&&<span className="op-divider" aria-hidden="true"/>}
-    <div className="op-main">
-      <div className="op-title"><Icon className="i16 mu" aria-hidden="true"/><strong>{summary.title}</strong></div>
-      <p className="op-sub">{summary.subtitle}</p>
-      {distribution&&(desktop
-        ?<div className="op-entries" aria-label="Bucket destinatari">{recipients.map(entry=><span key={entry.bucketId} className="mono op-entry"><span>{entry.bucketName}</span> {formatEuro(entry.amountCents,hidden,{sign:true})}</span>)}</div>
-        :<div className="op-bar" role="img" aria-label={`Bucket destinatari: ${recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', ')}`}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}
-    </div>
+    {distribution
+      ?<button type="button" className="op-main op-toggle" aria-expanded={expanded} aria-controls={detailId} onClick={()=>setExpanded(value=>!value)}>{head}</button>
+      :<div className="op-main">{head}</div>}
     <div className={`mono op-amount ${summary.tone}`}>{formatOperationAmount(summary,hidden)}</div>
+    {distribution&&expanded&&<DistributionDetail id={detailId} recipients={recipients} hidden={hidden} colors={colors}/>}
   </article>;
 });
+
+/** How a distribution was split: amount and share of the distributed total for every recipient bucket. */
+function DistributionDetail({id,recipients,hidden,colors}:{id:string;recipients:OperationEntry[];hidden:boolean;colors:Map<string,string>}){
+  const total=recipients.reduce((sum,entry)=>sum+BigInt(entry.amountCents),0n);
+  const rows=recipients.map(entry=>{
+    const amount=BigInt(entry.amountCents);
+    return {entry,amount,share:distributionShare(amount,total)};
+  }).sort((a,b)=>b.amount>a.amount?1:b.amount<a.amount?-1:0);
+  return <div className="op-detail" id={id} role="region" aria-label="Dettaglio distribuzione">
+    <ul className="op-detail-rows">{rows.map(({entry,amount,share})=><li key={entry.bucketId} className="op-detail-row">
+      <span className="comp-name"><i className="dot" style={{background:colors.get(entry.bucketId)??'var(--ink)'}}/>{entry.bucketName}</span>
+      <span className="mono mu op-detail-share">{share.toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1})}%</span>
+      <span className="mono op-detail-amount">{formatEuro(amount,hidden)}</span>
+    </li>)}</ul>
+  </div>;
+}
+
+/** Share of the total as a percentage rounded to one decimal, computed on integer cents. */
+function distributionShare(amount:bigint,total:bigint){
+  if(total<=0n)return 0;
+  return Number((amount*2000n/total+1n)/2n)/10;
+}
 
 /** Page indexes to show: first, last and the neighbours of the current one, with gaps as null. */
 function pageNumbers(current:number,total:number):(number|null)[]{

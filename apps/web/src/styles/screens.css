@@ -713,6 +713,7 @@
 }
 .op {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
@@ -786,6 +787,45 @@
 .op-entry span {
   font-family: var(--font);
   letter-spacing: 0;
+}
+.op-toggle {
+  display: block;
+  text-align: left;
+}
+.op-chevron {
+  margin-left: auto;
+  transition: transform 0.15s ease;
+}
+.op-toggle[aria-expanded="true"] .op-chevron {
+  transform: rotate(180deg);
+}
+.op-detail {
+  flex-basis: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--ln);
+}
+.op-detail-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.op-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.op-detail-share {
+  min-width: 52px;
+  text-align: right;
+}
+.op-detail-amount {
+  min-width: 84px;
+  text-align: right;
 }
 .op-amount {
   flex: none;
@@ -1780,6 +1820,12 @@
 }
 .op-table .op-amount {
   font-size: 16px;
+}
+.op-table .op-detail {
+  grid-column: 2 / -1;
+}
+.op-table .op-detail-row {
+  font-size: 14px;
 }
 .month-pill {
   display: inline-flex;
