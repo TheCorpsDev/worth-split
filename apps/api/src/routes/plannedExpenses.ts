@@ -5,6 +5,7 @@ import { pool } from '../db/pool.js';
 import { sendDomainError } from '../http/errors.js';
 import { monthSchema, positiveCentsSchema } from '../http/validation.js';
 import { recordOperation } from '../services/ledger.js';
+import type { BucketType } from '../services/bucketTypes.js';
 
 const id = z.string().uuid();
 const datePattern = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/;
@@ -89,7 +90,7 @@ type ActiveExpenseRow = {
   bucketName: string;
   bucketIcon: string;
   bucketColor: string;
-  bucketType: 'spending' | 'saving' | 'investment' | 'other';
+  bucketType: BucketType;
   amountCents: string;
   occurrenceAmountCents: string | null;
   occurrenceDueDate: string | null;

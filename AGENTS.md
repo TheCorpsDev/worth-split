@@ -23,6 +23,10 @@
 - Per una spesa stimata aperta, il valore **da pagare** è il residuo `max(stima − addebiti già registrati, 0)`. Il riepilogo, il dettaglio per bucket e l'ordinamento usano il residuo; la card mostra il residuo in grande e, con un pallino verde, il totale già registrato. Non usare l'importo iniziale al posto del residuo in questi punti.
 - Non eliminare un bucket che abbia spese pianificate attive: l'API restituisce `BUCKET_HAS_ACTIVE_PLANNED_EXPENSES`.
 
+## Tipi di bucket
+
+- Il tipo (`spending`, `saving`, `goal`, `investment`, `pension`, `cash`, `other`) è solo un'etichetta con icona e colore di partenza: non cambia saldi, totali o calcoli. L'elenco vive in `apps/api/src/services/bucketTypes.ts` e in `apps/web/src/lib/bucketTypes.ts`; un test verifica che coincida con l'enum `bucket_type` delle migrazioni. Per aggiungerne uno serve `ALTER TYPE bucket_type ADD VALUE` in una nuova migrazione (compatibile all'indietro) più i due elenchi.
+
 ## Logo dei bucket
 
 - Il logo è opzionale (`logo`, `logo_mime`, `logo_updated_at` su `buckets`), solo raster, massimo 64 KB. Nei JSON compare solo `logoVersion`; l'immagine si legge da `GET /api/buckets/:id/logo`, riservato al proprietario (nessuna eccezione per l'amministratore).
