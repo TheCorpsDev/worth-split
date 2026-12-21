@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
 import { recordOperation } from '../services/ledger.js';
+import { BUCKET_TYPES } from '../services/bucketTypes.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { canonicalInstitution, institutionFields } from '../services/institutions.js';
@@ -12,7 +13,7 @@ const id = z.string().uuid();
 const bucketInput = z.object({
   name: z.string().trim().min(1).max(60),
   description: z.string().trim().max(300).nullish(),
-  type: z.enum(['spending', 'saving', 'investment', 'other']),
+  type: z.enum(BUCKET_TYPES),
   icon: z.string().trim().min(1).max(30),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   monthlyTargetCents: centsSchema.nullish(),

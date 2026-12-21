@@ -19,7 +19,7 @@ import { AdjustForm } from '../components/AdjustForm';
 
 type Mode='add'|'subtract'|'set';
 const modeLabels:Record<Mode,string>={add:'Aggiungi',subtract:'Sottrai',set:'Imposta'};
-const typeLabels:Record<Bucket['type'],string>={spending:'Spesa',saving:'Risparmio',investment:'Investimento',other:'Altro'};
+const typeLabels:Record<Bucket['type'],string>={spending:'Spesa',saving:'Risparmio',goal:'Obiettivo',investment:'Investimento',pension:'Pensione',cash:'Contanti',other:'Altro'};
 
 export function BucketDetail(){
   const {id}=useParams();

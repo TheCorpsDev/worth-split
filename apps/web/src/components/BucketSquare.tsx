@@ -1,9 +1,9 @@
-import { Box,PiggyBank,TrendingUp,Wallet } from 'lucide-react';
+import { Banknote,Box,Hourglass,PiggyBank,Target,TrendingUp,Wallet } from 'lucide-react';
 import type { BucketLogo } from '../lib/bucketLogo';
 import { useLogoTone } from '../lib/logoTone';
 import type { Bucket } from '../types';
 
-const icons={spending:Wallet,saving:PiggyBank,investment:TrendingUp,other:Box} as const;
+const icons={spending:Wallet,saving:PiggyBank,goal:Target,investment:TrendingUp,pension:Hourglass,cash:Banknote,other:Box} as const;
 
 /**
  * Solid square in the bucket colour with its type icon. With a logo the square

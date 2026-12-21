@@ -8,6 +8,7 @@ import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogo,bucketLogoUrl,logoBackgroundLabels,logoBackgrounds,prepareLogo } from '../../lib/bucketLogo';
 import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/institutions';
+import { bucketTypeDefaults,bucketTypeLabels,bucketTypes } from '../../lib/bucketTypes';
 import { SelectControl } from '../../components/SelectControl';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { BucketSquare } from '../../components/BucketSquare';
@@ -18,14 +19,6 @@ import type { Bucket,Dashboard,LogoBackground,ManagedPlannedExpense,ProductType 
 import { SettingsPanel } from './SettingsPanel';
 
 const LIST_PATH='/impostazioni/bucket';
-const types:Bucket['type'][]=['spending','saving','investment','other'];
-const bucketTypeLabels:Record<Bucket['type'],string>={spending:'Spese',saving:'Risparmio',investment:'Investimento',other:'Altro'};
-const typeDefaults:Record<Bucket['type'],{icon:string;color:string}>={
-  spending:{icon:'💳',color:'#F27A65'},
-  saving:{icon:'💰',color:'#8B7CF6'},
-  investment:{icon:'📈',color:'#3AAED8'},
-  other:{icon:'✨',color:'#E6A44A'},
-};
 
 function useDashboard(){
   return useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
@@ -118,7 +111,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const navigate=useNavigate();
   const [name,setName]=useState(bucket?.name??'');
   const [type,setType]=useState<Bucket['type']>(bucket?.type??'spending');
-  const [color,setColor]=useState(bucket?.color??typeDefaults.spending.color);
+  const [color,setColor]=useState(bucket?.color??bucketTypeDefaults.spending.color);
   // undefined: logo unchanged; a data URL: new logo; null: logo removed.
   const [logo,setLogo]=useState<string|null|undefined>(undefined);
   const [suggested,setSuggested]=useState<string|null>(null);
@@ -157,7 +150,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   function chooseType(next:Bucket['type']){
     setType(next);
     // A new bucket follows the type's default colour until one is picked.
-    if(!bucket)setColor(typeDefaults[next].color);
+    if(!bucket)setColor(bucketTypeDefaults[next].color);
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -168,7 +161,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       name:name.trim(),
       description:String(form.get('description')??'').trim()||null,
       type,
-      icon:bucket?.icon??typeDefaults[type].icon,
+      icon:bucket?.icon??bucketTypeDefaults[type].icon,
       color,
       monthlyTargetCents:bucket?.monthlyTargetCents??null,
       institution:institution.trim()||null,
@@ -195,7 +188,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>{setName(event.target.value);setNameError(false)}} aria-invalid={nameError||undefined} placeholder="Es. Fondo emergenza" maxLength={60} enterKeyHint="next"/></span></label>
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
-      <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{types.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+      <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">

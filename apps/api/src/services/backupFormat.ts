@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
+import { BUCKET_TYPES } from './bucketTypes.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
@@ -54,7 +55,7 @@ const bucketSchema=z.object({
   legacyId:uuid,
   name:z.string().min(1).max(60),
   description:z.string().max(300).nullable(),
-  type:z.enum(['spending','saving','investment','other']),
+  type:z.enum(BUCKET_TYPES),
   balanceCents:cents,
   currency:z.literal('EUR'),
   icon:z.string().min(1).max(30),

@@ -5,13 +5,12 @@ import { api,newKey } from '../lib/api';
 import { eurosToCents,formatMoney,sanitizeDecimalInput } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
+import { bucketTypeLabels,bucketTypes } from '../lib/bucketTypes';
 import type { Bucket } from '../types';
 import { Modal } from './Modal';
 import { BucketSquare } from './BucketSquare';
 import { BucketColorPicker } from './BucketColorPicker';
 
-const types:Bucket['type'][]=['spending','saving','investment','other'];
-const labels:Record<Bucket['type'],string>={spending:'Spese',saving:'Risparmio',investment:'Investimento',other:'Altro'};
 export function AdjustForm({bucket,onClose,initialView='adjust',initialDelete=false,manage=true}:{bucket:Bucket;onClose:()=>void;initialView?:'adjust'|'edit';initialDelete?:boolean;manage?:boolean}){
   const {hidden}=useAmountPrivacy();
   const qc=useQueryClient();
@@ -44,7 +43,7 @@ export function AdjustForm({bucket,onClose,initialView='adjust',initialDelete=fa
   if(view==='edit')return <Modal title="Modifica bucket" onClose={onClose}><form className="stack" onSubmit={submitEdit}>
     <label>Nome<input name="name" defaultValue={bucket.name} maxLength={60} required data-auto-focus enterKeyHint="next"/></label>
     <label>Descrizione<textarea name="description" defaultValue={bucket.description??''} maxLength={300}/></label>
-    <fieldset><legend>Tipo</legend><div className="choice-row">{types.map(type=><button type="button" className={editType===type?'choice selected':'choice'} onClick={()=>setEditType(type)} key={type}><BucketSquare type={type} color={editColor} size={34}/><strong>{labels[type]}</strong></button>)}</div></fieldset>
+    <fieldset><legend>Tipo</legend><div className="choice-row">{bucketTypes.map(type=><button type="button" className={editType===type?'choice selected':'choice'} onClick={()=>setEditType(type)} key={type}><BucketSquare type={type} color={editColor} size={34}/><strong>{bucketTypeLabels[type]}</strong></button>)}</div></fieldset>
     <fieldset><legend>Colore</legend><BucketColorPicker value={editColor} onChange={setEditColor}/></fieldset>
     {(error||update.isError)&&<p className="form-error">{error||'Impossibile salvare le modifiche.'}</p>}
     <div className="edit-actions"><button type="button" className="secondary" onClick={()=>{if(initialView==='edit')onClose();else{setView('adjust');setError('')}}}>Annulla</button><button className="primary" disabled={update.isPending}>{update.isPending?'Salvataggio…':'Salva modifiche'}</button></div>

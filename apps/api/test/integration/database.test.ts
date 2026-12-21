@@ -43,7 +43,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
       buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black',
-        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
+        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'pension', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
