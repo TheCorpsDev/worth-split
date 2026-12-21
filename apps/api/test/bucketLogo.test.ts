@@ -66,7 +66,7 @@ describe('bucket logo routes',()=>{
     const app=await createApp();
     const response=await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:input});
     expect(response.statusCode).toBe(204);
-    expect(queryMock.mock.calls[0]?.[1]?.slice(8)).toEqual([false,null,null]);
+    expect(queryMock.mock.calls[0]?.[1]?.slice(8,11)).toEqual([false,null,null]);
     await app.close();
   });
 
@@ -74,9 +74,9 @@ describe('bucket logo routes',()=>{
     queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
     const app=await createApp();
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,logo:dataUrl('image/png',png)}});
-    expect(queryMock.mock.calls[0]?.[1]?.slice(8)).toEqual([true,png,'image/png']);
+    expect(queryMock.mock.calls[0]?.[1]?.slice(8,11)).toEqual([true,png,'image/png']);
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,logo:null}});
-    expect(queryMock.mock.calls[1]?.[1]?.slice(8)).toEqual([true,null,null]);
+    expect(queryMock.mock.calls[1]?.[1]?.slice(8,11)).toEqual([true,null,null]);
     await app.close();
   });
 
@@ -96,7 +96,7 @@ describe('bucket logo routes',()=>{
     const app=await createApp();
     const response=await app.inject({method:'POST',url:'/api/buckets',payload:{...input,logo:dataUrl('image/jpeg',jpeg)}});
     expect(response.statusCode).toBe(201);
-    expect(queryMock.mock.calls[1]?.[1]?.slice(-2)).toEqual([jpeg,'image/jpeg']);
+    expect(queryMock.mock.calls[1]?.[1]?.slice(8,10)).toEqual([jpeg,'image/jpeg']);
     await app.close();
   });
 });

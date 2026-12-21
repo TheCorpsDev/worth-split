@@ -500,6 +500,103 @@
 .bucket-preview-amount .dec {
   opacity: 0.55;
 }
+.where-field .select-trigger {
+  min-height: 54px;
+  border-color: transparent;
+  background: var(--sf);
+}
+.institution-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 10px;
+  border-radius: 20px;
+  background: var(--sf);
+}
+.institution-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.institution-head small,
+.institution-buckets small {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.institution-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--bg);
+  color: var(--mu);
+}
+.institution-mark svg {
+  width: 20px;
+  height: 20px;
+}
+.institution-buckets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.institution-buckets a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.institution-buckets a:hover {
+  background: var(--bg);
+}
+.institution-check {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.institution-check .cap {
+  display: block;
+}
+.institution-check .field-note {
+  padding: 0;
+}
+.institution-actual {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.institution-actions {
+  display: flex;
+  gap: 14px;
+}
+.institution-actions .text-btn,
+.institution-card > .text-btn {
+  padding: 0;
+}
+.institution-card > .text-btn {
+  align-self: flex-start;
+}
 .logo-field {
   display: flex;
   align-items: center;

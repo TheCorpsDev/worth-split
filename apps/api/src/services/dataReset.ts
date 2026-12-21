@@ -10,6 +10,9 @@ export async function resetUserData(client: PoolClient, userId: string, mode: Da
   // Operations already lock their buckets before changing a balance. Taking
   // the same locks makes a reset wait for in-flight balance changes.
   await client.query('SELECT id FROM buckets WHERE user_id=$1 ORDER BY id FOR UPDATE', [userId]);
+  // A balance read at an institution is compared against bucket balances, which
+  // both reset modes discard, so it would only be stale.
+  await client.query('DELETE FROM institution_checks WHERE user_id=$1', [userId]);
 
   if (mode === 'total') {
     await client.query('DELETE FROM planned_expense_payments WHERE user_id=$1', [userId]);

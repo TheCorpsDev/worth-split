@@ -18,6 +18,8 @@ const operationNames: Record<string, string> = {
   'DELETE /api/buckets/:id': 'bucket.archive',
   'PUT /api/buckets/order': 'bucket.order.update',
   'POST /api/buckets/:id/adjust': 'bucket.adjust',
+  'GET /api/institutions': 'institution.list',
+  'PUT /api/institutions/check': 'institution.check.update',
   'POST /api/transfers': 'funds.transfer',
   'POST /api/distributions': 'funds.distribute',
   'POST /api/rebalances': 'funds.rebalance',

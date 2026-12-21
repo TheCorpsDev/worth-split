@@ -5,6 +5,7 @@ import { requireAuth } from '../auth.js';
 import { recordOperation } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
+import { canonicalInstitution, institutionFields } from '../services/institutions.js';
 import { BUCKET_LOGO_MAX_DATA_URL_LENGTH, BucketLogoError, bucketLogoVersionColumn, parseBucketLogo } from '../services/bucketLogo.js';
 
 const id = z.string().uuid();
@@ -17,6 +18,7 @@ const bucketInput = z.object({
   monthlyTargetCents: centsSchema.nullish(),
   // Absent: keep the stored logo (older clients never send it). null: remove it.
   logo: z.string().max(BUCKET_LOGO_MAX_DATA_URL_LENGTH).nullish(),
+  ...institutionFields,
 });
 const adjustment = z.object({
   mode: z.enum(['add', 'subtract', 'set']), amountCents: centsSchema, note: z.string().max(300).optional(), idempotencyKey: z.string().uuid(),
@@ -40,6 +42,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
   app.get('/api/buckets', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query(
       `SELECT id, name, description, type, balance_cents::text AS "balanceCents", currency, icon, color, include_in_total AS "includeInTotal",
+              institution, product_type AS "productType", account_reference AS "accountReference",
               monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt",
               ${bucketLogoVersionColumn}
        FROM buckets WHERE user_id = $1 AND archived_at IS NULL ORDER BY sort_order, created_at`, [request.userId],
@@ -52,10 +55,13 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     let logo: ParsedLogo;
     try { logo = logoChange(input.logo); } catch (error) { const sent = sendLogoError(reply, error); if (sent) return sent; throw error; }
     const order = await pool.query<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM buckets WHERE user_id = $1', [request.userId]);
+    const institution = await canonicalInstitution(pool, request.userId, input.institution ?? null);
     const result = await pool.query(
-      `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END) RETURNING id`,
-      [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime],
+      `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at,
+                            institution, product_type, account_reference)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13) RETURNING id`,
+      [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime,
+        institution, input.productType ?? null, input.accountReference ?? null],
     );
     return reply.code(201).send({ id: result.rows[0]!.id });
   });
@@ -65,14 +71,23 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     const input = bucketInput.parse(request.body);
     let logo: ParsedLogo;
     try { logo = logoChange(input.logo); } catch (error) { const sent = sendLogoError(reply, error); if (sent) return sent; throw error; }
+    // Absent fields keep the stored value; the others replace it (null clears).
+    const institutionSent = input.institution !== undefined;
+    const institution = institutionSent ? await canonicalInstitution(pool, request.userId, input.institution ?? null, bucketId) : null;
     const result = await pool.query(
       `UPDATE buckets SET name=$1, description=$2, type=$3, icon=$4, color=$5, monthly_target_cents=$6,
          logo=CASE WHEN $9::boolean THEN $10::bytea ELSE logo END,
          logo_mime=CASE WHEN $9::boolean THEN $11::text ELSE logo_mime END,
          logo_updated_at=CASE WHEN NOT $9::boolean THEN logo_updated_at WHEN $10::bytea IS NULL THEN NULL ELSE now() END,
+         institution=CASE WHEN $12::boolean THEN $13::text ELSE institution END,
+         product_type=CASE WHEN $14::boolean THEN $15::text ELSE product_type END,
+         account_reference=CASE WHEN $16::boolean THEN $17::text ELSE account_reference END,
          updated_at=now()
        WHERE id=$7 AND user_id=$8 AND archived_at IS NULL RETURNING id`,
-      [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime],
+      [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime,
+        institutionSent, institution,
+        input.productType !== undefined, input.productType ?? null,
+        input.accountReference !== undefined, input.accountReference ?? null],
     );
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });

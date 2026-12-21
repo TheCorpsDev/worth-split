@@ -37,6 +37,11 @@ describe('backup export route',()=>{
         legacyId:'00000000-0000-4000-8000-000000000001',name:'Archivio',description:null,type:'saving',
         balanceCents:'0',currency:'EUR',icon:'piggy-bank',color:'#8B5CF6',monthlyTargetCents:null,sortOrder:0,
         includeInTotal:false,archivedAt:timestamp,createdAt:timestamp,updatedAt:timestamp,
+      },{
+        legacyId:'00000000-0000-4000-8000-000000000002',name:'Libretto',description:null,type:'saving',
+        balanceCents:'1000',currency:'EUR',icon:'piggy-bank',color:'#8B5CF6',monthlyTargetCents:null,sortOrder:1,
+        includeInTotal:true,institution:'Poste',productType:'postal_savings',accountReference:'…1234',
+        archivedAt:null,createdAt:timestamp,updatedAt:timestamp,
       }]},{rows:[{
         legacyId:'00000000-0000-4000-8000-000000000003',kind:'adjustment',note:'Rifornimento',idempotencyKey:null,
         occurredAt:timestamp,createdAt:timestamp,
@@ -55,7 +60,7 @@ describe('backup export route',()=>{
       }]},{rows:[{
         legacyId:'00000000-0000-4000-8000-000000000009',plannedExpenseLegacyId:'00000000-0000-4000-8000-000000000005',
         effectiveMonth:'2026-08-01',includedInEstimatedTotal:false,createdAt:timestamp,updatedAt:timestamp,
-      }]},{rows:[{
+      }]},{rows:[{institution:'Poste',actualBalanceCents:'1000',checkedAt:timestamp}]},{rows:[{
         currency:'EUR',locale:'it-IT',theme:'dark',hideAmounts:true,quickAmountsCents:['5000'],updatedAt:timestamp,
       }]}]);
     queryMock.mockResolvedValue({rows:[]});
@@ -67,6 +72,7 @@ describe('backup export route',()=>{
     expect(backup.format).toBe('worth-split-backup');
     expect(backup.buckets[0]?.archivedAt).toBe(timestamp);
     expect(backup.settings.hideAmounts).toBe(true);
+    expect(backup.institutionChecks).toEqual([{institution:'Poste',actualBalanceCents:'1000',checkedAt:timestamp}]);
     expect(backup.plannedExpenses[0]?.name).toBe('Carburante');
     expect(backup.plannedExpenseOccurrences[0]?.status).toBe('completed');
     expect(backup.plannedExpensePayments[0]?.operationLegacyId).toBe('00000000-0000-4000-8000-000000000003');
@@ -79,7 +85,7 @@ describe('backup export route',()=>{
     expect(queryMock).toHaveBeenCalledOnce();
     const log=queryMock.mock.calls[0];
     expect(String(log?.[0])).toContain('INSERT INTO backup_exports');
-    expect(log?.[1]).toEqual(['00000000-0000-4000-8000-000000000099',false,Buffer.byteLength(response.body),0,1,1,0,19]);
+    expect(log?.[1]).toEqual(['00000000-0000-4000-8000-000000000099',false,Buffer.byteLength(response.body),1,1,1,0,19]);
   });
 
   it('marks password-protected exports in the export log',async()=>{

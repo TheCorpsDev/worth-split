@@ -15,6 +15,7 @@ describe('resetUserData',()=>{
 
     expect(query.mock.calls.map(([sql])=>sql)).toEqual([
       'SELECT id FROM buckets WHERE user_id=$1 ORDER BY id FOR UPDATE',
+      'DELETE FROM institution_checks WHERE user_id=$1',
       'DELETE FROM planned_expense_payments WHERE user_id=$1',
       'DELETE FROM planned_expense_occurrences WHERE user_id=$1',
       'DELETE FROM operations WHERE user_id=$1',
@@ -32,6 +33,7 @@ describe('resetUserData',()=>{
 
     expect(query.mock.calls.map(([sql])=>sql)).toEqual([
       'SELECT id FROM buckets WHERE user_id=$1 ORDER BY id FOR UPDATE',
+      'DELETE FROM institution_checks WHERE user_id=$1',
       'DELETE FROM planned_expense_payments WHERE user_id=$1',
       'DELETE FROM planned_expense_occurrences WHERE user_id=$1',
       'DELETE FROM planned_expenses WHERE user_id=$1',

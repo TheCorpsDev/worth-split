@@ -1,11 +1,12 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { EyeOff,History as HistoryIcon,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
+import { EyeOff,History as HistoryIcon,Landmark,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
+import { placementLabel } from '../lib/institutions';
 import type { Bucket,Dashboard } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { Money } from '../components/Money';
@@ -67,6 +68,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
       <div className="row-between"><h1>{bucket.name}</h1><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
       <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
+      {placementLabel(bucket)&&<div className="mono bucket-hero-meta"><span>{placementLabel(bucket)}</span></div>}
     </section>
     <div className="pills" role="group" aria-label="Tipo di modifica">{(Object.keys(modeLabels) as Mode[]).map(item=><button type="button" key={item} aria-pressed={mode===item} onClick={()=>{setMode(item);key.current=newKey();setError('')}}>{modeLabels[item]}</button>)}</div>
     <AmountEntry label={mode==='set'?'Nuovo saldo':'Importo'} value={amount} onChange={change} prefix={prefix} autoFocus hint={<>Nuovo saldo <span className={next>balance?'pos':next<balance?'neg':''}>{formatEuro(next,hidden)}</span></>}/>
@@ -79,6 +81,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
       <button type="button" className="sheet-option" onClick={()=>setSheet('edit')}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, tipo, colore</small></span></button>
+      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><Landmark aria-hidden="true"/><span>Logo e istituto<small>Dove sono conservati i soldi</small></span></Link>
       <button type="button" className="sheet-option" onClick={()=>visibility.mutate(!bucket.includeInTotal)} disabled={visibility.isPending}>{bucket.includeInTotal?<EyeOff aria-hidden="true"/>:<Power aria-hidden="true"/>}<span>{bucket.includeInTotal?'Escludi dal patrimonio':'Includi nel patrimonio'}<small>{bucket.includeInTotal?'Non conterà nel totale':'Tornerà nel totale'}</small></span></button>
       <Link className="sheet-option" to={`/storico?bucket=${bucket.id}`}><HistoryIcon aria-hidden="true"/><span>Movimenti del bucket</span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>Elimina bucket</span></button>

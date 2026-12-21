@@ -42,7 +42,8 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
-      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') } }, { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
+      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') },
+        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
@@ -62,6 +63,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
         note: 'Pieno', idempotencyKey: randomUUID(), createdAt: timestamp }],
       plannedExpenseEstimatedTotalVisibility: [{ legacyId: randomUUID(), plannedExpenseLegacyId: expense, effectiveMonth: '2026-08-01',
         includedInEstimatedTotal: false, createdAt: timestamp, updatedAt: timestamp }],
+      institutionChecks: [{ institution: 'Poste Italiane', actualBalanceCents: '4800', checkedAt: timestamp }],
       settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], updatedAt: timestamp },
     };
   };
@@ -155,6 +157,50 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${id}`, cookies: owner.cookies, payload: { ...body, logo: null } })).statusCode).toBe(204);
     expect((await app.inject({ method: 'GET', url: `/api/buckets/${id}/logo`, cookies: owner.cookies })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/dashboard', cookies: owner.cookies })).json().buckets[0].logoVersion).toBeNull();
+  });
+
+  it('groups buckets by institution and compares them with the balance read there, without moving money', async () => {
+    const owner = await account();
+    const other = await account();
+    const base = { description: null, type: 'saving', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null };
+    const make = async (cookies: Record<string, string>, name: string, extra: object) => {
+      const response = await app.inject({ method: 'POST', url: '/api/buckets', cookies, payload: { ...base, name, ...extra } });
+      expect(response.statusCode).toBe(201);
+      return response.json().id as string;
+    };
+    const first = await make(owner.cookies, 'Libretto', { institution: 'Poste Italiane', productType: 'postal_savings' });
+    // The same institution typed differently joins the existing group.
+    const second = await make(owner.cookies, 'Viaggi', { institution: '  poste   italiane ' });
+    await make(owner.cookies, 'Contanti', {});
+    await make(other.cookies, 'Estraneo', { institution: 'Poste Italiane' });
+    await pool.query('UPDATE buckets SET balance_cents=10000 WHERE id=$1', [first]);
+    await pool.query('UPDATE buckets SET balance_cents=2500,include_in_total=false WHERE id=$1', [second]);
+
+    const list = async () => (await app.inject({ method: 'GET', url: '/api/institutions', cookies: owner.cookies })).json().institutions;
+    expect(await list()).toMatchObject([{ name: 'Poste Italiane', balanceCents: '12500', bucketCount: 2, actualBalanceCents: null, differenceCents: null }]);
+
+    const check = (institution: string, actualBalanceCents: string | null, cookies = owner.cookies) =>
+      app.inject({ method: 'PUT', url: '/api/institutions/check', cookies, payload: { institution, actualBalanceCents } });
+    expect((await check('Poste Italiane', '12000')).statusCode).toBe(204);
+    // The excluded bucket still counts: the money is at the institution anyway.
+    expect(await list()).toMatchObject([{ actualBalanceCents: '12000', differenceCents: '-500' }]);
+    expect((await check('Poste Italiane', '12500')).statusCode).toBe(204);
+    expect(await list()).toMatchObject([{ differenceCents: '0' }]);
+    expect((await check('Fineco', '1')).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/institutions', cookies: other.cookies })).json().institutions[0].actualBalanceCents).toBeNull();
+
+    // Reconciling never touches balances or the ledger.
+    expect((await pool.query('SELECT balance_cents::text AS b FROM buckets WHERE id=$1', [first])).rows[0].b).toBe('10000');
+    expect((await pool.query('SELECT count(*)::int AS n FROM operations WHERE user_id=$1', [owner.id])).rows[0].n).toBe(0);
+
+    // A bucket that is left alone with no institution drops out; clearing the field keeps the other fields.
+    expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${second}`, cookies: owner.cookies, payload: { ...base, name: 'Viaggi', institution: null } })).statusCode).toBe(204);
+    expect(await list()).toMatchObject([{ bucketCount: 1, balanceCents: '10000', differenceCents: '2500' }]);
+    expect((await check('Poste Italiane', null)).statusCode).toBe(204);
+    expect(await list()).toMatchObject([{ actualBalanceCents: null }]);
+    // Editing without the institution fields (an older client) keeps them.
+    expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${first}`, cookies: owner.cookies, payload: { ...base, name: 'Libretto postale' } })).statusCode).toBe(204);
+    expect((await pool.query('SELECT institution,product_type FROM buckets WHERE id=$1', [first])).rows[0]).toEqual({ institution: 'Poste Italiane', product_type: 'postal_savings' });
   });
 
   it('imports a backup close to the 2 MiB limit in a few seconds', async () => {

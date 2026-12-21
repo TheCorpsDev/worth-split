@@ -1,18 +1,20 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Camera,Check,ImagePlus,Pencil,Plus,Trash2,X } from 'lucide-react';
+import { Camera,Check,ImagePlus,Landmark,Pencil,Plus,Trash2,X } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { formatEuro } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogoUrl,prepareLogo } from '../../lib/bucketLogo';
+import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/institutions';
+import { SelectControl } from '../../components/SelectControl';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { BucketSquare } from '../../components/BucketSquare';
 import { BucketColorPicker } from '../../components/BucketColorPicker';
 import { Modal } from '../../components/Modal';
 import { Money } from '../../components/Money';
-import type { Bucket,Dashboard,ManagedPlannedExpense } from '../../types';
+import type { Bucket,Dashboard,ManagedPlannedExpense,ProductType } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
 
 const LIST_PATH='/impostazioni/bucket';
@@ -49,7 +51,7 @@ export function BucketsPage(){
       </section>
       <div className="manage-list">{buckets.map(bucket=><article className={`manage-row${bucket.includeInTotal?'':' muted'}`} key={bucket.id}>
         <BucketSquare type={bucket.type} color={bucket.color} size={40} logo={bucketLogoUrl(bucket)}/>
-        <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small>{bucketTypeLabels[bucket.type]}{bucket.description?` · ${bucket.description}`:''}</small></span>
+        <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small>{bucketTypeLabels[bucket.type]}{bucket.institution?` · ${bucket.institution}`:''}{bucket.description?` · ${bucket.description}`:''}</small></span>
         <span className="mono manage-amount">{formatEuro(bucket.balanceCents,hidden)}</span>
         <Link className="act-btn" to={`${LIST_PATH}/${bucket.id}`} aria-label={`Modifica ${bucket.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
         <button type="button" className="act-btn neg" onClick={()=>setDeleting(bucket)} aria-label={`Elimina ${bucket.name}`} title="Elimina"><Trash2 aria-hidden="true"/></button>
@@ -101,6 +103,7 @@ export function BucketEditorPage(){
 
 function BucketEditor({bucket}:{bucket?:Bucket}){
   const {hidden}=useAmountPrivacy();
+  const suggestions=knownInstitutions(useDashboard().data?.buckets??[]);
   const qc=useQueryClient();
   const navigate=useNavigate();
   const [name,setName]=useState(bucket?.name??'');
@@ -109,6 +112,8 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   // undefined: logo unchanged; a data URL: new logo; null: logo removed.
   const [logo,setLogo]=useState<string|null|undefined>(undefined);
   const [suggested,setSuggested]=useState<string|null>(null);
+  const [institution,setInstitution]=useState(bucket?.institution??'');
+  const [productType,setProductType]=useState<ProductType|''>(bucket?.productType??'');
   const [logoBusy,setLogoBusy]=useState(false);
   const [logoError,setLogoError]=useState('');
   const fileInput=useRef<HTMLInputElement>(null);
@@ -149,6 +154,9 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       icon:bucket?.icon??typeDefaults[type].icon,
       color,
       monthlyTargetCents:bucket?.monthlyTargetCents??null,
+      institution:institution.trim()||null,
+      productType:productType||null,
+      accountReference:String(form.get('accountReference')??'').trim()||null,
       ...(logo!==undefined&&{logo}),
     });
   }
@@ -184,6 +192,14 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         {suggested&&suggested.toLowerCase()!==color.toLowerCase()&&<button type="button" className="logo-suggest" style={{'--bucket-color':suggested} as React.CSSProperties} onClick={()=>setColor(suggested)}><i aria-hidden="true"/>Usa il colore del logo</button>}
         {logoError&&<p className="form-error" role="alert">{logoError}</p>}
       </div>
+      <fieldset className="field where-field">
+        <legend className="cap">Dove sono i soldi · facoltativo</legend>
+        <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
+        <datalist id="bucket-institutions">{suggestions.map(name=><option value={name} key={name}/>)}</datalist>
+        <SelectControl value={productType} onChange={value=>setProductType(value as ProductType|'')} placeholder="Tipo di prodotto" options={[{value:'',label:'Nessuno'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        <span className="input on-surface"><input name="accountReference" defaultValue={bucket?.accountReference??''} placeholder="Riferimento, es. ultime 4 cifre" aria-label="Riferimento del conto" maxLength={40} autoComplete="off" enterKeyHint="done"/></span>
+        <small className="field-note">Per riconoscere il conto. Non inserire numeri completi di conto o di carta.</small>
+      </fieldset>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{types.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
       <fieldset className="field"><legend className="cap">Colore</legend><BucketColorPicker value={color} onChange={setColor}/></fieldset>
       {save.isError&&<p className="form-error" role="alert">{saveError??(bucket?'Impossibile salvare le modifiche.':'Impossibile creare il bucket.')}</p>}
