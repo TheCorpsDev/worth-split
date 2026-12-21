@@ -1,5 +1,6 @@
 import { beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Mailer } from '../src/services/mailer.js';
+import { inviteEmail,setEmailBrandOrigin } from '../src/services/passwordLinks.js';
 import { findStaleReminderRecipients,runStaleReminders,staleReminderEmail,STALE_DAYS } from '../src/services/reminders.js';
 
 const recipient={userId:'00000000-0000-4000-8000-000000000002',email:'anna@example.it',firstName:'Anna'};
@@ -17,6 +18,22 @@ describe('stale reminder e-mail',()=>{
     expect(mail.text).toContain('Impostazioni → Notifiche');
     expect(mail.text+mail.html+mail.subject).not.toContain('€');
     expect(mail.html).toContain('href="https://app.example.it"');
+  });
+  it('shows the app wordmark as header, and no spare link under the button',()=>{
+    setEmailBrandOrigin('https://app.example.it/');
+    try{
+      const mail=staleReminderEmail(recipient,'https://app.example.it');
+      expect(mail.html).toContain('<img src="https://app.example.it/branding/email-wordmark.png"');
+      expect(mail.html).toContain('alt="WorthSplit"');
+      expect(mail.html).not.toContain('Se il pulsante non funziona');
+      // Links that carry a token keep the text fallback.
+      expect(inviteEmail(recipient,'https://app.example.it/reimposta-password#token=abc').html).toContain('Se il pulsante non funziona');
+    }finally{setEmailBrandOrigin(undefined)}
+  });
+  it('falls back to the name alone when the public address is unknown',()=>{
+    const mail=staleReminderEmail(recipient,'https://app.example.it');
+    expect(mail.html).not.toContain('<img');
+    expect(mail.html).toContain('>WorthSplit<');
   });
   it('works without a first name',()=>{
     expect(staleReminderEmail({...recipient,firstName:null},'https://app.example.it').text).toContain('Ciao,');

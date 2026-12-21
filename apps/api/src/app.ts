@@ -18,6 +18,7 @@ import { pool } from './db/pool.js';
 import { registerOperationLogging } from './observability/operationLogging.js';
 import { isDataException } from './http/errors.js';
 import { createMailer } from './services/mailer.js';
+import { setEmailBrandOrigin } from './services/passwordLinks.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { startReminderJob } from './services/reminders.js';
 
@@ -47,6 +48,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     catch { return reply.code(503).send({ status: 'unavailable' }); }
   });
   const mailer = createMailer(config, app.log);
+  setEmailBrandOrigin(config.APP_ORIGIN);
   registerAuth(app, config, mailer);
   registerBucketRoutes(app);
   registerInstitutionRoutes(app);

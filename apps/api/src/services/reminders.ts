@@ -23,6 +23,7 @@ export const staleReminderEmail = (recipient: Recipient, appOrigin: string): Mai
   ],
   { label: 'Apri Worth Split', url: appOrigin.replace(/\/+$/, '') },
   'Ricevi questa email perché hai attivato i promemoria. Puoi disattivarli da Impostazioni → Notifiche.',
+  { fallbackLink: false },
 );
 
 type Due = Recipient & { userId: string };
