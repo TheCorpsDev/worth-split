@@ -43,6 +43,14 @@ describe('BucketDetail',()=>{
     expect(await screen.findByText('Home')).toBeInTheDocument();
   });
 
+  it('shows the bucket logo next to the name when there is one',async()=>{
+    apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,logoVersion:'7',logoBackground:'black'}]}):Promise.resolve({operationId:'op'}));
+    const {container}=renderBucket();
+
+    expect(await screen.findByText('Previste −837,89')).toBeInTheDocument();
+    expect(container.querySelector('.bucket-hero .bucket-square.has-logo.bg-black img')).toHaveAttribute('src',`/api/buckets/${bucketId}/logo?v=7`);
+  });
+
   it('edits the bucket in the full editor, which has the logo and the institution',async()=>{
     renderBucket();
 

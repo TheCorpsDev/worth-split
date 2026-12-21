@@ -357,6 +357,12 @@
   border-radius: 28px;
   color: #fff;
 }
+.bucket-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .bucket-hero h1 {
   overflow: hidden;
   font-size: 18px;
