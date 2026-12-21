@@ -1801,9 +1801,7 @@
 }
 .op-table .op {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
-  /* Tall rows (a distribution with its recipients) keep date and amount level with the title. */
-  align-items: start;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   gap: 16px;
   padding: 14px 4px;
   border-top: 1px solid var(--ln);
@@ -1821,7 +1819,12 @@
   font-size: 20px;
 }
 .op-table .op-date .cap {
-  white-space: nowrap;
+  /* Day, month and time stack in a narrow column, so the rest keeps the room. */
+  margin-top: 3px;
+  line-height: 1.2;
+}
+.op-table .op-date .cap + .cap {
+  margin-top: 1px;
 }
 .op-table .op-title strong {
   font-size: 15px;
