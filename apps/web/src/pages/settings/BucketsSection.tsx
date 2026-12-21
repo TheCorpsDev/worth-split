@@ -1,11 +1,12 @@
-import { useState,type FormEvent } from 'react';
+import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Check,Pencil,Plus,Trash2,X } from 'lucide-react';
+import { Camera,Check,ImagePlus,Pencil,Plus,Trash2,X } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { formatEuro } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
 import { useMobileLayout } from '../../lib/useMobileLayout';
+import { bucketLogoUrl,prepareLogo } from '../../lib/bucketLogo';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { BucketSquare } from '../../components/BucketSquare';
 import { BucketColorPicker } from '../../components/BucketColorPicker';
@@ -47,7 +48,7 @@ export function BucketsPage(){
         <span className="share-bar" aria-hidden="true">{included.filter(bucket=>BigInt(bucket.balanceCents)>0n).map(bucket=><i key={bucket.id} style={{flex:Number(BigInt(bucket.balanceCents)),background:bucket.color}}/>)}</span>
       </section>
       <div className="manage-list">{buckets.map(bucket=><article className={`manage-row${bucket.includeInTotal?'':' muted'}`} key={bucket.id}>
-        <BucketSquare type={bucket.type} color={bucket.color} size={40}/>
+        <BucketSquare type={bucket.type} color={bucket.color} size={40} logo={bucketLogoUrl(bucket)}/>
         <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small>{bucketTypeLabels[bucket.type]}{bucket.description?` · ${bucket.description}`:''}</small></span>
         <span className="mono manage-amount">{formatEuro(bucket.balanceCents,hidden)}</span>
         <Link className="act-btn" to={`${LIST_PATH}/${bucket.id}`} aria-label={`Modifica ${bucket.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
@@ -75,7 +76,7 @@ function DeleteBucketSheet({bucket,plannedCount,onClose}:{bucket:Bucket;plannedC
   const errorCode=remove.error instanceof ApiError?remove.error.code:undefined;
   return <Modal title={`Eliminare ${bucket.name}?`} onClose={onClose}><div className="confirm-sheet left">
     <span className="confirm-icon danger"><Trash2 aria-hidden="true"/></span>
-    <div className="sheet-card"><BucketSquare type={bucket.type} color={bucket.color} size={36}/><strong className="grow">{bucket.name}</strong><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></div>
+    <div className="sheet-card"><BucketSquare type={bucket.type} color={bucket.color} size={36} logo={bucketLogoUrl(bucket)}/><strong className="grow">{bucket.name}</strong><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></div>
     <span className="cap">Prima di eliminare</span>
     <ul className="rule-list">
       <li className={empty?'ok':'bad'}><span className="rule-dot" aria-hidden="true">{empty?<Check/>:<X/>}</span>Il saldo deve essere a €0,00</li>
@@ -105,6 +106,13 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [name,setName]=useState(bucket?.name??'');
   const [type,setType]=useState<Bucket['type']>(bucket?.type??'spending');
   const [color,setColor]=useState(bucket?.color??typeDefaults.spending.color);
+  // undefined: logo unchanged; a data URL: new logo; null: logo removed.
+  const [logo,setLogo]=useState<string|null|undefined>(undefined);
+  const [suggested,setSuggested]=useState<string|null>(null);
+  const [logoBusy,setLogoBusy]=useState(false);
+  const [logoError,setLogoError]=useState('');
+  const fileInput=useRef<HTMLInputElement>(null);
+  const logoUrl=logo===undefined?(bucket?bucketLogoUrl(bucket):null):logo;
   const save=useMutation({
     mutationFn:(body:unknown)=>bucket?api(`/buckets/${bucket.id}`,{method:'PATCH',body:JSON.stringify(body)}):api('/buckets',{method:'POST',body:JSON.stringify(body)}),
     onSuccess:()=>{
@@ -113,6 +121,18 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       navigate(LIST_PATH);
     },
   });
+
+  async function chooseLogo(file:File){
+    setLogoBusy(true);setLogoError('');
+    try{
+      const prepared=await prepareLogo(file);
+      setLogo(prepared.dataUrl);
+      setSuggested(prepared.color);
+    }catch(caught){
+      setLogoError((caught as Error).message||'Impossibile usare questa immagine.');
+    }finally{setLogoBusy(false)}
+  }
+  function removeLogo(){setLogo(null);setSuggested(null);setLogoError('')}
 
   function chooseType(next:Bucket['type']){
     setType(next);
@@ -129,21 +149,44 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       icon:bucket?.icon??typeDefaults[type].icon,
       color,
       monthlyTargetCents:bucket?.monthlyTargetCents??null,
+      ...(logo!==undefined&&{logo}),
     });
   }
+  const saveError=save.error instanceof ApiError
+    ?save.error.code==='BUCKET_LOGO_TOO_LARGE'?'Il logo è troppo pesante.':save.error.code==='BUCKET_LOGO_INVALID'?'Formato del logo non supportato: usa JPG, PNG o WebP.':undefined
+    :undefined;
 
   const label=bucket?'Salva modifiche':'Crea bucket';
   return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={LIST_PATH} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
     <section className="tile bucket-preview" aria-label="Anteprima del bucket">
-      <div className="row-between"><BucketSquare type={type} color={color} size={30}/><span className="cap">Anteprima</span></div>
+      <div className="row-between"><BucketSquare type={type} color={color} size={30} logo={logoUrl}/><span className="cap">Anteprima</span></div>
       <div><div className="bucket-preview-name">{name.trim()||'Nome del bucket'}</div><Money className="mono bucket-preview-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/></div>
     </section>
     <form id="bucket-form" className="sub-form" onSubmit={submit}>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>setName(event.target.value)} placeholder="Es. Fondo emergenza" maxLength={60} required enterKeyHint="next"/></span></label>
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
+      <div className="field">
+        <span className="cap" id="bucket-logo-label">Logo · facoltativo</span>
+        <div className="logo-field" role="group" aria-labelledby="bucket-logo-label">
+          <button type="button" className="logo-pick" onClick={()=>fileInput.current?.click()} disabled={logoBusy} aria-label={logoUrl?'Cambia logo':'Aggiungi logo'}>
+            <BucketSquare type={type} color={color} size={56} logo={logoUrl}/>
+            <span className="avatar-badge" aria-hidden="true"><Camera/></span>
+          </button>
+          <div className="logo-field-text">
+            <span className="logo-actions">
+              <button type="button" className="text-btn" onClick={()=>fileInput.current?.click()} disabled={logoBusy}><ImagePlus aria-hidden="true"/>{logoBusy?'Caricamento…':logoUrl?'Cambia':'Aggiungi logo'}</button>
+              {logoUrl&&<button type="button" className="text-btn" onClick={removeLogo} disabled={logoBusy}><Trash2 aria-hidden="true"/>Rimuovi</button>}
+            </span>
+            <small className="field-note">Per esempio il logo della banca. Viene adattato al quadrato senza tagliarlo.</small>
+          </div>
+          <input ref={fileInput} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void chooseLogo(file)}}/>
+        </div>
+        {suggested&&suggested.toLowerCase()!==color.toLowerCase()&&<button type="button" className="logo-suggest" style={{'--bucket-color':suggested} as React.CSSProperties} onClick={()=>setColor(suggested)}><i aria-hidden="true"/>Usa il colore del logo</button>}
+        {logoError&&<p className="form-error" role="alert">{logoError}</p>}
+      </div>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{types.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
       <fieldset className="field"><legend className="cap">Colore</legend><BucketColorPicker value={color} onChange={setColor}/></fieldset>
-      {save.isError&&<p className="form-error" role="alert">{bucket?'Impossibile salvare le modifiche.':'Impossibile creare il bucket.'}</p>}
+      {save.isError&&<p className="form-error" role="alert">{saveError??(bucket?'Impossibile salvare le modifiche.':'Impossibile creare il bucket.')}</p>}
     </form>
   </SettingsPanel>;
 }

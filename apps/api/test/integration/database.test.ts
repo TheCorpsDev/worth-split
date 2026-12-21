@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const timestamp = '2026-08-22T08:00:00.000Z';
+const tinyPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0x03]);
 
 describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
   let app: FastifyInstance;
@@ -41,7 +42,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
-      buckets: [bucket(first!, 'Spese'), { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
+      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') } }, { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
@@ -128,6 +129,32 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
 
     const otherCounts = await pool.query('SELECT (SELECT count(*) FROM buckets WHERE user_id=$1)::int AS buckets,(SELECT count(*) FROM operations WHERE user_id=$1)::int AS operations', [other.id]);
     expect(otherCounts.rows[0]).toEqual({ buckets: 2, operations: 1 });
+  });
+
+  it('keeps a bucket logo private to its owner and across edits that do not mention it', async () => {
+    const owner = await account();
+    const admin = await account('admin');
+    const body = { name: 'Libretto', description: null, type: 'saving', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null };
+    const created = await app.inject({ method: 'POST', url: '/api/buckets', cookies: owner.cookies, payload: { ...body, logo: `data:image/png;base64,${tinyPng.toString('base64')}` } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id as string;
+
+    const logo = await app.inject({ method: 'GET', url: `/api/buckets/${id}/logo`, cookies: owner.cookies });
+    expect(logo.statusCode).toBe(200);
+    expect(logo.headers['content-type']).toBe('image/png');
+    expect(logo.rawPayload.equals(tinyPng)).toBe(true);
+    expect((await app.inject({ method: 'GET', url: `/api/buckets/${id}/logo`, cookies: admin.cookies })).statusCode).toBe(404);
+
+    const version = (await app.inject({ method: 'GET', url: '/api/dashboard', cookies: owner.cookies })).json().buckets[0].logoVersion;
+    expect(version).toMatch(/^\d+$/);
+
+    // An edit that does not send the logo (an older client) leaves it in place.
+    expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${id}`, cookies: owner.cookies, payload: { ...body, name: 'Libretto postale' } })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: `/api/buckets/${id}/logo`, cookies: owner.cookies })).statusCode).toBe(200);
+
+    expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${id}`, cookies: owner.cookies, payload: { ...body, logo: null } })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: `/api/buckets/${id}/logo`, cookies: owner.cookies })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/dashboard', cookies: owner.cookies })).json().buckets[0].logoVersion).toBeNull();
   });
 
   it('imports a backup close to the 2 MiB limit in a few seconds', async () => {

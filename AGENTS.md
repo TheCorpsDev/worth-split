@@ -23,6 +23,11 @@
 - Per una spesa stimata aperta, il valore **da pagare** è il residuo `max(stima − addebiti già registrati, 0)`. Il riepilogo, il dettaglio per bucket e l'ordinamento usano il residuo; la card mostra il residuo in grande e, con un pallino verde, il totale già registrato. Non usare l'importo iniziale al posto del residuo in questi punti.
 - Non eliminare un bucket che abbia spese pianificate attive: l'API restituisce `BUCKET_HAS_ACTIVE_PLANNED_EXPENSES`.
 
+## Logo dei bucket
+
+- Il logo è opzionale (`logo`, `logo_mime`, `logo_updated_at` su `buckets`), solo raster, massimo 64 KB. Nei JSON compare solo `logoVersion`; l'immagine si legge da `GET /api/buckets/:id/logo`, riservato al proprietario (nessuna eccezione per l'amministratore).
+- `POST`/`PATCH /api/buckets` trattano `logo` assente come "invariato" e `null` come "rimuovi": non riscrivere mai il logo con un valore di default. Il logo è incluso in backup/import.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

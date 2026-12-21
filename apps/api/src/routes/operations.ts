@@ -5,6 +5,7 @@ import { pool } from '../db/pool.js';
 import { rebalanceEntries, recordOperation, transferEntries, validateDistribution } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
+import { bucketLogoVersionColumnB } from '../services/bucketLogo.js';
 
 const common = { note: z.string().max(300).optional(), idempotencyKey: z.string().uuid() };
 const transferSchema = z.object({ fromBucketId: z.string().uuid(), toBucketId: z.string().uuid(), amountCents: centsSchema, ...common });
@@ -119,6 +120,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT b.id,b.name,b.description,b.type,b.balance_cents::text AS "balanceCents",b.currency,b.icon,b.color,
               b.monthly_target_cents::text AS "monthlyTargetCents",b.sort_order AS "sortOrder",
               b.include_in_total AS "includeInTotal",
+              ${bucketLogoVersionColumnB},
               COALESCE((SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                         WHERE e.bucket_id=b.id AND o.occurred_at >= date_trunc('month', now())),0)::text AS "monthlyChangeCents"
               ,COALESCE((

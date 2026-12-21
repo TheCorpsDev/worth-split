@@ -65,6 +65,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 ### Impostazioni
 
 - Profilo con **foto**, nome e cambio password.
+- **Logo del bucket** (per esempio quello della banca), con colore suggerito dal logo.
 - Gestione di bucket, spese previste e template da pagine dedicate (pannello laterale su desktop).
 - Tema chiaro, scuro o automatico, e importi nascosti con un tocco.
 - **Backup** completo esportabile in chiaro o cifrato sul dispositivo con AES-256-GCM, con lo storico delle esportazioni. L’import mostra cosa contiene il file e lo confronta con i dati attuali prima di sostituirli.

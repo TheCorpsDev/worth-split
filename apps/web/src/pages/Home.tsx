@@ -16,6 +16,7 @@ import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Bucket,CurrentUser,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
 import { BucketSquare } from '../components/BucketSquare';
+import { bucketLogoUrl } from '../lib/bucketLogo';
 import { BucketPicker } from '../components/BucketPicker';
 import { BucketForm } from '../components/BucketForm';
 import { Sparkline } from '../components/Sparkline';
@@ -82,7 +83,7 @@ export function Home(){
       :<div className="bucket-grid">{buckets.map(bucket=>{
         const share=percent(bucket.balanceCents,data.totalCents);
         return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}`}>
-          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
+          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogoUrl(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
           <PlannedCommitment bucket={bucket} hidden={hidden}/>
         </Link>;
@@ -220,12 +221,12 @@ function SortableBucket({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const {attributes,listeners,setNodeRef,setActivatorNodeRef,transform,transition,isDragging}=useSortable({id:bucket.id,transition:{duration:260,easing:'cubic-bezier(.22,1,.36,1)'}});
   return <div ref={setNodeRef} className={`reorder-row${isDragging?' is-dragging':''}`} style={{transform:CSS.Transform.toString(transform),transition,zIndex:isDragging?5:undefined} as CSSProperties}>
     <button ref={setActivatorNodeRef} type="button" className="reorder-grip" style={{touchAction:'none'}} {...attributes} {...listeners} aria-label={`Trascina ${bucket.name} per riordinarlo`}><GripVertical/></button>
-    <BucketSquare type={bucket.type} color={bucket.color}/>
+    <BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogoUrl(bucket)}/>
     <h3>{bucket.name}</h3>
     <Money className="mono" cents={bucket.balanceCents} hidden={hidden}/>
   </div>;
 }
 
 function ReorderRow({bucket,hidden,overlay}:{bucket:Bucket;hidden:boolean;overlay?:boolean}){
-  return <div className={`reorder-row${overlay?' overlay':''}`}><span className="reorder-grip"><GripVertical/></span><BucketSquare type={bucket.type} color={bucket.color}/><span className="reorder-name">{bucket.name}</span><Money className="mono" cents={bucket.balanceCents} hidden={hidden}/></div>;
+  return <div className={`reorder-row${overlay?' overlay':''}`}><span className="reorder-grip"><GripVertical/></span><BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogoUrl(bucket)}/><span className="reorder-name">{bucket.name}</span><Money className="mono" cents={bucket.balanceCents} hidden={hidden}/></div>;
 }

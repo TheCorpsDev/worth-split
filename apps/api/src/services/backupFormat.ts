@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
+import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,parseBucketLogo } from './bucketLogo.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
 const date=z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine(value=>{
@@ -35,6 +36,19 @@ const templateSchema=z.object({
   }
 });
 
+// The logo travels as base64 inside the file; the same checks as the upload
+// apply, so an import cannot store an image the API would have refused.
+const logoSchema=z.object({
+  mime:z.enum(['image/jpeg','image/png','image/webp']),
+  data:z.string().min(1).max(Math.ceil(BUCKET_LOGO_MAX_BYTES*4/3)+4),
+}).superRefine((logo,context)=>{
+  try{parseBucketLogo(`data:${logo.mime};base64,${logo.data}`)}
+  catch(error){
+    if(!(error instanceof BucketLogoError))throw error;
+    context.addIssue({code:'custom',message:'Invalid bucket logo'});
+  }
+});
+
 const bucketSchema=z.object({
   legacyId:uuid,
   name:z.string().min(1).max(60),
@@ -47,6 +61,8 @@ const bucketSchema=z.object({
   monthlyTargetCents:cents.nullable(),
   sortOrder:z.number().int(),
   includeInTotal:z.boolean(),
+  // Backups created before bucket logos have no such field.
+  logo:logoSchema.nullable().default(null),
   archivedAt:timestamp.nullable(),
   createdAt:timestamp,
   updatedAt:timestamp,
@@ -219,6 +235,7 @@ export function summarizeBackup(backup:Backup){
   return {
     buckets:backup.buckets.length,
     archivedBuckets:backup.buckets.filter(bucket=>bucket.archivedAt!==null).length,
+    bucketLogos:backup.buckets.filter(bucket=>bucket.logo!==null).length,
     operations:backup.operations.length,
     templates:backup.templates.length,
     plannedExpenses:backup.plannedExpenses.length,

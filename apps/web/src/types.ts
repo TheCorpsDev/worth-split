@@ -1,4 +1,4 @@
-export type Bucket = { id:string; name:string; description?:string; type:'spending'|'saving'|'investment'|'other'; balanceCents:string; monthlyChangeCents:string; plannedExpenseCents?:string; currency:string; icon:string; color:string; monthlyTargetCents:string|null; sortOrder:number; includeInTotal:boolean };
+export type Bucket = { id:string; name:string; description?:string; type:'spending'|'saving'|'investment'|'other'; balanceCents:string; monthlyChangeCents:string; plannedExpenseCents?:string; currency:string; icon:string; color:string; monthlyTargetCents:string|null; sortOrder:number; includeInTotal:boolean; /** Changes whenever the logo changes; null or absent without a logo. */ logoVersion?:string|null };
 export type Dashboard = { totalCents:string; monthlyChangeCents:string; buckets:Bucket[] };
 export type OperationEntry = { bucketId:string; bucketName:string; bucketIcon:string; bucketType:Bucket['type']; amountCents:string; balanceAfterCents:string };
 export type Operation = { id:string; kind:'adjustment'|'transfer'|'distribution'|'rebalance'; note:string|null; occurredAt:string; entries:OperationEntry[] };

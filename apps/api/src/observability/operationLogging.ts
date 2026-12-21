@@ -13,6 +13,7 @@ const operationNames: Record<string, string> = {
   'GET /api/buckets': 'bucket.list',
   'POST /api/buckets': 'bucket.create',
   'PATCH /api/buckets/:id': 'bucket.update',
+  'GET /api/buckets/:id/logo': 'bucket.logo.read',
   'PATCH /api/buckets/:id/total-visibility': 'bucket.total_visibility.update',
   'DELETE /api/buckets/:id': 'bucket.archive',
   'PUT /api/buckets/order': 'bucket.order.update',

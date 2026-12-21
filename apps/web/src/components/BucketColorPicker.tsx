@@ -4,5 +4,8 @@ const colors=[
 ] as const;
 
 export function BucketColorPicker({value,onChange}:{value:string;onChange:(color:string)=>void}){
-  return <div className="bucket-color-picker" role="group" aria-label="Colore del bucket">{colors.map(([color,label])=><button type="button" className={`bucket-color ${value===color?'selected':''}`} style={{'--bucket-color':color} as React.CSSProperties} onClick={()=>onChange(color)} aria-label={label} aria-pressed={value===color} title={label} key={color}/>)}</div>;
+  // A colour taken from a logo is not one of the presets: it gets its own
+  // swatch, so the current choice is always visible and selected.
+  const custom=colors.some(([color])=>color.toLowerCase()===value.toLowerCase())?[]:[[value,'Colore del logo'] as const];
+  return <div className="bucket-color-picker" role="group" aria-label="Colore del bucket">{[...colors,...custom].map(([color,label])=><button type="button" className={`bucket-color ${value===color?'selected':''}`} style={{'--bucket-color':color} as React.CSSProperties} onClick={()=>onChange(color)} aria-label={label} aria-pressed={value===color} title={label} key={color}/>)}</div>;
 }

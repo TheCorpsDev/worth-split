@@ -22,14 +22,20 @@ export class AvatarError extends Error {
 
 /**
  * Decodes a data URL and checks that the bytes really are the declared
- * raster format, so a renamed file of another type is refused.
+ * raster format, so a renamed file of another type is refused. Shared by the
+ * profile photo and the bucket logos, which differ only in the size cap.
+ * Throws AvatarError; callers map its code to their own error.
  */
-export function parseAvatarDataUrl(value: string): { mime: AvatarMime; bytes: Buffer } {
+export function parseRasterDataUrl(value: string, maxBytes: number): { mime: AvatarMime; bytes: Buffer } {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
   if (!match) throw new AvatarError('AVATAR_INVALID');
   const mime = match[1] as AvatarMime;
   const bytes = Buffer.from(match[2]!, 'base64');
-  if (bytes.length > AVATAR_MAX_BYTES) throw new AvatarError('AVATAR_TOO_LARGE');
+  if (bytes.length > maxBytes) throw new AvatarError('AVATAR_TOO_LARGE');
   if (!signatures[mime](bytes)) throw new AvatarError('AVATAR_INVALID');
   return { mime, bytes };
+}
+
+export function parseAvatarDataUrl(value: string): { mime: AvatarMime; bytes: Buffer } {
+  return parseRasterDataUrl(value, AVATAR_MAX_BYTES);
 }

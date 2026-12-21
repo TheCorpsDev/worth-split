@@ -19,6 +19,10 @@ Balances are cached on buckets for fast reads. Every mutation updates balances a
 
 Buckets have a persistent `include_in_total` flag, enabled by default. Dashboard totals and monthly changes include only active, non-archived buckets. The API also returns each bucket's monthly contribution so the web client can optimistically update every dashboard summary while visibility changes are saved in the background.
 
+## Bucket logos
+
+A bucket can carry an optional logo (for example the bank that holds the money), stored like the profile photo: `bytea` plus MIME type and update time on `buckets`, raster formats only (no SVG), capped at 64 KB by a CHECK constraint. The client fits the picture into a 128 px square without cropping it and suggests the dominant colour as the bucket colour. The logo travels inside `POST`/`PATCH /api/buckets` as a data URL; an absent field leaves the stored logo untouched (older clients keep working), `null` removes it. JSON never carries the bytes: dashboard and bucket lists expose only `logoVersion`, a cache-busting version, and the image is served by `GET /api/buckets/:id/logo` with `immutable` caching. Unlike the profile photo, a logo is part of the bucket and therefore of the user's financial data: only its owner can read it, administrators included. Logos are part of backups (base64, validated like an upload on import); the 64 KB cap keeps a backup with many buckets well under the 2 MiB request limit.
+
 ## Offline behavior
 
 The web application is installable and caches its static shell. PostgreSQL remains authoritative, so financial mutations are disabled while offline. Conflict reconciliation is intentionally outside the MVP.
