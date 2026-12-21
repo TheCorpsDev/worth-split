@@ -19,21 +19,19 @@ describe('stale reminder e-mail',()=>{
     expect(mail.text+mail.html+mail.subject).not.toContain('€');
     expect(mail.html).toContain('href="https://app.example.it"');
   });
-  it('shows the app wordmark as header, and no spare link under the button',()=>{
+  it('shows the app icon, without lettering, and no spare link under the button',()=>{
     setEmailBrandOrigin('https://app.example.it/');
     try{
       const mail=staleReminderEmail(recipient,'https://app.example.it');
-      expect(mail.html).toContain('<img src="https://app.example.it/branding/email-wordmark.png"');
-      expect(mail.html).toContain('alt="WorthSplit"');
+      expect(mail.html).toContain('<img src="https://app.example.it/branding/logo-192.png"');
+      expect(mail.html).not.toContain('wordmark');
       expect(mail.html).not.toContain('Se il pulsante non funziona');
       // Links that carry a token keep the text fallback.
       expect(inviteEmail(recipient,'https://app.example.it/reimposta-password#token=abc').html).toContain('Se il pulsante non funziona');
     }finally{setEmailBrandOrigin(undefined)}
   });
-  it('falls back to the name alone when the public address is unknown',()=>{
-    const mail=staleReminderEmail(recipient,'https://app.example.it');
-    expect(mail.html).not.toContain('<img');
-    expect(mail.html).toContain('>WorthSplit<');
+  it('leaves the icon out when the public address is unknown',()=>{
+    expect(staleReminderEmail(recipient,'https://app.example.it').html).not.toContain('<img');
   });
   it('works without a first name',()=>{
     expect(staleReminderEmail({...recipient,firstName:null},'https://app.example.it').text).toContain('Ciao,');

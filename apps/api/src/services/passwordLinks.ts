@@ -34,13 +34,10 @@ export const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${
 let brandOrigin: string | undefined;
 export function setEmailBrandOrigin(origin: string | undefined): void { brandOrigin = origin?.replace(/\/+$/, ''); }
 
-// The app's own wordmark (white, so it sits on a dark band like in the app).
-const brandHeader = () => {
-  const mark = brandOrigin
-    ? `<img src="${escapeHtml(brandOrigin)}/branding/email-wordmark.png" width="150" alt="WorthSplit" style="display:block;border:0;height:auto;font-size:20px;font-weight:700;color:#ffffff">`
-    : '<span style="font-size:20px;font-weight:700;color:#ffffff">WorthSplit</span>';
-  return `<div style="background:#0f0f10;border-radius:12px 12px 0 0;padding:24px 32px">${mark}</div>`;
-};
+// The app icon, with no lettering. Without a known public address there is nothing to fetch it from.
+const brandHeader = () => brandOrigin
+  ? `<p style="margin:0 0 24px"><img src="${escapeHtml(brandOrigin)}/branding/logo-192.png" width="48" height="48" alt="WorthSplit" style="display:block;border:0;border-radius:12px"></p>`
+  : '';
 
 type MessageOptions = { /** Show the link as text under the button; useless when the link is just the app address. */ fallbackLink?: boolean };
 
@@ -54,11 +51,9 @@ function layout(title: string, paragraphs: string[], action?: { label: string; u
   const note = footer ? `<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#94a3b8">${escapeHtml(footer)}</p>` : '';
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:32px 16px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
-<div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px">
-${brandHeader()}
-<div style="padding:32px">
-<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escapeHtml(title)}</h1>${body}${button}${note}
-</div></div></body></html>`;
+<div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
+${brandHeader()}<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escapeHtml(title)}</h1>${body}${button}${note}
+</div></body></html>`;
 }
 
 export function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
