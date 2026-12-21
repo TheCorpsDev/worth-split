@@ -505,6 +505,10 @@
   border-color: transparent;
   background: var(--sf);
 }
+.status-chip.neg {
+  background: var(--negs);
+  color: var(--neg);
+}
 .institution-card {
   display: flex;
   flex-direction: column;

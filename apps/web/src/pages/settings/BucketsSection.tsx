@@ -196,7 +196,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         <legend className="cap">Dove sono i soldi · facoltativo</legend>
         <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
         <datalist id="bucket-institutions">{suggestions.map(name=><option value={name} key={name}/>)}</datalist>
-        <SelectControl value={productType} onChange={value=>setProductType(value as ProductType|'')} placeholder="Tipo di prodotto" options={[{value:'',label:'Nessuno'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        <SelectControl value={productType} onChange={value=>setProductType(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
         <span className="input on-surface"><input name="accountReference" defaultValue={bucket?.accountReference??''} placeholder="Riferimento, es. ultime 4 cifre" aria-label="Riferimento del conto" maxLength={40} autoComplete="off" enterKeyHint="done"/></span>
         <small className="field-note">Per riconoscere il conto. Non inserire numeri completi di conto o di carta.</small>
       </fieldset>

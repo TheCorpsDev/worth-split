@@ -26,7 +26,7 @@ function visibleBounds(root:HTMLElement){
   return {top,bottom:Math.max(top,bottom),modal};
 }
 
-export function SelectControl({name,options,value,defaultValue,placeholder='Seleziona',onChange}:{name?:string;options:Option[];value?:string;defaultValue?:string;placeholder?:string;onChange?:(value:string)=>void}){
+export function SelectControl({name,options,value,defaultValue,placeholder='Seleziona',ariaLabel,onChange}:{name?:string;options:Option[];value?:string;defaultValue?:string;placeholder?:string;/** Accessible name when the control has no visible label around it. */ariaLabel?:string;onChange?:(value:string)=>void}){
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const menu=useRef<HTMLDivElement>(null);
@@ -117,7 +117,7 @@ export function SelectControl({name,options,value,defaultValue,placeholder='Sele
   }:undefined;
 
   return <div className={`select-control${open?' open':''}${selected?' has-value':''}${placementClass}`} ref={root}>
-    {name&&<input type="hidden" name={name} value={selected}/>}<button ref={trigger} type="button" className="select-trigger" onClick={toggle} aria-haspopup="listbox" aria-expanded={open}><span className={!option?'placeholder':''}>{option?.color&&<i className="select-color-dot" style={{background:option.color}}/>}{option?.label??placeholder}</span><ChevronDown/></button>
+    {name&&<input type="hidden" name={name} value={selected}/>}<button ref={trigger} type="button" className="select-trigger" onClick={toggle} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open}><span className={!option?'placeholder':''}>{option?.color&&<i className="select-color-dot" style={{background:option.color}}/>}{option?.label??placeholder}</span><ChevronDown/></button>
     {open&&<div ref={menu} className="select-options" role="listbox" tabIndex={-1} style={menuStyle}>{options.map(item=><button type="button" role="option" aria-selected={item.value===selected} className={`${item.value===selected?'selected':''} ${item.disabled?'disabled':''}`} onClick={event=>{event.preventDefault();event.stopPropagation();choose(item.value)}} disabled={item.disabled} key={item.value}><span>{item.color&&<i className="select-color-dot" style={{background:item.color}}/>}{item.label}</span>{item.value===selected&&<Check/>}</button>)}</div>}
   </div>;
 }
