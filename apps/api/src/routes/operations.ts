@@ -14,6 +14,24 @@ const rebalanceSchema = z.object({
   bucketIds: z.array(z.string().uuid()).min(1).max(200), targetTotalCents: centsSchema, ...common,
 }).refine((input) => new Set(input.bucketIds).size === input.bucketIds.length, 'Invalid rebalance buckets');
 
+/**
+ * Year/month filters on `occurred_at` in the Europe/Rome calendar. With both
+ * (or only the year) they are plain ranges, so the (user, date) index can be
+ * used; a month alone, across every year, has no range and keeps the
+ * extraction. Month ends are built from the next month's first day, not by
+ * adding an interval, so daylight saving changes cannot move the boundary.
+ */
+function periodFilters(year: number | undefined, month: number | undefined, bind: (value: unknown) => string): string[] {
+  const start = (y: string, m: string) => `make_timestamptz(${y}::int, ${m}::int, 1, 0, 0, 0, 'Europe/Rome')`;
+  if (year !== undefined && month !== undefined) {
+    const [nextYear, nextMonth] = month === 12 ? [year + 1, 1] : [year, month + 1];
+    return [`o.occurred_at >= ${start(bind(year), bind(month))} AND o.occurred_at < ${start(bind(nextYear), bind(nextMonth))}`];
+  }
+  if (year !== undefined) return [`o.occurred_at >= ${start(bind(year), bind(1))} AND o.occurred_at < ${start(bind(year + 1), bind(1))}`];
+  if (month !== undefined) return [`EXTRACT(MONTH FROM o.occurred_at AT TIME ZONE 'Europe/Rome') = ${bind(month)}::int`];
+  return [];
+}
+
 async function transact(request: any, reply: any, kind: 'transfer' | 'distribution', entries: any[], note: string | undefined, key: string) {
   const client = await pool.connect();
   try {
@@ -62,26 +80,58 @@ export function registerOperationRoutes(app: FastifyInstance): void {
   });
   app.get('/api/operations', { preHandler: requireAuth }, async (request) => {
     const query = z.object({ bucketId: z.string().uuid().optional(), year: z.coerce.number().int().min(2000).max(9999).optional(), month: z.coerce.number().int().min(1).max(12).optional(), limit: z.coerce.number().int().min(1).max(100).default(30), offset: z.coerce.number().int().min(0).default(0) }).parse(request.query);
+    // Only fixed fragments are added to the SQL text; every value is bound.
+    const values: unknown[] = [request.userId];
+    const bind = (value: unknown) => `$${values.push(value)}`;
+    const filters = periodFilters(query.year, query.month, bind);
+    if (query.bucketId) filters.push(`EXISTS (SELECT 1 FROM operation_entries x WHERE x.operation_id=o.id AND x.bucket_id=${bind(query.bucketId)}::uuid)`);
+    const limit = bind(query.limit + 1);
+    const offset = bind(query.offset);
     const [result, years] = await Promise.all([
+      // The page is cut from the (user, date) index first and only its few
+      // operations get their entries, so the cost follows the page size and
+      // not the whole history.
       pool.query(
-      `SELECT o.id, o.kind, o.note, o.occurred_at AS "occurredAt",
-        json_agg(json_build_object('bucketId', b.id, 'bucketName', b.name, 'bucketIcon', b.icon, 'bucketType', b.type,
-          'amountCents', e.amount_cents::text, 'balanceAfterCents', e.balance_after_cents::text) ORDER BY e.id) AS entries
-       FROM operations o JOIN operation_entries e ON e.operation_id=o.id JOIN buckets b ON b.id=e.bucket_id
-       WHERE o.user_id=$1 AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM operation_entries x WHERE x.operation_id=o.id AND x.bucket_id=$2))
-         AND ($3::integer IS NULL OR EXTRACT(YEAR FROM o.occurred_at AT TIME ZONE 'Europe/Rome') = $3)
-         AND ($4::integer IS NULL OR EXTRACT(MONTH FROM o.occurred_at AT TIME ZONE 'Europe/Rome') = $4)
-       GROUP BY o.id ORDER BY o.occurred_at DESC, o.id DESC LIMIT $5 OFFSET $6`, [request.userId, query.bucketId ?? null, query.year ?? null, query.month ?? null, query.limit + 1, query.offset],
+      `SELECT o.id, o.kind, o.note, o.occurred_at AS "occurredAt", x.entries
+       FROM (
+         SELECT o.id, o.kind, o.note, o.occurred_at FROM operations o
+         WHERE o.user_id=$1 AND EXISTS (SELECT 1 FROM operation_entries e0 WHERE e0.operation_id=o.id)
+           ${filters.map((filter) => `AND ${filter}`).join('\n           ')}
+         ORDER BY o.occurred_at DESC, o.id DESC LIMIT ${limit}::int OFFSET ${offset}::int
+       ) o
+       CROSS JOIN LATERAL (
+         SELECT json_agg(json_build_object('bucketId', b.id, 'bucketName', b.name, 'bucketIcon', b.icon, 'bucketType', b.type,
+           'amountCents', e.amount_cents::text, 'balanceAfterCents', e.balance_after_cents::text) ORDER BY e.id) AS entries
+         FROM operation_entries e JOIN buckets b ON b.id=e.bucket_id WHERE e.operation_id=o.id
+       ) x
+       ORDER BY o.occurred_at DESC, o.id DESC`, values,
       ),
+      // First and last year come straight from the index; only the years in
+      // between are probed, instead of reading every operation.
       pool.query<{ year: number }>(
-        `SELECT DISTINCT EXTRACT(YEAR FROM occurred_at AT TIME ZONE 'Europe/Rome')::integer AS year
-         FROM operations WHERE user_id=$1 ORDER BY year DESC`, [request.userId],
+        `WITH bounds AS (
+           SELECT EXTRACT(YEAR FROM MIN(occurred_at) AT TIME ZONE 'Europe/Rome')::integer AS first_year,
+                  EXTRACT(YEAR FROM MAX(occurred_at) AT TIME ZONE 'Europe/Rome')::integer AS last_year
+           FROM operations WHERE user_id=$1
+         )
+         SELECT y AS year FROM bounds, generate_series(bounds.first_year, bounds.last_year) AS y
+         WHERE EXISTS (
+           SELECT 1 FROM operations o WHERE o.user_id=$1
+             AND o.occurred_at >= make_timestamptz(y, 1, 1, 0, 0, 0, 'Europe/Rome')
+             AND o.occurred_at < make_timestamptz(y + 1, 1, 1, 0, 0, 0, 'Europe/Rome')
+         )
+         ORDER BY y DESC`, [request.userId],
       ),
     ]);
     return { operations: result.rows.slice(0, query.limit), hasMore: result.rows.length > query.limit, availableYears: years.rows.map((row) => row.year) };
   });
   app.get('/api/trends', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query<{ month: string; buckets: any[] }>(
+      // The balance at the end of a month is today's balance minus what moved
+      // after it. Movements are summed once per bucket and month, and only for
+      // the months the chart shows, instead of once per month and bucket over
+      // the whole history. MATERIALIZED keeps PostgreSQL from folding the CTE
+      // back into a per-row lookup, which would bring the old cost back.
       `WITH first_month AS (
          SELECT date_trunc('month', MIN(occurred_at)) AS value FROM operations WHERE user_id=$1
        ), months AS (
@@ -89,16 +139,19 @@ export function registerOperationRoutes(app: FastifyInstance): void {
            GREATEST((SELECT value FROM first_month), date_trunc('month', now()) - interval '35 months'),
            date_trunc('month', now()), interval '1 month'
          ) AS month_start
+       ), monthly_changes AS MATERIALIZED (
+         SELECT e.bucket_id, date_trunc('month', o.occurred_at) AS change_month, SUM(e.amount_cents) AS change_cents
+         FROM operations o JOIN operation_entries e ON e.operation_id=o.id
+         WHERE o.user_id=$1 AND o.occurred_at >= (SELECT MIN(month_start) FROM months) + interval '1 month'
+         GROUP BY e.bucket_id, date_trunc('month', o.occurred_at)
        )
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
                 'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color,
                 'includeInTotal', b.include_in_total,
                 'balanceCents', (b.balance_cents - COALESCE((
-                  SELECT SUM(e.amount_cents)
-                  FROM operation_entries e JOIN operations o ON o.id=e.operation_id
-                  WHERE e.bucket_id=b.id AND o.user_id=$1
-                    AND o.occurred_at >= months.month_start + interval '1 month'
+                  SELECT SUM(c.change_cents) FROM monthly_changes c
+                  WHERE c.bucket_id=b.id AND c.change_month > months.month_start
                 ), 0))::text
               ) ORDER BY b.sort_order) FILTER (WHERE b.id IS NOT NULL), '[]') AS buckets
        FROM months LEFT JOIN buckets b ON b.user_id=$1 AND b.archived_at IS NULL
@@ -122,8 +175,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
               b.include_in_total AS "includeInTotal",
               ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",
-              COALESCE((SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
-                        WHERE e.bucket_id=b.id AND o.occurred_at >= date_trunc('month', now())),0)::text AS "monthlyChangeCents"
+              COALESCE(monthly.change_cents,0)::text AS "monthlyChangeCents"
               ,COALESCE((
                 SELECT SUM(GREATEST(COALESCE(o.amount_cents,p.amount_cents)-COALESCE(payments.amount_cents,0),0))
                 FROM planned_expenses p
@@ -155,7 +207,16 @@ export function registerOperationRoutes(app: FastifyInstance): void {
                     OR (p.frequency='once' AND p.start_month=current_month.value)
                   )
               ),0)::text AS "plannedExpenseCents"
-       FROM buckets b CROSS JOIN current_month WHERE b.user_id=$1 AND b.archived_at IS NULL ORDER BY b.sort_order`,
+       FROM buckets b CROSS JOIN current_month
+       -- This month's movements come from the (user, date) index and are summed
+       -- once per bucket, instead of walking every entry of every bucket.
+       LEFT JOIN (
+         SELECT e.bucket_id, SUM(e.amount_cents) AS change_cents
+         FROM operations o JOIN operation_entries e ON e.operation_id=o.id
+         WHERE o.user_id=$1 AND o.occurred_at >= date_trunc('month', now())
+         GROUP BY e.bucket_id
+       ) monthly ON monthly.bucket_id=b.id
+       WHERE b.user_id=$1 AND b.archived_at IS NULL ORDER BY b.sort_order`,
       [request.userId],
     );
     const totalCents = buckets.rows.reduce((sum: bigint, row: any) => row.includeInTotal ? sum + BigInt(row.balanceCents) : sum, 0n).toString();

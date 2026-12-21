@@ -243,4 +243,140 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     link = await pendingLink(target.id);
     expect((await redeem(link)).statusCode).toBe(204);
   });
+
+  // The history, the trends and the dashboard were rewritten so their cost no
+  // longer grows with the whole history. The original queries stay here as the
+  // reference: on the same data the new ones must answer exactly the same.
+  it('reads history, trends and dashboard exactly like the original queries', async () => {
+    const owner = await account();
+    const stranger = await account();
+    const newBucket = async (userId: string, name: string) => (await pool.query<{ id: string }>(
+      `INSERT INTO buckets(user_id,name,type,icon,color,created_at) VALUES($1,$2,'saving','wallet','#8B5CF6','2022-01-01T00:00:00Z') RETURNING id`,
+      [userId, name],
+    )).rows[0]!.id;
+    const buckets = [await newBucket(owner.id, 'Conto'), await newBucket(owner.id, 'Risparmi'), await newBucket(owner.id, 'Contanti')];
+    const strangerBucket = await newBucket(stranger.id, 'Altrui');
+
+    // Instants just before and after midnight in Rome, around a month end, a year end and both daylight saving changes.
+    type Move = { at: string; entries: Array<[number, number]> };
+    const moves: Move[] = [{ at: '2020-01-01T10:00:00Z', entries: [[0, 1_000_000], [1, 1_000_000], [2, 1_000_000]] }];
+    for (const at of [
+      '2025-12-31T22:59:59Z', '2025-12-31T23:00:00Z', '2026-02-28T22:59:59Z', '2026-02-28T23:00:00Z',
+      '2026-03-31T21:59:59Z', '2026-03-31T22:00:00Z', '2026-10-31T22:59:59Z', '2026-10-31T23:00:00Z',
+    ]) moves.push({ at, entries: [[0, 100], [1, 200]] });
+    let seed = 7;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let step = 0; step < 150; step += 1) {
+      const at = new Date(Date.now() - step * 11 * 86_400_000 - Math.floor(random() * 5) * 3_600_000).toISOString();
+      const bucket = Math.floor(random() * 3);
+      const amount = 100 + Math.floor(random() * 5000);
+      moves.push(random() < 0.5 ? { at, entries: [[bucket, amount]] } : { at, entries: [[bucket, -amount], [(bucket + 1) % 3, amount]] });
+    }
+    const running = [0, 0, 0];
+    for (const move of [...moves].sort((a, b) => a.at.localeCompare(b.at))) {
+      const operationId = (await pool.query<{ id: string }>(
+        `INSERT INTO operations(user_id,kind,occurred_at) VALUES($1,'adjustment',$2) RETURNING id`, [owner.id, move.at],
+      )).rows[0]!.id;
+      for (const [bucket, amount] of move.entries) {
+        running[bucket]! += amount;
+        await pool.query('INSERT INTO operation_entries(operation_id,bucket_id,amount_cents,balance_after_cents) VALUES($1,$2,$3,$4)', [operationId, buckets[bucket], amount, running[bucket]]);
+      }
+    }
+    for (const [index, id] of buckets.entries()) await pool.query('UPDATE buckets SET balance_cents=$1 WHERE id=$2', [running[index], id]);
+    // Never listed: an operation without entries, and another account's operation.
+    await pool.query(`INSERT INTO operations(user_id,kind,occurred_at) VALUES($1,'adjustment','2026-03-10T10:00:00Z')`, [owner.id]);
+    const foreign = (await pool.query<{ id: string }>(`INSERT INTO operations(user_id,kind,occurred_at) VALUES($1,'adjustment','2026-03-11T10:00:00Z') RETURNING id`, [stranger.id])).rows[0]!.id;
+    await pool.query('INSERT INTO operation_entries(operation_id,bucket_id,amount_cents,balance_after_cents) VALUES($1,$2,500,500)', [foreign, strangerBucket]);
+
+    const legacyHistory = async (filter: { bucketId?: string; year?: number; month?: number }, limit: number, offset: number) => (await pool.query(
+      `SELECT o.id, o.kind, o.note, o.occurred_at AS "occurredAt",
+        json_agg(json_build_object('bucketId', b.id, 'bucketName', b.name, 'bucketIcon', b.icon, 'bucketType', b.type,
+          'amountCents', e.amount_cents::text, 'balanceAfterCents', e.balance_after_cents::text) ORDER BY e.id) AS entries
+       FROM operations o JOIN operation_entries e ON e.operation_id=o.id JOIN buckets b ON b.id=e.bucket_id
+       WHERE o.user_id=$1 AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM operation_entries x WHERE x.operation_id=o.id AND x.bucket_id=$2))
+         AND ($3::integer IS NULL OR EXTRACT(YEAR FROM o.occurred_at AT TIME ZONE 'Europe/Rome') = $3)
+         AND ($4::integer IS NULL OR EXTRACT(MONTH FROM o.occurred_at AT TIME ZONE 'Europe/Rome') = $4)
+       GROUP BY o.id ORDER BY o.occurred_at DESC, o.id DESC LIMIT $5 OFFSET $6`,
+      [owner.id, filter.bucketId ?? null, filter.year ?? null, filter.month ?? null, limit + 1, offset],
+    )).rows;
+    const history = async (filter: { bucketId?: string; year?: number; month?: number }, limit: number, offset: number) => {
+      const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+      for (const [key, value] of Object.entries(filter)) if (value !== undefined) params.set(key, String(value));
+      const response = await app.inject({ method: 'GET', url: `/api/operations?${params}`, cookies: owner.cookies, headers: { 'x-forwarded-for': '10.9.9.9' } });
+      expect(response.statusCode).toBe(200);
+      return response.json() as { operations: unknown[]; hasMore: boolean; availableYears: number[] };
+    };
+
+    const filters = [
+      {}, { year: 2026 }, { year: 2025 }, { year: 2024 }, { year: 2030 }, { month: 3 }, { month: 12 },
+      { year: 2026, month: 2 }, { year: 2026, month: 3 }, { year: 2026, month: 4 }, { year: 2026, month: 10 }, { year: 2026, month: 11 },
+      { year: 2025, month: 12 }, { year: 2026, month: 1 }, { bucketId: buckets[1]! }, { bucketId: buckets[2]!, year: 2026 },
+    ];
+    let compared = 0;
+    for (const filter of filters) {
+      for (const [limit, offset] of [[100, 0], [100, 100], [7, 0], [7, 7]] as const) {
+        const expected = await legacyHistory(filter, limit, offset);
+        const actual = await history(filter, limit, offset);
+        expect(actual.operations, JSON.stringify({ filter, limit, offset })).toEqual(JSON.parse(JSON.stringify(expected.slice(0, limit))));
+        expect(actual.hasMore, JSON.stringify({ filter, limit, offset })).toBe(expected.length > limit);
+        compared += expected.length;
+      }
+    }
+    expect(compared).toBeGreaterThan(200);
+    // The boundary instants land on the right side of each Rome month.
+    const marchRome = (await history({ year: 2026, month: 3 }, 100, 0)).operations as Array<{ occurredAt: string }>;
+    expect(marchRome.map((operation) => operation.occurredAt)).toEqual(expect.arrayContaining(['2026-02-28T23:00:00.000Z', '2026-03-31T21:59:59.000Z']));
+    expect(marchRome.map((operation) => operation.occurredAt)).not.toContain('2026-03-31T22:00:00.000Z');
+
+    const legacyYears = (await pool.query<{ year: number }>(
+      `SELECT DISTINCT EXTRACT(YEAR FROM occurred_at AT TIME ZONE 'Europe/Rome')::integer AS year FROM operations WHERE user_id=$1 ORDER BY year DESC`, [owner.id],
+    )).rows.map((row) => row.year);
+    expect((await history({}, 5, 0)).availableYears).toEqual(legacyYears);
+    expect(legacyYears.length).toBeGreaterThan(2);
+    // No operations at all: no years, no rows.
+    const empty = await app.inject({ method: 'GET', url: '/api/operations', cookies: (await account()).cookies, headers: { 'x-forwarded-for': '10.9.9.8' } });
+    expect(empty.json()).toEqual({ operations: [], hasMore: false, availableYears: [] });
+
+    const legacyTrends = (await pool.query<{ month: string; buckets: unknown[] }>(
+      `WITH first_month AS (
+         SELECT date_trunc('month', MIN(occurred_at)) AS value FROM operations WHERE user_id=$1
+       ), months AS (
+         SELECT generate_series(
+           GREATEST((SELECT value FROM first_month), date_trunc('month', now()) - interval '35 months'),
+           date_trunc('month', now()), interval '1 month'
+         ) AS month_start
+       )
+       SELECT to_char(months.month_start, 'YYYY-MM') AS month,
+              COALESCE(json_agg(json_build_object(
+                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total,
+                'balanceCents', (b.balance_cents - COALESCE((
+                  SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
+                  WHERE e.bucket_id=b.id AND o.user_id=$1 AND o.occurred_at >= months.month_start + interval '1 month'
+                ), 0))::text
+              ) ORDER BY b.sort_order) FILTER (WHERE b.id IS NOT NULL), '[]') AS buckets
+       FROM months LEFT JOIN buckets b ON b.user_id=$1 AND b.archived_at IS NULL AND b.created_at < months.month_start + interval '1 month'
+       GROUP BY months.month_start ORDER BY months.month_start`,
+      [owner.id],
+    )).rows;
+    const trends = await app.inject({ method: 'GET', url: '/api/trends', cookies: owner.cookies, headers: { 'x-forwarded-for': '10.9.9.9' } });
+    expect(trends.statusCode).toBe(200);
+    const months = trends.json().months as Array<{ month: string; buckets: unknown[]; totalCents: string }>;
+    expect(months.length).toBeGreaterThan(30);
+    expect(months.map(({ month, buckets: rows }) => ({ month, buckets: rows }))).toEqual(JSON.parse(JSON.stringify(legacyTrends)));
+    // The last month ends on today's balances.
+    expect(months.at(-1)!.totalCents).toBe(String(running.reduce((sum, value) => sum + value, 0)));
+    const noHistory = await app.inject({ method: 'GET', url: '/api/trends', cookies: (await account()).cookies, headers: { 'x-forwarded-for': '10.9.9.8' } });
+    expect(noHistory.statusCode).toBe(200);
+
+    const legacyMonthly = new Map((await pool.query<{ id: string; change: string }>(
+      `SELECT b.id, COALESCE((SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
+                              WHERE e.bucket_id=b.id AND o.occurred_at >= date_trunc('month', now())),0)::text AS change
+       FROM buckets b WHERE b.user_id=$1 AND b.archived_at IS NULL`, [owner.id],
+    )).rows.map((row) => [row.id, row.change]));
+    const dashboard = await app.inject({ method: 'GET', url: '/api/dashboard', cookies: owner.cookies, headers: { 'x-forwarded-for': '10.9.9.9' } });
+    expect(dashboard.statusCode).toBe(200);
+    const rows = dashboard.json().buckets as Array<{ id: string; monthlyChangeCents: string }>;
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row.monthlyChangeCents, row.id).toBe(legacyMonthly.get(row.id));
+  });
 });
