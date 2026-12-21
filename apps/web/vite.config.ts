@@ -3,7 +3,9 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [react(), VitePWA({
-    registerType: 'autoUpdate',
+    // The new version waits until the user accepts it (see UpdateBanner).
+    registerType: 'prompt',
+    injectRegister: false,
     manifest: {
       id: '/',
       name: 'WorthSplit',
@@ -23,6 +25,9 @@ export default defineConfig({
     },
     workbox: {
       cleanupOutdatedCaches: true,
+      // The first worker takes control of the open page, so a later version
+      // waits for the user's go-ahead instead of replacing itself unseen.
+      clientsClaim: true,
       navigateFallback: '/index.html',
       runtimeCaching: [{ urlPattern: /\/api\//, handler: 'NetworkOnly' }],
     },

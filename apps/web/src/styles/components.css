@@ -1126,6 +1126,46 @@ input[type="radio"] {
   font-size: 13px;
   font-weight: 700;
 }
+/* New version of the app: same pill as the offline notice, with the one action. */
+.update-banner {
+  position: fixed;
+  z-index: 900;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.update-banner svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.update-banner button {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ac);
+  color: var(--aci);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.update-banner button:disabled {
+  opacity: 0.6;
+}
+/* Below the offline notice when both are visible. */
+.update-banner.below-offline {
+  top: calc(max(10px, env(safe-area-inset-top)) + 40px);
+}
 
 /* ---------- Desktop ---------- */
 :root[data-mobile-ui="false"] .app-shell {
