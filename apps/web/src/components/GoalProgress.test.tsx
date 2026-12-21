@@ -19,13 +19,13 @@ describe('GoalProgress',()=>{
   });
   it('says how much to set aside each month and when it is due',()=>{
     render(<GoalProgress bucket={{...bucket,goalDate:'2099-12-31'}} hidden={false} variant="hero"/>);
-    expect(screen.getByText(/entro il 31 dicembre 2099/)).toBeInTheDocument();
-    expect(screen.getByText(/Servono circa/)).toBeInTheDocument();
+    expect(screen.getByText(/al mese per arrivarci entro il 31 dicembre 2099/)).toBeInTheDocument();
+    expect(screen.queryByText(/Mancano/)).toBeNull();
   });
   it('flags a date that has passed and a goal that is reached',()=>{
     const {rerender}=render(<GoalProgress bucket={{...bucket,goalDate:'2020-01-31'}} hidden={false} variant="hero"/>);
-    expect(screen.getByText(/scaduto il 31 gennaio 2020/)).toBeInTheDocument();
-    expect(screen.queryByText(/Servono circa/)).toBeNull();
+    expect(screen.getByText(/Scaduto il 31 gennaio 2020 · mancano €1\.800,00/)).toBeInTheDocument();
+    expect(screen.queryByText(/al mese/)).toBeNull();
     rerender(<GoalProgress bucket={{...bucket,balanceCents:'300000'}} hidden={false} variant="hero"/>);
     expect(screen.getByText('Obiettivo raggiunto')).toBeInTheDocument();
   });

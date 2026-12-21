@@ -399,9 +399,6 @@
   font-weight: 700;
 }
 .goal-sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 16px;
   color: rgba(255, 255, 255, 0.82);
   font-size: 12px;
   font-weight: 700;
