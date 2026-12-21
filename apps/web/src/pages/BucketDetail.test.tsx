@@ -16,7 +16,7 @@ const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../lib/api',()=>({api:apiMock,newKey:()=> '00000000-0000-4000-8000-000000000004'}));
 
 function renderBucket(){
-  return renderPage({path:`/bucket/${bucketId}`,routes:{'/bucket/:id':<BucketDetail/>,'/':<p>Home</p>}});
+  return renderPage({path:`/bucket/${bucketId}`,routes:{'/bucket/:id':<BucketDetail/>,'/':<p>Home</p>,'/impostazioni/bucket/:id':<p>Editor del bucket</p>}});
 }
 
 describe('BucketDetail',()=>{
@@ -41,6 +41,24 @@ describe('BucketDetail',()=>{
 
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}/adjust`,{method:'POST',body:JSON.stringify({mode:'add',amountCents:'25000',note:'Rimborso',idempotencyKey:'00000000-0000-4000-8000-000000000004'})}));
     expect(await screen.findByText('Home')).toBeInTheDocument();
+  });
+
+  it('shows the bucket logo next to the name when there is one',async()=>{
+    apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,logoVersion:'7',logoBackground:'black'}]}):Promise.resolve({operationId:'op'}));
+    const {container}=renderBucket();
+
+    expect(await screen.findByText('Previste −837,89')).toBeInTheDocument();
+    expect(container.querySelector('.bucket-hero .bucket-square.has-logo.bg-black img')).toHaveAttribute('src',`/api/buckets/${bucketId}/logo?v=7`);
+  });
+
+  it('edits the bucket in the full editor, which has the logo and the institution',async()=>{
+    renderBucket();
+
+    fireEvent.click(await screen.findByRole('button',{name:/Altre azioni/}));
+    const edit=screen.getByRole('link',{name:/Modifica bucket/});
+    expect(edit).toHaveAttribute('href',`/impostazioni/bucket/${bucketId}`);
+    fireEvent.click(edit);
+    expect(await screen.findByText('Editor del bucket')).toBeInTheDocument();
   });
 
   it('sets an exact balance through the server-side "set" mode',async()=>{

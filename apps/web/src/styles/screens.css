@@ -357,7 +357,14 @@
   border-radius: 28px;
   color: #fff;
 }
-.bucket-hero h1 {
+.bucket-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bucket-hero h1,
+.bucket-hero h2 {
   overflow: hidden;
   font-size: 18px;
   letter-spacing: -0.02em;
@@ -1794,7 +1801,7 @@
 }
 .op-table .op {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   gap: 16px;
   padding: 14px 4px;
   border-top: 1px solid var(--ln);
@@ -1810,6 +1817,14 @@
 }
 .op-table .op-day {
   font-size: 20px;
+}
+.op-table .op-date .cap {
+  /* Day, month and time stack in a narrow column, so the rest keeps the room. */
+  margin-top: 3px;
+  line-height: 1.2;
+}
+.op-table .op-date .cap + .cap {
+  margin-top: 1px;
 }
 .op-table .op-title strong {
   font-size: 15px;
@@ -2026,6 +2041,17 @@
 }
 .settings-desktop .settings-tile-main strong {
   font-size: 17px;
+}
+.settings-tile-row {
+  /* Five tiles on one row; narrower windows wrap them instead of squeezing. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.settings-desktop .settings-tile-row .settings-tile-main {
+  min-height: 108px;
+  padding: 16px;
+  gap: 16px;
 }
 .settings-tile .text-btn {
   position: absolute;

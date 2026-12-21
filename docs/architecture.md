@@ -19,6 +19,16 @@ Balances are cached on buckets for fast reads. Every mutation updates balances a
 
 Buckets have a persistent `include_in_total` flag, enabled by default. Dashboard totals and monthly changes include only active, non-archived buckets. The API also returns each bucket's monthly contribution so the web client can optimistically update every dashboard summary while visibility changes are saved in the background.
 
+## Bucket logos
+
+A bucket can carry an optional logo (for example the bank that holds the money), stored like the profile photo: `bytea` plus MIME type and update time on `buckets`, raster formats only (no SVG), capped at 64 KB by a CHECK constraint. The client fits the picture into a 128 px square without cropping it and suggests the dominant colour as the bucket colour. The logo travels inside `POST`/`PATCH /api/buckets` as a data URL; an absent field leaves the stored logo untouched (older clients keep working), `null` removes it. JSON never carries the bytes: dashboard and bucket lists expose only `logoVersion`, a cache-busting version, and the image is served by `GET /api/buckets/:id/logo` with `immutable` caching. Unlike the profile photo, a logo is part of the bucket and therefore of the user's financial data: only its owner can read it, administrators included. Logos are part of backups (base64, validated like an upload on import); the client sends 128 px images of a few KB each, so a backup stays far below the 2 MiB request limit in practice, but the limit is not guaranteed by the 64 KB cap alone (about 23 logos at the cap would fill it): an import carrying that many maximum-size logos would be refused with `413`.
+
+## Institutions and reconciliation
+
+Each bucket can say where its money is kept: `institution` (free text, up to 60 characters), `product_type` (a closed list: current account, savings, deposit, postal savings, securities, prepaid card, cash, other) and a short `account_reference` such as the last digits. Buckets whose institution has the same name (ignoring case and extra spaces, matched on write) form one group; the stored spelling wins. `PATCH /api/buckets/:id` treats each of the three fields independently: absent keeps the value, `null` or empty text clears it.
+
+`GET /api/institutions` returns the groups with the sum of their buckets, computed in SQL with `bigint` and returned as strings. `PUT /api/institutions/check` records the balance the user read at the institution (`institution_checks`, one row per user and institution, `null` removes it) and the API returns the difference (`actual − sum of buckets`). The comparison is a read-only verification: it never changes a bucket balance and creates no operation. It sums every active, non-archived bucket, including those left out of the dashboard total, because the money is at the institution either way. Checks are part of backups (only for institutions an active bucket still uses) and are removed by both reset modes, since they would be compared with balances that no longer exist.
+
 ## Offline behavior
 
 The web application is installable and caches its static shell. PostgreSQL remains authoritative, so financial mutations are disabled while offline. Conflict reconciliation is intentionally outside the MVP.

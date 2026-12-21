@@ -6,11 +6,14 @@ import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
+import { bucketLogo } from '../lib/bucketLogo';
+import { placementLabel } from '../lib/institutions';
 import type { Bucket,Dashboard } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
+import { BucketSquare } from '../components/BucketSquare';
 import { Modal } from '../components/Modal';
 import { AdjustForm } from '../components/AdjustForm';
 
@@ -35,8 +38,9 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const [amount,setAmount]=useState('');
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
-  const [sheet,setSheet]=useState<'actions'|'edit'|'delete'|null>(null);
+  const [sheet,setSheet]=useState<'actions'|'delete'|null>(null);
   const key=useRef(newKey());
+  const logo=bucketLogo(bucket);
   const balance=BigInt(bucket.balanceCents);
   const plannedCents=BigInt(bucket.plannedExpenseCents??'0');
   const cents=safeCents(amount);
@@ -64,9 +68,10 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   return <><form className="flow bucket-detail" onSubmit={submit}>
     <FlowHeader to="/" title={<span className="cap">Bucket · {typeLabels[bucket.type]}</span>} trailing={<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni: modifica, escludi dal totale, elimina"><MoreHorizontal aria-hidden="true"/></button>}/>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${bucket.color} 74%, #000)`}}>
-      <div className="row-between"><h1>{bucket.name}</h1><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
+      <div className="row-between"><div className="bucket-hero-title">{logo&&<BucketSquare type={bucket.type} color={bucket.color} size={36} logo={logo}/>}<h1>{bucket.name}</h1></div><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
       <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
+      {placementLabel(bucket)&&<div className="mono bucket-hero-meta"><span>{placementLabel(bucket)}</span></div>}
     </section>
     <div className="pills" role="group" aria-label="Tipo di modifica">{(Object.keys(modeLabels) as Mode[]).map(item=><button type="button" key={item} aria-pressed={mode===item} onClick={()=>{setMode(item);key.current=newKey();setError('')}}>{modeLabels[item]}</button>)}</div>
     <AmountEntry label={mode==='set'?'Nuovo saldo':'Importo'} value={amount} onChange={change} prefix={prefix} autoFocus hint={<>Nuovo saldo <span className={next>balance?'pos':next<balance?'neg':''}>{formatEuro(next,hidden)}</span></>}/>
@@ -78,13 +83,12 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   </form>
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
-      <button type="button" className="sheet-option" onClick={()=>setSheet('edit')}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, tipo, colore</small></span></button>
+      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`} state={{from:`/bucket/${bucket.id}`}}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
       <button type="button" className="sheet-option" onClick={()=>visibility.mutate(!bucket.includeInTotal)} disabled={visibility.isPending}>{bucket.includeInTotal?<EyeOff aria-hidden="true"/>:<Power aria-hidden="true"/>}<span>{bucket.includeInTotal?'Escludi dal patrimonio':'Includi nel patrimonio'}<small>{bucket.includeInTotal?'Non conterà nel totale':'Tornerà nel totale'}</small></span></button>
       <Link className="sheet-option" to={`/storico?bucket=${bucket.id}`}><HistoryIcon aria-hidden="true"/><span>Movimenti del bucket</span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>Elimina bucket</span></button>
       {visibility.isError&&<p className="form-error">Impossibile aggiornare il bucket. Riprova.</p>}
     </div></Modal>}
-    {sheet==='edit'&&<AdjustForm bucket={bucket} initialView="edit" onClose={()=>setSheet(null)}/>}
     {sheet==='delete'&&<AdjustForm bucket={bucket} initialDelete onClose={()=>setSheet(null)}/>}
   </>;
 }

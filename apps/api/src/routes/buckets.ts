@@ -1,10 +1,12 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
 import { recordOperation } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
+import { canonicalInstitution, institutionFields } from '../services/institutions.js';
+import { BUCKET_LOGO_MAX_DATA_URL_LENGTH, LOGO_BACKGROUNDS, BucketLogoError, bucketLogoVersionColumn, parseBucketLogo } from '../services/bucketLogo.js';
 
 const id = z.string().uuid();
 const bucketInput = z.object({
@@ -14,17 +16,37 @@ const bucketInput = z.object({
   icon: z.string().trim().min(1).max(30),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   monthlyTargetCents: centsSchema.nullish(),
+  // Absent: keep the stored logo (older clients never send it). null: remove it.
+  logo: z.string().max(BUCKET_LOGO_MAX_DATA_URL_LENGTH).nullish(),
+  // Absent keeps the stored choice.
+  logoBackground: z.enum(LOGO_BACKGROUNDS).optional(),
+  ...institutionFields,
 });
 const adjustment = z.object({
   mode: z.enum(['add', 'subtract', 'set']), amountCents: centsSchema, note: z.string().max(300).optional(), idempotencyKey: z.string().uuid(),
 });
 const totalVisibility = z.object({ includeInTotal: z.boolean() });
 
+type ParsedLogo = { change: boolean; bytes: Buffer | null; mime: string | null };
+/** Turns the optional `logo` field into the columns to write; throws BucketLogoError for a bad image. */
+function logoChange(logo: string | null | undefined): ParsedLogo {
+  if (logo === undefined) return { change: false, bytes: null, mime: null };
+  if (logo === null) return { change: true, bytes: null, mime: null };
+  const parsed = parseBucketLogo(logo);
+  return { change: true, bytes: parsed.bytes, mime: parsed.mime };
+}
+function sendLogoError(reply: FastifyReply, error: unknown): FastifyReply | null {
+  if (!(error instanceof BucketLogoError)) return null;
+  return reply.code(error.code === 'BUCKET_LOGO_TOO_LARGE' ? 413 : 400).send({ error: error.code });
+}
+
 export function registerBucketRoutes(app: FastifyInstance): void {
   app.get('/api/buckets', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query(
       `SELECT id, name, description, type, balance_cents::text AS "balanceCents", currency, icon, color, include_in_total AS "includeInTotal",
-              monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt"
+              institution, product_type AS "productType", account_reference AS "accountReference",
+              monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt",
+              logo_background AS "logoBackground", ${bucketLogoVersionColumn}
        FROM buckets WHERE user_id = $1 AND archived_at IS NULL ORDER BY sort_order, created_at`, [request.userId],
     );
     return { buckets: result.rows };
@@ -32,11 +54,16 @@ export function registerBucketRoutes(app: FastifyInstance): void {
 
   app.post('/api/buckets', { preHandler: requireAuth }, async (request, reply) => {
     const input = bucketInput.parse(request.body);
+    let logo: ParsedLogo;
+    try { logo = logoChange(input.logo); } catch (error) { const sent = sendLogoError(reply, error); if (sent) return sent; throw error; }
     const order = await pool.query<{ next: number }>('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM buckets WHERE user_id = $1', [request.userId]);
+    const institution = await canonicalInstitution(pool, request.userId, input.institution ?? null);
     const result = await pool.query(
-      `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next],
+      `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at,
+                            institution, product_type, account_reference, logo_background)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14) RETURNING id`,
+      [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime,
+        institution, input.productType ?? null, input.accountReference ?? null, input.logoBackground ?? 'auto'],
     );
     return reply.code(201).send({ id: result.rows[0]!.id });
   });
@@ -44,12 +71,47 @@ export function registerBucketRoutes(app: FastifyInstance): void {
   app.patch('/api/buckets/:id', { preHandler: requireAuth }, async (request, reply) => {
     const bucketId = id.parse((request.params as { id: string }).id);
     const input = bucketInput.parse(request.body);
+    let logo: ParsedLogo;
+    try { logo = logoChange(input.logo); } catch (error) { const sent = sendLogoError(reply, error); if (sent) return sent; throw error; }
+    // Absent fields keep the stored value; the others replace it (null clears).
+    const institutionSent = input.institution !== undefined;
+    const institution = institutionSent ? await canonicalInstitution(pool, request.userId, input.institution ?? null, bucketId) : null;
     const result = await pool.query(
-      `UPDATE buckets SET name=$1, description=$2, type=$3, icon=$4, color=$5, monthly_target_cents=$6, updated_at=now()
+      `UPDATE buckets SET name=$1, description=$2, type=$3, icon=$4, color=$5, monthly_target_cents=$6,
+         logo=CASE WHEN $9::boolean THEN $10::bytea ELSE logo END,
+         logo_mime=CASE WHEN $9::boolean THEN $11::text ELSE logo_mime END,
+         logo_updated_at=CASE WHEN NOT $9::boolean THEN logo_updated_at WHEN $10::bytea IS NULL THEN NULL ELSE now() END,
+         institution=CASE WHEN $12::boolean THEN $13::text ELSE institution END,
+         product_type=CASE WHEN $14::boolean THEN $15::text ELSE product_type END,
+         account_reference=CASE WHEN $16::boolean THEN $17::text ELSE account_reference END,
+         logo_background=COALESCE($18::text, logo_background),
+         updated_at=now()
        WHERE id=$7 AND user_id=$8 AND archived_at IS NULL RETURNING id`,
-      [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId],
+      [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime,
+        institutionSent, institution,
+        input.productType !== undefined, input.productType ?? null,
+        input.accountReference !== undefined, input.accountReference ?? null,
+        input.logoBackground ?? null],
     );
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
+  });
+
+  // A logo is part of the bucket, so only its owner can read it: unlike the
+  // profile photo there is no administrator exception.
+  app.get('/api/buckets/:id/logo', { preHandler: requireAuth }, async (request, reply) => {
+    const bucketId = id.parse((request.params as { id: string }).id);
+    const row = (await pool.query<{ logo: Buffer | null; mime: string | null }>(
+      'SELECT logo, logo_mime AS mime FROM buckets WHERE id=$1 AND user_id=$2 AND archived_at IS NULL',
+      [bucketId, request.userId],
+    )).rows[0];
+    if (!row?.logo || !row.mime) return reply.code(404).send({ error: 'BUCKET_LOGO_NOT_FOUND' });
+    // The URL carries the version, so the browser may keep the image.
+    return reply
+      .header('content-type', row.mime)
+      .header('cache-control', 'private, max-age=31536000, immutable')
+      .header('x-content-type-options', 'nosniff')
+      .header('content-disposition', 'inline')
+      .send(row.logo);
   });
 
   app.patch('/api/buckets/:id/total-visibility', { preHandler: requireAuth }, async (request, reply) => {

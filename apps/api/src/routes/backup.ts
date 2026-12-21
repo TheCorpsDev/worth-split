@@ -31,6 +31,8 @@ async function readSnapshot(client:PoolClient,userId:string){
     const buckets=await client.query(
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
               monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
+              institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",
+              CASE WHEN logo IS NULL THEN NULL ELSE json_build_object('mime',logo_mime,'data',translate(encode(logo,'base64'),E'\n','')) END AS logo,
               archived_at AS "archivedAt",created_at AS "createdAt",updated_at AS "updatedAt"
        FROM buckets WHERE user_id=$1 ORDER BY archived_at NULLS FIRST,sort_order,created_at`,
       [userId],
@@ -78,13 +80,21 @@ async function readSnapshot(client:PoolClient,userId:string){
        FROM planned_expense_estimated_total_visibility v WHERE v.user_id=$1 ORDER BY v.effective_month,v.created_at,v.id`,
       [userId],
     );
+    const institutionChecks=await client.query(
+      `SELECT c.institution,c.actual_balance_cents::text AS "actualBalanceCents",c.checked_at AS "checkedAt"
+       FROM institution_checks c WHERE c.user_id=$1
+         -- A check whose institution no active bucket uses any more is stale and would not import back.
+         AND EXISTS(SELECT 1 FROM buckets b WHERE b.user_id=c.user_id AND b.institution=c.institution AND b.archived_at IS NULL)
+       ORDER BY institution`,
+      [userId],
+    );
     const settings=await client.query(
       `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
     await client.query('COMMIT');
-    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,settings};
+    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings};
   }catch(error){
     await client.query('ROLLBACK');
     throw error;
@@ -113,7 +123,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   app.get('/api/backup/export',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>exclusive(request.userId,reply,async()=>{
     const query=exportQuery.parse(request.query??{});
     const client=await pool.connect();
-    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
+    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],updatedAt:new Date(),
@@ -128,6 +138,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
       plannedExpenseOccurrences:plannedExpenseOccurrences.rows,
       plannedExpensePayments:plannedExpensePayments.rows,
       plannedExpenseEstimatedTotalVisibility:plannedExpenseEstimatedTotalVisibility.rows,
+      institutionChecks:institutionChecks.rows,
       settings:userSettings,
     };
     // Serialized once: the same text is measured for the log and sent.
@@ -179,6 +190,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         await client.query('BEGIN');
         // Ledger operations of the same user wait until the replacement is done.
         await client.query('SELECT id FROM buckets WHERE user_id=$1 FOR UPDATE',[request.userId]);
+        await client.query('DELETE FROM institution_checks WHERE user_id=$1',[request.userId]);
         await client.query('DELETE FROM planned_expense_payments WHERE user_id=$1',[request.userId]);
         await client.query('DELETE FROM planned_expense_occurrences WHERE user_id=$1',[request.userId]);
         await client.query('DELETE FROM planned_expenses WHERE user_id=$1',[request.userId]);
@@ -197,13 +209,17 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         const userId=request.userId;
 
         await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,archived_at,created_at,updated_at)
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at)
            SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,archived_at,created_at,updated_at
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at
            FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
           backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
             type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
             monthly_target_cents:bucket.monthlyTargetCents,sort_order:bucket.sortOrder,include_in_total:bucket.includeInTotal,
+            // bytea travels as hex text inside the JSON recordset.
+            logo:bucket.logo?`\\x${Buffer.from(bucket.logo.data,'base64').toString('hex')}`:null,
+            logo_mime:bucket.logo?.mime??null,logo_updated_at:bucket.logo?new Date().toISOString():null,
+            institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,
             archived_at:bucket.archivedAt,created_at:bucket.createdAt,updated_at:bucket.updatedAt})));
 
         await insertRows(client,`INSERT INTO operations(id,user_id,kind,note,idempotency_key,occurred_at,created_at)
@@ -267,6 +283,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
             planned_expense_id:plannedExpenseIds.get(visibility.plannedExpenseLegacyId),user_id:userId,
             effective_month:visibility.effectiveMonth,included_in_estimated_total:visibility.includedInEstimatedTotal,
             created_at:visibility.createdAt,updated_at:visibility.updatedAt})));
+
+        await insertRows(client,`INSERT INTO institution_checks(user_id,institution,actual_balance_cents,checked_at)
+           SELECT user_id,institution,actual_balance_cents,checked_at
+           FROM jsonb_populate_recordset(NULL::institution_checks,$1::jsonb)`,
+          backup.institutionChecks.map(check=>({user_id:userId,institution:check.institution,
+            actual_balance_cents:check.actualBalanceCents,checked_at:check.checkedAt})));
 
         const settings=backup.settings;
         await client.query(

@@ -7,6 +7,7 @@ import type { QueryClient } from '@tanstack/react-query';
  */
 export function refreshFinancialData(queryClient:QueryClient){
   void queryClient.invalidateQueries({queryKey:['dashboard']});
+  void queryClient.invalidateQueries({queryKey:['institutions']});
   void queryClient.invalidateQueries({queryKey:['operations']});
   void queryClient.invalidateQueries({queryKey:['trends']});
 }

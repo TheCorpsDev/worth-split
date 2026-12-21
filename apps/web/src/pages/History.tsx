@@ -167,7 +167,7 @@ const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:
       :<div className="op-bar" role="img" aria-label={`Bucket destinatari: ${recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', ')}`}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}
   </>;
   return <article className={`op${expanded?' expanded':''}`}>
-    <div className="op-date"><div className="mono op-day">{day.day}</div><div className="cap">{day.month}{desktop?` · ${operationTime(operation.occurredAt)}`:''}</div></div>
+    <div className="op-date"><div className="mono op-day">{day.day}</div><div className="cap">{day.month}</div>{desktop&&<div className="cap">{operationTime(operation.occurredAt)}</div>}</div>
     {!desktop&&<span className="op-divider" aria-hidden="true"/>}
     {distribution
       ?<button type="button" className="op-main op-toggle" aria-expanded={expanded} aria-controls={detailId} onClick={()=>setExpanded(value=>!value)}>{head}</button>

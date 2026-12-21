@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { CalendarClock,Download,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
+import { CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { resetSessionData } from '../lib/queryInvalidation';
@@ -12,6 +12,7 @@ import type { DistributionTemplate } from '../lib/templates';
 import type { CurrentUser,Dashboard,ManagedPlannedExpense,ManagedUser } from '../types';
 import { PasswordPage,ProfilePage } from './settings/ProfileSection';
 import { BucketEditorPage,BucketsPage } from './settings/BucketsSection';
+import { InstitutionsPage } from './settings/InstitutionsSection';
 import { PlannedPage } from './settings/PlannedSection';
 import { TemplateEditorPage,TemplatesPage } from './settings/TemplatesSection';
 import { AccountCreatePage,AccountDetailPage,AccountsPage,UserAvatar } from './settings/AccountsSection';
@@ -35,6 +36,7 @@ export function Settings({user}:{user:CurrentUser}){
     <Route path="bucket" element={<BucketsPage/>}/>
     <Route path="bucket/nuovo" element={<BucketEditorPage/>}/>
     <Route path="bucket/:id" element={<BucketEditorPage/>}/>
+    <Route path="istituti" element={<InstitutionsPage/>}/>
     <Route path="spese" element={<PlannedPage/>}/>
     <Route path="template" element={<TemplatesPage/>}/>
     <Route path="template/nuovo" element={<TemplateEditorPage/>}/>
@@ -67,6 +69,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const message=(location.state as {message?:string}|null)?.message;
 
   const bucketCount=dashboard.data?.buckets.length;
+  const institutionCount=dashboard.data&&new Set(dashboard.data.buckets.map(bucket=>bucket.institution).filter(Boolean)).size;
   const activePlans=plans.data?.expenses.filter(expense=>!expense.archivedAt).length;
   const templateCount=templates.data?.templates.length;
   const count=(value:number|undefined,one:string,many:string)=>value===undefined?'…':`${value} ${value===1?one:many}`;
@@ -81,6 +84,7 @@ function SettingsHome({user}:{user:CurrentUser}){
     {statusMessage}
     <div className="tile-grid two settings-tiles">
       <SettingsTile icon={PiggyBank} title="Bucket" meta={count(bucketCount,'attivo','attivi')} to="/impostazioni/bucket"/>
+      <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
       <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
       <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
       <SettingsTile icon={hidden?EyeOff:Eye} title="Privacy importi" meta={hidden?'Nascosti':'Visibili'} onClick={toggle} pressed={hidden}/>
@@ -102,10 +106,13 @@ function SettingsHome({user}:{user:CurrentUser}){
         <div className="settings-profile-actions"><Link className="btn sm inverse" to="/impostazioni/profilo">Modifica profilo</Link><button type="button" className="btn sm inverse ghost" onClick={()=>logout.mutate()}><LogOut aria-hidden="true"/>Esci</button></div>
       </section>
       <section className="tile s6"><div className="cap tile-head">Tema</div>{themeChoice}{privacySwitch}</section>
-      <SettingsTile icon={PiggyBank} title="Bucket" meta={count(bucketCount,'attivo','attivi')} to="/impostazioni/bucket" wide/>
-      <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese" wide/>
-      <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template" wide/>
-      <SettingsTile icon={Download} title="Backup e dati" meta="Esporta · importa · azzera" to="/impostazioni/backup" wide extra={<Link className="text-btn neg" to="/impostazioni/azzera">Azzera dati</Link>}/>
+      <div className="s12 settings-tile-row">
+        <SettingsTile icon={PiggyBank} title="Bucket" meta={count(bucketCount,'attivo','attivi')} to="/impostazioni/bucket"/>
+        <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
+        <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
+        <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
+        <SettingsTile icon={Download} title="Backup e dati" meta="Esporta · importa" to="/impostazioni/backup" extra={<Link className="text-btn neg" to="/impostazioni/azzera">Azzera dati</Link>}/>
+      </div>
       {admin&&<section className="tile s12 users-tile">
         <div className="row-between tile-head"><div><div className="cap">Amministrazione</div><h2>Gestione account</h2></div><Link className="btn sm" to="/impostazioni/account/nuovo"><Plus aria-hidden="true"/>Crea account</Link></div>
         <div className="table-scroll"><table className="users-table">
@@ -124,9 +131,9 @@ function SettingsHome({user}:{user:CurrentUser}){
   </div>;
 }
 
-function SettingsTile({icon:Icon,title,meta,to,onClick,danger,pressed,wide,extra}:{icon:LucideIcon;title:string;meta:string;to?:string;onClick?:()=>void;danger?:boolean;pressed?:boolean;wide?:boolean;extra?:ReactNode}){
+function SettingsTile({icon:Icon,title,meta,to,onClick,danger,pressed,extra}:{icon:LucideIcon;title:string;meta:string;to?:string;onClick?:()=>void;danger?:boolean;pressed?:boolean;extra?:ReactNode}){
   const content=<><Icon aria-hidden="true"/><span><strong>{title}</strong><span className="cap">{meta}</span></span></>;
-  return <div className={`settings-tile${danger?' danger':''}${wide?' s3':''}`}>
+  return <div className={`settings-tile${danger?' danger':''}`}>
     {to?<Link className="settings-tile-main" to={to}>{content}</Link>:<button type="button" className="settings-tile-main" onClick={onClick} aria-pressed={pressed}>{content}</button>}
     {extra}
   </div>;

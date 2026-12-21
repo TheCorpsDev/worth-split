@@ -236,6 +236,30 @@
   width: 16px;
   height: 16px;
 }
+/* A logo sits on a light tile (logos are made for light backgrounds) edged in the bucket colour. */
+.bucket-square.has-logo {
+  overflow: hidden;
+}
+.bucket-square.has-logo.bg-white {
+  background: #fff;
+}
+.bucket-square.has-logo.bg-black {
+  background: #111;
+}
+.bucket-square.has-logo.bg-color {
+  background: var(--bucket-color);
+}
+.bucket-square.has-logo.bg-dark {
+  /* Automatic choice for a white logo: the bucket colour, darkened. */
+  background: color-mix(in srgb, var(--bucket-color) 55%, #000);
+}
+.bucket-square.has-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 14%;
+  object-fit: contain;
+}
 .dot {
   display: inline-block;
   width: 12px;

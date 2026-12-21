@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
+import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
+import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
 const date=z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine(value=>{
@@ -35,6 +37,19 @@ const templateSchema=z.object({
   }
 });
 
+// The logo travels as base64 inside the file; the same checks as the upload
+// apply, so an import cannot store an image the API would have refused.
+const logoSchema=z.object({
+  mime:z.enum(['image/jpeg','image/png','image/webp']),
+  data:z.string().min(1).max(Math.ceil(BUCKET_LOGO_MAX_BYTES*4/3)+4),
+}).superRefine((logo,context)=>{
+  try{parseBucketLogo(`data:${logo.mime};base64,${logo.data}`)}
+  catch(error){
+    if(!(error instanceof BucketLogoError))throw error;
+    context.addIssue({code:'custom',message:'Invalid bucket logo'});
+  }
+});
+
 const bucketSchema=z.object({
   legacyId:uuid,
   name:z.string().min(1).max(60),
@@ -47,6 +62,12 @@ const bucketSchema=z.object({
   monthlyTargetCents:cents.nullable(),
   sortOrder:z.number().int(),
   includeInTotal:z.boolean(),
+  // Backups created before bucket logos and institutions have none of these fields.
+  logo:logoSchema.nullable().default(null),
+  logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
+  institution:z.string().min(1).max(60).nullable().default(null),
+  productType:z.enum(PRODUCT_TYPES).nullable().default(null),
+  accountReference:z.string().min(1).max(40).nullable().default(null),
   archivedAt:timestamp.nullable(),
   createdAt:timestamp,
   updatedAt:timestamp,
@@ -149,6 +170,12 @@ const plannedExpenseEstimatedTotalVisibilitySchema=z.object({
   updatedAt:timestamp,
 });
 
+const institutionCheckSchema=z.object({
+  institution:z.string().min(1).max(60),
+  actualBalanceCents:cents,
+  checkedAt:timestamp,
+});
+
 const backupSchema=z.object({
   format:z.literal('worth-split-backup'),
   exportedAt:timestamp,
@@ -160,6 +187,7 @@ const backupSchema=z.object({
   plannedExpenseOccurrences:z.array(plannedExpenseOccurrenceSchema).default([]),
   plannedExpensePayments:z.array(plannedExpensePaymentSchema).default([]),
   plannedExpenseEstimatedTotalVisibility:z.array(plannedExpenseEstimatedTotalVisibilitySchema).default([]),
+  institutionChecks:z.array(institutionCheckSchema).default([]),
   settings:settingsSchema,
 }).superRefine((backup,context)=>{
   // Each legacy id names exactly one row: references could not be remapped otherwise.
@@ -187,6 +215,15 @@ const backupSchema=z.object({
     for(const [itemIndex,item] of template.items.entries()){
       if(!bucketIds.has(item.bucketLegacyId))context.addIssue({code:'custom',message:'Template references a missing bucket',path:['templates',templateIndex,'items',itemIndex,'bucketLegacyId']});
     }
+  }
+  const institutions=new Set(backup.buckets.filter(bucket=>bucket.archivedAt===null&&bucket.institution!==null).map(bucket=>bucket.institution));
+  const checked=new Set<string>();
+  for(const [checkIndex,check] of backup.institutionChecks.entries()){
+    if(!institutions.has(check.institution)){
+      context.addIssue({code:'custom',message:'Institution check references an institution no active bucket uses',path:['institutionChecks',checkIndex,'institution']});
+    }
+    if(checked.has(check.institution))context.addIssue({code:'custom',message:'Duplicate institution check',path:['institutionChecks',checkIndex,'institution']});
+    checked.add(check.institution);
   }
   for(const [expenseIndex,expense] of backup.plannedExpenses.entries()){
     if(!bucketIds.has(expense.bucketLegacyId))context.addIssue({code:'custom',message:'Planned expense references a missing bucket',path:['plannedExpenses',expenseIndex,'bucketLegacyId']});
@@ -219,6 +256,8 @@ export function summarizeBackup(backup:Backup){
   return {
     buckets:backup.buckets.length,
     archivedBuckets:backup.buckets.filter(bucket=>bucket.archivedAt!==null).length,
+    bucketLogos:backup.buckets.filter(bucket=>bucket.logo!==null).length,
+    institutionChecks:backup.institutionChecks.length,
     operations:backup.operations.length,
     templates:backup.templates.length,
     plannedExpenses:backup.plannedExpenses.length,
