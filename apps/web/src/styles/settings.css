@@ -590,6 +590,43 @@
   font-weight: 700;
   letter-spacing: -0.03em;
 }
+.institution-align {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.align-lead {
+  margin: 0;
+  color: var(--mu);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.align-lead strong {
+  color: var(--ink);
+}
+.align-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.align-change {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--mu);
+  font-size: 15px;
+}
+.align-change strong {
+  color: var(--ink);
+  font-size: 18px;
+}
+.align-change svg {
+  width: 16px;
+  height: 16px;
+}
 .institution-actions {
   display: flex;
   gap: 14px;

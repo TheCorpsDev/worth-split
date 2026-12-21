@@ -35,7 +35,7 @@
 ## Istituti e riconciliazione
 
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
-- La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
+- La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Il pulsante «Allinea» (foglio in `InstitutionsSection`) è un passo separato e confermato dall'utente: sceglie un bucket e registra una normale rettifica (`/api/buckets/:id/adjust`, add/subtract della differenza, nota «Allineamento con la banca»); i bucket che andrebbero sotto zero non sono selezionabili. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
 ## Operatività
 
