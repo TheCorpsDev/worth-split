@@ -27,6 +27,7 @@ function defaultApi(path:string){
   if(path==='/planned-expenses/manage')return Promise.resolve({expenses:[]});
   if(path==='/admin/users')return Promise.resolve({users:[{...admin,createdAt:'2026-01-12T10:00:00Z'},disabledUser,activeUser]});
   if(path==='/backup/exports')return Promise.resolve({exports:[]});
+  if(path==='/notifications')return Promise.resolve({emailAvailable:true,staleReminder:false});
   return Promise.resolve(undefined);
 }
 

@@ -1418,3 +1418,29 @@
     transform: translateX(32px);
   }
 }
+
+.notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.notify-item {
+  padding: 14px 16px 12px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+.notify-item .switch-row {
+  gap: 12px;
+  margin-top: 0;
+  text-align: left;
+}
+.notify-item .switch-row i {
+  flex: none;
+}
+.notify-item .switch-row:disabled {
+  opacity: 0.5;
+}
+.notify-item .field-note {
+  display: block;
+  padding: 8px 0 0;
+}

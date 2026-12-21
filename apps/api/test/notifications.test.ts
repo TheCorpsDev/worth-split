@@ -1,0 +1,49 @@
+import Fastify from 'fastify';
+import { beforeEach,describe,expect,it,vi } from 'vitest';
+import { ZodError } from 'zod';
+
+const {queryMock}=vi.hoisted(()=>({queryMock:vi.fn()}));
+vi.mock('../src/db/pool.js',()=>({pool:{query:queryMock,connect:vi.fn()}}));
+vi.mock('../src/auth.js',()=>({requireAuth:async(request:{userId:string})=>{request.userId='00000000-0000-4000-8000-000000000002'}}));
+
+import { registerNotificationRoutes } from '../src/routes/notifications.js';
+import { disabledMailer,type Mailer } from '../src/services/mailer.js';
+
+const enabledMailer:Mailer={enabled:true,send:async()=>{}};
+async function createApp(mailer:Mailer){
+  const app=Fastify();
+  app.setErrorHandler((error,_request,reply)=>reply.code(error instanceof ZodError?400:500).send({error:'ERROR'}));
+  registerNotificationRoutes(app,mailer);await app.ready();
+  return app;
+}
+
+describe('notification preferences',()=>{
+  beforeEach(()=>{queryMock.mockReset();queryMock.mockResolvedValue({rows:[{staleReminder:false}]})});
+
+  it('reports whether e-mail can be delivered at all',async()=>{
+    expect((await (await createApp(enabledMailer)).inject({method:'GET',url:'/api/notifications'})).json()).toEqual({emailAvailable:true,staleReminder:false});
+    expect((await (await createApp(disabledMailer)).inject({method:'GET',url:'/api/notifications'})).json()).toEqual({emailAvailable:false,staleReminder:false});
+  });
+
+  it('saves the switch for the signed-in user only',async()=>{
+    const app=await createApp(enabledMailer);
+    const response=await app.inject({method:'PUT',url:'/api/notifications',payload:{staleReminder:true}});
+    expect(response.statusCode).toBe(200);
+    expect(queryMock.mock.calls[0]![1]).toEqual(['00000000-0000-4000-8000-000000000002',true]);
+  });
+
+  it('refuses to switch it on when the server cannot send e-mail, but lets it be switched off',async()=>{
+    const app=await createApp(disabledMailer);
+    const on=await app.inject({method:'PUT',url:'/api/notifications',payload:{staleReminder:true}});
+    expect(on.statusCode).toBe(409);
+    expect(on.json()).toEqual({error:'MAIL_NOT_CONFIGURED'});
+    expect(queryMock).not.toHaveBeenCalled();
+    expect((await app.inject({method:'PUT',url:'/api/notifications',payload:{staleReminder:false}})).statusCode).toBe(200);
+  });
+
+  it('rejects a malformed body',async()=>{
+    const app=await createApp(enabledMailer);
+    expect((await app.inject({method:'PUT',url:'/api/notifications',payload:{staleReminder:'yes'}})).statusCode).toBe(400);
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+});

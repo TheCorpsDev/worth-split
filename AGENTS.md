@@ -37,6 +37,12 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## Notifiche email
+
+- Opt-in, tutto spento di default, per utente: colonne `notify_stale_reminder` e `stale_reminder_sent_at` su `user_settings` (migrazione 028); `GET`/`PUT /api/notifications` (`emailAvailable` dice se il server ha l'SMTP). Il flag è in backup/import (`notifyStaleReminder`); l'importazione riparte il conteggio dei 7 giorni.
+- Promemoria «nessun aggiornamento da 7 giorni»: un lavoro orario in `services/reminders.ts`, avviato solo da `server.ts` (`buildApp(config,{reminders:true})`), solo se l'SMTP è configurato e solo dalle 9 alle 21 ora italiana. «Aggiornamento» = qualsiasi operazione o verifica con la banca; si conta anche l'ultimo promemoria (e l'attivazione dell'interruttore), quindi al massimo una email a settimana. L'email non contiene mai importi e un invio fallito non viene segnato come inviato.
+- Le altre email di notifica future (scadenze delle spese previste) riusano `message()` di `passwordLinks.ts`, il mailer con i suoi limiti e la pagina Impostazioni → Notifiche.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

@@ -24,10 +24,10 @@ export async function issuePasswordToken(client: Pick<PoolClient, 'query'>, user
 // it cannot end up in proxy access logs or in a Referer header.
 export const passwordLink = (appOrigin: string, token: string) => `${appOrigin.replace(/\/+$/, '')}/reimposta-password#token=${token}`;
 
-type Recipient = { email: string; firstName: string | null };
+export type Recipient = { email: string; firstName: string | null };
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${recipient.firstName},` : 'Ciao,';
+export const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${recipient.firstName},` : 'Ciao,';
 
 function layout(title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string): string {
   const body = paragraphs.map((text) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155">${escapeHtml(text)}</p>`).join('');
@@ -44,7 +44,7 @@ function layout(title: string, paragraphs: string[], action?: { label: string; u
 </div></body></html>`;
 }
 
-function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string): MailMessage {
+export function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string): MailMessage {
   const text = [...paragraphs, ...(action ? [`${action.label}: ${action.url}`] : []), ...(footer ? [footer] : [])].join('\n\n');
   return { to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer) };
 }

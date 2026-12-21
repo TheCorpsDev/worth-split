@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
+import { Bell,CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { resetSessionData } from '../lib/queryInvalidation';
@@ -9,10 +9,11 @@ import { useMobileLayout } from '../lib/useMobileLayout';
 import { displayName } from '../lib/user';
 import { Avatar } from '../components/Avatar';
 import type { DistributionTemplate } from '../lib/templates';
-import type { CurrentUser,Dashboard,ManagedPlannedExpense,ManagedUser } from '../types';
+import type { CurrentUser,Dashboard,ManagedPlannedExpense,ManagedUser,NotificationSettings } from '../types';
 import { PasswordPage,ProfilePage } from './settings/ProfileSection';
 import { BucketEditorPage,BucketsPage } from './settings/BucketsSection';
 import { InstitutionsPage } from './settings/InstitutionsSection';
+import { NotificationsPage } from './settings/NotificationsSection';
 import { PlannedPage } from './settings/PlannedSection';
 import { TemplateEditorPage,TemplatesPage } from './settings/TemplatesSection';
 import { AccountCreatePage,AccountDetailPage,AccountsPage,UserAvatar } from './settings/AccountsSection';
@@ -37,6 +38,7 @@ export function Settings({user}:{user:CurrentUser}){
     <Route path="bucket/nuovo" element={<BucketEditorPage/>}/>
     <Route path="bucket/:id" element={<BucketEditorPage/>}/>
     <Route path="istituti" element={<InstitutionsPage/>}/>
+    <Route path="notifiche" element={<NotificationsPage/>}/>
     <Route path="spese" element={<PlannedPage/>}/>
     <Route path="template" element={<TemplatesPage/>}/>
     <Route path="template/nuovo" element={<TemplateEditorPage/>}/>
@@ -65,6 +67,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const templates=useQuery({queryKey:['templates'],queryFn:({signal})=>api<{templates:DistributionTemplate[]}>('/templates',{signal})});
   const plans=useQuery({queryKey:['planned-expenses','manage'],queryFn:({signal})=>api<{expenses:ManagedPlannedExpense[]}>('/planned-expenses/manage',{signal})});
   const users=useQuery({queryKey:['admin-users'],queryFn:({signal})=>api<{users:ManagedUser[]}>('/admin/users',{signal}),enabled:admin});
+  const notifications=useQuery({queryKey:['notifications'],queryFn:({signal})=>api<NotificationSettings>('/notifications',{signal})});
   const logout=useMutation({mutationFn:()=>api('/auth/logout',{method:'POST'}),onSuccess:()=>resetSessionData(qc)});
   const message=(location.state as {message?:string}|null)?.message;
 
@@ -73,6 +76,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const activePlans=plans.data?.expenses.filter(expense=>!expense.archivedAt).length;
   const templateCount=templates.data?.templates.length;
   const count=(value:number|undefined,one:string,many:string)=>value===undefined?'…':`${value} ${value===1?one:many}`;
+  const notificationsMeta=notifications.data?(notifications.data.staleReminder?'Attive':'Spente'):'…';
   const themeChoice=<div className="pills theme-pills" role="radiogroup" aria-label="Tema">{themeOptions.map(option=>{const Icon=option.icon;return <button key={option.value} type="button" role="radio" aria-checked={theme===option.value} onClick={()=>setTheme(option.value)}>{Icon&&<Icon className="i16" aria-hidden="true"/>}{option.label}</button>})}</div>;
   const privacySwitch=<button type="button" className="switch-row" role="switch" aria-checked={hidden} onClick={toggle} disabled={isUpdating}><span>Nascondi importi</span><i aria-hidden="true"/></button>;
   const statusMessage=message&&<p className="status-message" role="status">{message}</p>;
@@ -90,6 +94,7 @@ function SettingsHome({user}:{user:CurrentUser}){
       <SettingsTile icon={hidden?EyeOff:Eye} title="Privacy importi" meta={hidden?'Nascosti':'Visibili'} onClick={toggle} pressed={hidden}/>
       <SettingsTile icon={KeyRound} title="Password" meta="Cambia" to="/impostazioni/password"/>
       {admin&&<SettingsTile icon={Users} title="Account" meta={count(users.data?.users.length,'utente','utenti')} to="/impostazioni/account"/>}
+      <SettingsTile icon={Bell} title="Notifiche" meta={notificationsMeta} to="/impostazioni/notifiche"/>
       <SettingsTile icon={Download} title="Backup" meta="Esporta · importa" to="/impostazioni/backup"/>
       <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
       <SettingsTile icon={LogOut} title="Esci" meta="Termina sessione" danger onClick={()=>logout.mutate()}/>
@@ -111,6 +116,7 @@ function SettingsHome({user}:{user:CurrentUser}){
         <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
         <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
         <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
+        <SettingsTile icon={Bell} title="Notifiche" meta={notificationsMeta} to="/impostazioni/notifiche"/>
         <SettingsTile icon={Download} title="Backup e dati" meta="Esporta · importa" to="/impostazioni/backup" extra={<Link className="text-btn neg" to="/impostazioni/azzera">Azzera dati</Link>}/>
       </div>
       {admin&&<section className="tile s12 users-tile">
