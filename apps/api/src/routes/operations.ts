@@ -173,7 +173,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT b.id,b.name,b.description,b.type,b.balance_cents::text AS "balanceCents",b.currency,b.icon,b.color,
               b.monthly_target_cents::text AS "monthlyTargetCents",b.sort_order AS "sortOrder",
               b.include_in_total AS "includeInTotal",
-              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground",
+              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",
               COALESCE(monthly.change_cents,0)::text AS "monthlyChangeCents"
               ,COALESCE((

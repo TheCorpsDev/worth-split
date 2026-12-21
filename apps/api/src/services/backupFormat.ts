@@ -66,6 +66,8 @@ const bucketSchema=z.object({
   // Backups created before bucket logos and institutions have none of these fields.
   logo:logoSchema.nullable().default(null),
   logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
+  // Backups made before the withdrawal brake existed have no such field.
+  withdrawalProtected:z.boolean().default(false),
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),

@@ -47,7 +47,7 @@ describe('institution names',()=>{
 
 describe('bucket institution fields',()=>{
   beforeEach(()=>{queryMock.mockReset();queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]})});
-  const flags=(call:number)=>{const params=queryMock.mock.calls[call]?.[1] as unknown[];return params.slice(11)};
+  const flags=(call:number)=>{const params=queryMock.mock.calls[call]?.[1] as unknown[];return params.slice(11,18)};
 
   it('keeps the stored values when an older client does not send them',async()=>{
     const app=await createApp();
