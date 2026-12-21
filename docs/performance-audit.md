@@ -1,6 +1,27 @@
 # Audit delle prestazioni dell'API
 
-Data: 2026-12-21 · Codice: `origin/main` (commit `40973c4`) · Nessuna modifica al codice dell'app.
+Data: 2026-12-21 · Codice misurato: `origin/main` (commit `40973c4`). Le misure e l'analisi qui sotto descrivono il codice **prima** delle correzioni; l'esito dopo le correzioni è nella sezione seguente.
+
+## Esito delle correzioni
+
+Le correzioni 1, 2 (pagina, filtro mese, anni disponibili) e 3 sono ora in `apps/api/src/routes/operations.ts`. Un test di integrazione (`apps/api/test/integration/database.test.ts`) tiene le query originali come riferimento e verifica che le nuove rispondano allo stesso modo, anche attorno ai confini di mese e anno in `Europe/Rome` e ai cambi di ora legale. Stesso benchmark, p50 in ms, log operazioni spento:
+
+| Rotta | 10k prima → dopo | 100k prima → dopo | 1M prima → dopo |
+|---|---|---|---|
+| `GET /api/trends` | 1.274 → 467 | 13.011 → 515 | timeout → 1.230 |
+| `GET /api/operations` (prima pagina) | 85 → 4,6 | 674 → 4,4 | 14.850 → 4,5 |
+| `GET /api/operations` per bucket | 47 → 9,8 | 512 → 9,5 | 4.581 → 6,0 |
+| `GET /api/operations` per mese | 10 → 4,7 | 55 → 5,5 | 643 → 4,7 |
+| `GET /api/dashboard` | 43 → 5,8 | 381 → 27 | 645 → 117 |
+
+Con 20 richieste in parallelo (p50): a 100k `dashboard` 1.305 → 155 ms, `operations` 2.985 → 36 ms, `trends` 24.433 ms con 20 richieste scadute su 100 → 1.999 ms senza scadute; a 1M `operations` 30.682 ms con 66 scadute → 33 ms.
+
+Resta da sapere o da fare:
+- `trends` costa ancora 0,5 s a 100k e 1,2 s a 1M, perché è proporzionale alle operazioni degli ultimi 36 mesi; a 1M con 20 richieste parallele arriva a 7,4 s e 13 su 40 scadono.
+- La paginazione profonda con `OFFSET` resta lineare: 648 ms a metà di uno storico da 1M.
+- Il filtro per bucket è migliorato dalla nuova struttura (la pagina si taglia prima di leggere le voci). Il caso estremo di un bucket senza operazioni costa 0,4 ms a 1M perché PostgreSQL parte dall'indice del bucket; i bucket di rarità intermedia non sono stati misurati.
+- Le scritture a 1M sono risultate 11-13 ms contro 7 ms del primo giro. Il percorso di scrittura non è stato modificato; la causa probabile è il carico del database appena dopo il caricamento da 1M operazioni (autovacuum, checkpoint), ma non è verificata.
+- Il giro da 1M è stato fatto con `--skip-backup`: l'export dell'utente pesante a questa scala fa terminare il processo del benchmark per memoria.
 
 ## Come è stato misurato
 
@@ -47,7 +68,7 @@ Altri tre difetti nella stessa rotta:
 - la query degli anni disponibili è un `DISTINCT` su tutte le operazioni: 63 ms a 100k, a ogni richiesta;
 - il filtro per bucket verifica un `EXISTS` per ogni operazione (512 ms a 100k).
 
-**Correzioni provate** (risultati identici): prendere prima la pagina dall'indice `operations_user_occurred_idx` e poi leggere le voci con una `LATERAL` (**689 ms → 1,6 ms** di esecuzione); filtrare il mese con un intervallo `[inizio, inizio successivo)` costruito con `make_timestamptz(..., 'Europe/Rome')` (**41 → 5 ms**); calcolare gli anni da minimo e massimo più un `EXISTS` per anno (**64 → 3,6 ms**). Il filtro per bucket non è stato ottimizzato: con bucket poco usati cerca molto a lungo; richiederebbe un indice su (bucket, data) o la data denormalizzata nelle voci.
+**Correzioni provate** (risultati identici): prendere prima la pagina dall'indice `operations_user_occurred_idx` e poi leggere le voci con una `LATERAL` (**689 ms → 1,6 ms** di esecuzione); filtrare il mese con un intervallo `[inizio, inizio successivo)` costruito con `make_timestamptz(..., 'Europe/Rome')` (**41 → 5 ms**); calcolare gli anni da minimo e massimo più un `EXISTS` per anno (**64 → 3,6 ms**). Il filtro per bucket non è stato toccato direttamente (nota: dopo la correzione di pagina risulta comunque molto più veloce, vedi "Esito delle correzioni"); resta da misurare il caso dei bucket con poche operazioni.
 
 ### 3. `GET /api/dashboard`: la variazione del mese scorre tutte le voci di ogni bucket (medio)
 

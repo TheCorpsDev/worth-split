@@ -171,14 +171,23 @@ await get('GET /api/operations (utente di sfondo)', background[0]!, '/api/operat
 
 // ---------- 2. esportazione/validazione backup ----------
 console.error('\n-- backup');
-const exportRun = await measure('GET /api/backup/export', () => call(heavy, 'GET', '/api/backup/export'), { iterations: 6, warmup: 1 });
-const exported = await call(heavy, 'GET', '/api/backup/export');
-const backupBytes = exported.bytes;
+// --skip-backup: a 1M operazioni l'export occupa gigabyte e può far terminare il processo del benchmark.
+const skipBackup = args['skip-backup'] === 'true';
 const bodyLimit = 2 * 1024 * 1024;
-console.error(`  dimensione backup utente pesante: ${(backupBytes / 1048576).toFixed(2)} MiB (limite body ${bodyLimit / 1048576} MiB)`);
 let backupBody: unknown = null;
-try { backupBody = JSON.parse(exported.body); } catch { /* corpo non JSON */ }
-const validate = await measure('POST /api/backup/validate (backup pesante)', () => call(heavy, 'POST', '/api/backup/validate', backupBody), { iterations: 4, warmup: 0, expected: [200, 413] });
+let backupBytes = 0;
+let exportP50 = NaN;
+let validateStatuses: Record<string, number> = {};
+if (skipBackup) {
+  console.error('  (export e validate dell\'utente pesante saltati)');
+} else {
+  exportP50 = (await measure('GET /api/backup/export', () => call(heavy, 'GET', '/api/backup/export'), { iterations: 6, warmup: 1 })).p50;
+  const exported = await call(heavy, 'GET', '/api/backup/export');
+  backupBytes = exported.bytes;
+  console.error(`  dimensione backup utente pesante: ${(backupBytes / 1048576).toFixed(2)} MiB (limite body ${bodyLimit / 1048576} MiB)`);
+  try { backupBody = JSON.parse(exported.body); } catch { /* corpo non JSON */ }
+  validateStatuses = (await measure('POST /api/backup/validate (backup pesante)', () => call(heavy, 'POST', '/api/backup/validate', backupBody), { iterations: 4, warmup: 0, expected: [200, 413] })).statuses;
+}
 const heavyRestorable = backupBytes <= bodyLimit;
 
 // ---------- 3. concorrenza ----------
@@ -295,7 +304,9 @@ let spareBody: unknown = null;
 try { spareBody = JSON.parse(spare.body); } catch { /* ignora */ }
 console.error(`  backup dell'utente usa e getta: ${(spare.bytes / 1048576).toFixed(2)} MiB`);
 await measure('POST /api/backup/import (backup 3000 operazioni)', () => call(throwaway, 'POST', '/api/backup/import', spareBody), { iterations: 3, warmup: 0, expected: [200, 201, 204, 413] });
-if (heavyRestorable) {
+if (skipBackup) {
+  // niente backup dell'utente pesante da reimportare
+} else if (heavyRestorable) {
   await measure('POST /api/backup/import (backup utente pesante)', () => call(throwaway, 'POST', '/api/backup/import', backupBody), { iterations: 3, warmup: 0, expected: [200, 201, 204, 413] });
 } else {
   const refused = await call(throwaway, 'POST', '/api/backup/import', backupBody);
@@ -309,7 +320,7 @@ await measure('POST /api/backup/reset (partial, utente usa e getta)', () => call
 if (args['skip-reset'] !== 'true') await measure('POST /api/backup/reset (total, UTENTE PESANTE)', () => call(heavy, 'POST', '/api/backup/reset', { mode: 'total', confirmation: 'RESET_TOTAL' }), { iterations: 1, warmup: 0 });
 
 const outbox = Number((await pool.query('SELECT COUNT(*) FROM operation_log_outbox')).rows[0].count);
-const output = { tier, log: process.env.OPERATION_LOG_ENABLED, when: new Date().toISOString(), operationCount, buckets: buckets.length, backupBytes, heavyRestorable, outboxRows: outbox, stats: sessionFile.stats, results, concurrency, exportRun: exportRun.p50, validate: validate.statuses };
+const output = { tier, log: process.env.OPERATION_LOG_ENABLED, when: new Date().toISOString(), operationCount, buckets: buckets.length, backupBytes, heavyRestorable, outboxRows: outbox, stats: sessionFile.stats, results, concurrency, exportRun: exportP50, validate: validateStatuses };
 if (args.out) writeFileSync(String(args.out), JSON.stringify(output, null, 2));
 console.error(`\nriga nell'outbox del log: ${outbox}`);
 await app.close();
