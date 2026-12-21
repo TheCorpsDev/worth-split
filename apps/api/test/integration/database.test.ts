@@ -64,7 +64,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       plannedExpenseEstimatedTotalVisibility: [{ legacyId: randomUUID(), plannedExpenseLegacyId: expense, effectiveMonth: '2026-08-01',
         includedInEstimatedTotal: false, createdAt: timestamp, updatedAt: timestamp }],
       institutionChecks: [{ institution: 'Poste Italiane', actualBalanceCents: '4800', checkedAt: timestamp }],
-      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, updatedAt: timestamp },
+      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, updatedAt: timestamp },
     };
   };
 

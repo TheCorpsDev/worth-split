@@ -8,10 +8,12 @@ export const STALE_DAYS = 7;
 /** Reminders are only sent in the daytime, Italian time. */
 const SEND_FROM_HOUR = 9;
 const SEND_UNTIL_HOUR = 21;
+/** True in the hours when a reminder may go out (Italian time). */
+export const isSendingHours = (date: Date) => localHour(date) >= SEND_FROM_HOUR && localHour(date) < SEND_UNTIL_HOUR;
 const MAX_PER_RUN = 50;
-const TICK_MS = 60 * 60_000;
 
-const localHour = (date: Date) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Rome' }).format(date));
+
+export const localHour = (date: Date) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Rome' }).format(date));
 
 /** The mail carries no amounts: a mailbox is not as private as the app. */
 export const staleReminderEmail = (recipient: Recipient, appOrigin: string): MailMessage => message(
@@ -53,8 +55,7 @@ export async function findStaleReminderRecipients(db: Pick<Pool, 'query'>, now: 
 export async function runStaleReminders(deps: { db: Pick<Pool, 'query'>; mailer: Mailer; log: FastifyBaseLogger; appOrigin: string; now?: Date }): Promise<number> {
   const now = deps.now ?? new Date();
   if (!deps.mailer.enabled) return 0;
-  const hour = localHour(now);
-  if (hour < SEND_FROM_HOUR || hour >= SEND_UNTIL_HOUR) return 0;
+  if (!isSendingHours(now)) return 0;
   let sent = 0;
   for (const recipient of await findStaleReminderRecipients(deps.db, now)) {
     try {
@@ -69,15 +70,3 @@ export async function runStaleReminders(deps: { db: Pick<Pool, 'query'>; mailer:
   }
   return sent;
 }
-
-/** Runs the reminders every hour until the returned function is called. */
-export function startReminderJob(deps: { db: Pick<Pool, 'query'>; mailer: Mailer; log: FastifyBaseLogger; appOrigin: string }): () => void {
-  if (!deps.mailer.enabled) return () => {};
-  const run = () => { runStaleReminders(deps).catch((error: unknown) => deps.log.error({ errorClass: error instanceof Error ? error.constructor.name : 'UnknownError' }, 'Reminder job failed')); };
-  const first = setTimeout(run, 2 * 60_000);
-  const timer = setInterval(run, TICK_MS);
-  first.unref();
-  timer.unref();
-  return () => { clearTimeout(first); clearInterval(timer); };
-}
-

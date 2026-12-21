@@ -20,7 +20,7 @@ import { isDataException } from './http/errors.js';
 import { createMailer } from './services/mailer.js';
 import { setEmailBrandOrigin } from './services/passwordLinks.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
-import { startReminderJob } from './services/reminders.js';
+import { startReminderJob } from './services/reminderJob.js';
 
 // Fastify accepts a hop count at runtime but its typings do not, so a hop
 // count is expressed as the equivalent proxy-addr trust function.

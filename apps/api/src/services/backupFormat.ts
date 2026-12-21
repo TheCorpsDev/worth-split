@@ -95,6 +95,7 @@ const settingsSchema=z.object({
   hideAmounts:z.boolean(),
   quickAmountsCents:z.array(positiveCents).min(1).max(8),
   notifyStaleReminder:z.boolean().default(false),
+  notifyPlannedDue:z.boolean().default(false),
   updatedAt:timestamp,
 });
 
