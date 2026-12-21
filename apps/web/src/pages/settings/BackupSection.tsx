@@ -1,9 +1,10 @@
 import { useRef,useState } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Check,ChevronRight,Download,FileText,LockKeyhole,RotateCcw,Trash2,TriangleAlert,Upload,UserRound } from 'lucide-react';
+import { Check,ChevronRight,Download,FileSpreadsheet,FileText,LockKeyhole,RotateCcw,Trash2,TriangleAlert,Upload,UserRound } from 'lucide-react';
 import { Link,useNavigate } from 'react-router-dom';
 import { ApiError,api } from '../../lib/api';
 import { decryptBackup,encryptBackup,isEncryptedBackup } from '../../lib/backupCrypto';
+import { downloadMovementsCsv,exportErrorMessage } from '../../lib/downloadCsv';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import type { DistributionTemplate } from '../../lib/templates';
@@ -72,6 +73,11 @@ export function BackupPage(){
       setMessage({text:password?'Backup cifrato esportato. Conserva la password separatamente.':'Backup esportato senza password. Chiunque abbia il file può leggerne i dati.'});
       setSheet(null);
     }catch(error){setMessage({text:busy(error)?BUSY_MESSAGE:(error as Error).message||'Esportazione non riuscita.',error:true});setSheet(null)}
+  }
+  async function exportMovements(){
+    setMessage(null);
+    try{await downloadMovementsCsv();setMessage({text:'File dei movimenti scaricato. Si apre con Excel, Numbers o Fogli Google.'})}
+    catch(error){setMessage({text:exportErrorMessage(error),error:true})}
   }
   async function validate(data:unknown){
     const result=await api<{summary:Summary}>('/backup/validate',{method:'POST',body:JSON.stringify(data)});
@@ -148,6 +154,7 @@ export function BackupPage(){
     <div className="action-grid">
       <button type="button" className="big-action" onClick={()=>setSheet('export')}><span className="big-action-icon lime"><Download aria-hidden="true"/></span><span className="grow"><strong>Esporta backup</strong><small>Scarica un file con tutti i tuoi dati</small></span><ChevronRight aria-hidden="true"/></button>
       <button type="button" className="big-action" onClick={()=>input.current?.click()}><span className="big-action-icon"><Upload aria-hidden="true"/></span><span className="grow"><strong>Importa backup</strong><small>Ripristina da un file esportato in precedenza</small></span><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="big-action wide" onClick={()=>void exportMovements()}><span className="big-action-icon"><FileSpreadsheet aria-hidden="true"/></span><span className="grow"><strong>Esporta movimenti (CSV)</strong><small>Tutti i movimenti in un file per Excel o Numbers (non serve per ripristinare)</small></span><ChevronRight aria-hidden="true"/></button>
     </div>
     <span className="cap sub-section">Esportazioni recenti</span>
     {history.isError?<p className="sub-note">Impossibile caricare lo storico delle esportazioni.</p>:history.data&&history.data.exports.length===0?<p className="sub-note">Non hai ancora esportato un backup.</p>:<ul className="export-list">{(history.data?.exports??[]).slice(0,5).map(entry=><li key={entry.id}>

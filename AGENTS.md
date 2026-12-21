@@ -37,6 +37,12 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## Esportazione CSV dei movimenti
+
+- `GET /api/operations/export` restituisce un CSV con una riga per ogni bucket toccato da un movimento (data e ora in `Europe/Rome`, tipo, bucket, importo, saldo dopo, nota). Accetta gli stessi filtri dello Storico (`year`, `month`, `bucketId`) più `kind` e `q` (ricerca in nota e nome bucket); con `bucketId` restano solo le righe di quel bucket. Tutti i valori sono parametri legati; oltre 100.000 righe risponde `EXPORT_TOO_LARGE` (413).
+- Formato per Excel italiano: separatore `;`, virgola decimale, importi in centesimi convertiti con `bigint` (mai `number`), BOM UTF-8, righe CRLF. Le celle di testo che iniziano con `=`, `+`, `-`, `@`, tab o CR ricevono un apice iniziale contro la formula injection (`services/csvExport.ts`).
+- Non è un backup: non contiene bucket, template né spese previste e non si può importare. Pulsanti in Storico (esporta ciò che i filtri mostrano) e in Backup e dati (tutti i movimenti).
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

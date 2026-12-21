@@ -110,6 +110,21 @@ describe('Settings',()=>{
     expect(download).toHaveBeenCalledTimes(1);
   });
 
+  it('exports every movement as a CSV from the backup page',async()=>{
+    const fetchMock=vi.fn(async()=>new Response('\uFEFFData;Ora\r\n',{status:200,headers:{'content-disposition':'attachment; filename="movimenti-2026-12-21.csv"'}}));
+    vi.stubGlobal('fetch',fetchMock);
+    Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:csv'),revokeObjectURL:vi.fn()});
+    const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>undefined);
+
+    renderSettings({path:'/impostazioni/backup'});
+    fireEvent.click(await screen.findByRole('button',{name:/Esporta movimenti \(CSV\)/}));
+
+    await waitFor(()=>expect(download).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?',{credentials:'include'});
+    expect(await screen.findByRole('status')).toHaveTextContent(/File dei movimenti scaricato/);
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the password-protected export available',async()=>{
     renderSettings({path:'/impostazioni/backup'});
     fireEvent.click(await screen.findByRole('button',{name:/Esporta backup/}));
