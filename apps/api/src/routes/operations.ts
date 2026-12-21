@@ -122,6 +122,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
               b.include_in_total AS "includeInTotal",
               ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",
+              b.goal_target_cents::text AS "goalTargetCents",b.goal_date::text AS "goalDate",
               COALESCE((SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                         WHERE e.bucket_id=b.id AND o.occurred_at >= date_trunc('month', now())),0)::text AS "monthlyChangeCents"
               ,COALESCE((

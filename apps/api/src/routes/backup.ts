@@ -32,6 +32,7 @@ async function readSnapshot(client:PoolClient,userId:string){
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
               monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
               institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",
+              goal_target_cents::text AS "goalTargetCents",goal_date::text AS "goalDate",
               CASE WHEN logo IS NULL THEN NULL ELSE json_build_object('mime',logo_mime,'data',translate(encode(logo,'base64'),E'\n','')) END AS logo,
               archived_at AS "archivedAt",created_at AS "createdAt",updated_at AS "updatedAt"
        FROM buckets WHERE user_id=$1 ORDER BY archived_at NULLS FIRST,sort_order,created_at`,
@@ -209,9 +210,9 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         const userId=request.userId;
 
         await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at)
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,goal_target_cents,goal_date,archived_at,created_at,updated_at)
            SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,goal_target_cents,goal_date,archived_at,created_at,updated_at
            FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
           backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
             type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
@@ -219,7 +220,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
             // bytea travels as hex text inside the JSON recordset.
             logo:bucket.logo?`\\x${Buffer.from(bucket.logo.data,'base64').toString('hex')}`:null,
             logo_mime:bucket.logo?.mime??null,logo_updated_at:bucket.logo?new Date().toISOString():null,
-            institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,
+            institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,goal_target_cents:bucket.goalTargetCents,goal_date:bucket.goalDate,
             archived_at:bucket.archivedAt,created_at:bucket.createdAt,updated_at:bucket.updatedAt})));
 
         await insertRows(client,`INSERT INTO operations(id,user_id,kind,note,idempotency_key,occurred_at,created_at)

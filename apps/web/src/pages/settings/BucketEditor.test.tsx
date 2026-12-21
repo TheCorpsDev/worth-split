@@ -70,6 +70,41 @@ describe('bucket editor',()=>{
     expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'cash',icon:'💶',color:'#46C987'});
   });
 
+  it('asks for the amount and date of a goal only on a goal bucket, and saves them',async()=>{
+    apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,type:'goal',goalTargetCents:'300050',goalDate:'2027-09-30'}]}):Promise.resolve({}));
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+
+    expect(screen.getByLabelText(/Importo da raggiungere/)).toHaveValue('3000,50');
+    expect(screen.getByLabelText(/Entro il/)).toHaveValue('2027-09-30');
+    fireEvent.change(screen.getByLabelText(/Importo da raggiungere/),{target:{value:'4000,25'}});
+    fireEvent.change(screen.getByLabelText(/Entro il/),{target:{value:''}});
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body)).toMatchObject({type:'goal',goalTargetCents:'400025',goalDate:null});
+  });
+
+  it('does not show or send goal fields for other types',async()=>{
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    expect(screen.queryByLabelText(/Importo da raggiungere/)).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body)).not.toHaveProperty('goalTargetCents');
+  });
+
+  it('refuses a goal amount of zero on the first tab',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    fireEvent.click(screen.getByRole('button',{name:'Obiettivo'}));
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Vacanze'}});
+    fireEvent.change(screen.getByLabelText(/Importo da raggiungere/),{target:{value:'0'}});
+    fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
+    expect(await screen.findByText(/maggiore di zero/)).toBeVisible();
+    expect(apiMock).not.toHaveBeenCalledWith('/buckets',expect.anything());
+  });
+
   it('asks for a name on the first tab instead of failing on a hidden field',async()=>{
     renderEditor('/impostazioni/bucket/nuovo');
     await screen.findByRole('region',{name:'Anteprima del bucket'});

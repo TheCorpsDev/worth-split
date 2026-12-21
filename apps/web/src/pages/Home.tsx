@@ -15,6 +15,8 @@ import { Avatar } from '../components/Avatar';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Bucket,CurrentUser,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
+import { GoalProgress } from '../components/GoalProgress';
+import { hasGoal } from '../lib/goal';
 import { BucketSquare } from '../components/BucketSquare';
 import { bucketLogo } from '../lib/bucketLogo';
 import { BucketPicker } from '../components/BucketPicker';
@@ -85,7 +87,7 @@ export function Home(){
         return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}`}>
           <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
-          <PlannedCommitment bucket={bucket} hidden={hidden}/>
+          {hasGoal(bucket)&&BigInt(bucket.plannedExpenseCents??'0')===0n?<GoalProgress bucket={bucket} hidden={hidden} variant="tile"/>:<PlannedCommitment bucket={bucket} hidden={hidden}/>}
         </Link>;
       })}</div>;
   const bucketHeader=<div className="section-row">

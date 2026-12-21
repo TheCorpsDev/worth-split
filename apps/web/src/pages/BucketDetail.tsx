@@ -14,6 +14,7 @@ import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
 import { BucketSquare } from '../components/BucketSquare';
+import { GoalProgress } from '../components/GoalProgress';
 import { Modal } from '../components/Modal';
 import { AdjustForm } from '../components/AdjustForm';
 
@@ -72,6 +73,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
       <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
       <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
       {placementLabel(bucket)&&<div className="mono bucket-hero-meta"><span>{placementLabel(bucket)}</span></div>}
+      {bucket.type==='goal'&&<GoalProgress bucket={bucket} hidden={hidden} variant="hero"/>}
     </section>
     <div className="pills" role="group" aria-label="Tipo di modifica">{(Object.keys(modeLabels) as Mode[]).map(item=><button type="button" key={item} aria-pressed={mode===item} onClick={()=>{setMode(item);key.current=newKey();setError('')}}>{modeLabels[item]}</button>)}</div>
     <AmountEntry label={mode==='set'?'Nuovo saldo':'Importo'} value={amount} onChange={change} prefix={prefix} autoFocus hint={<>Nuovo saldo <span className={next>balance?'pos':next<balance?'neg':''}>{formatEuro(next,hidden)}</span></>}/>

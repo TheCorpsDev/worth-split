@@ -4,6 +4,7 @@ import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
 import { recordOperation } from '../services/ledger.js';
 import { BUCKET_TYPES } from '../services/bucketTypes.js';
+import { goalFields } from '../services/goals.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { canonicalInstitution, institutionFields } from '../services/institutions.js';
@@ -22,6 +23,7 @@ const bucketInput = z.object({
   // Absent keeps the stored choice.
   logoBackground: z.enum(LOGO_BACKGROUNDS).optional(),
   ...institutionFields,
+  ...goalFields,
 });
 const adjustment = z.object({
   mode: z.enum(['add', 'subtract', 'set']), amountCents: centsSchema, note: z.string().max(300).optional(), idempotencyKey: z.string().uuid(),
@@ -46,6 +48,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     const result = await pool.query(
       `SELECT id, name, description, type, balance_cents::text AS "balanceCents", currency, icon, color, include_in_total AS "includeInTotal",
               institution, product_type AS "productType", account_reference AS "accountReference",
+              goal_target_cents::text AS "goalTargetCents", goal_date::text AS "goalDate",
               monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt",
               logo_background AS "logoBackground", ${bucketLogoVersionColumn}
        FROM buckets WHERE user_id = $1 AND archived_at IS NULL ORDER BY sort_order, created_at`, [request.userId],
@@ -61,10 +64,11 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     const institution = await canonicalInstitution(pool, request.userId, input.institution ?? null);
     const result = await pool.query(
       `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at,
-                            institution, product_type, account_reference, logo_background)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14) RETURNING id`,
+                            institution, product_type, account_reference, logo_background, goal_target_cents, goal_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime,
-        institution, input.productType ?? null, input.accountReference ?? null, input.logoBackground ?? 'auto'],
+        institution, input.productType ?? null, input.accountReference ?? null, input.logoBackground ?? 'auto',
+        input.goalTargetCents ?? null, input.goalDate ?? null],
     );
     return reply.code(201).send({ id: result.rows[0]!.id });
   });
@@ -86,13 +90,17 @@ export function registerBucketRoutes(app: FastifyInstance): void {
          product_type=CASE WHEN $14::boolean THEN $15::text ELSE product_type END,
          account_reference=CASE WHEN $16::boolean THEN $17::text ELSE account_reference END,
          logo_background=COALESCE($18::text, logo_background),
+         goal_target_cents=CASE WHEN $19::boolean THEN $20::bigint ELSE goal_target_cents END,
+         goal_date=CASE WHEN $21::boolean THEN $22::date ELSE goal_date END,
          updated_at=now()
        WHERE id=$7 AND user_id=$8 AND archived_at IS NULL RETURNING id`,
       [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime,
         institutionSent, institution,
         input.productType !== undefined, input.productType ?? null,
         input.accountReference !== undefined, input.accountReference ?? null,
-        input.logoBackground ?? null],
+        input.logoBackground ?? null,
+        input.goalTargetCents !== undefined, input.goalTargetCents ?? null,
+        input.goalDate !== undefined, input.goalDate ?? null],
     );
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });

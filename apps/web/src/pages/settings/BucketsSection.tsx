@@ -3,7 +3,7 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Camera,Check,ImagePlus,Landmark,Pencil,Plus,Trash2,X } from 'lucide-react';
 import { Link,Navigate,useLocation,useNavigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
-import { formatEuro } from '../../lib/money';
+import { centsToInput,eurosToCents,formatEuro,sanitizeDecimalInput } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogo,bucketLogoUrl,logoBackgroundLabels,logoBackgrounds,prepareLogo } from '../../lib/bucketLogo';
@@ -120,6 +120,9 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [logoBackground,setLogoBackground]=useState<LogoBackground>(bucket?.logoBackground??'auto');
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
+  const [goalTarget,setGoalTarget]=useState(bucket?.goalTargetCents?centsToInput(bucket.goalTargetCents):'');
+  const [goalDate,setGoalDate]=useState(bucket?.goalDate??'');
+  const [goalError,setGoalError]=useState('');
   const [logoBusy,setLogoBusy]=useState(false);
   const [logoError,setLogoError]=useState('');
   const fileInput=useRef<HTMLInputElement>(null);
@@ -156,8 +159,19 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     event.preventDefault();
     // The name lives on the first tab: a hidden required field could not be reported by the browser.
     if(!name.trim()){setTab('general');setNameError(true);return}
+    // The goal belongs to goal buckets: for any other type the stored values are left alone.
+    let goal:{goalTargetCents?:string|null;goalDate?:string|null}={};
+    if(type==='goal'){
+      try{
+        const target=goalTarget.trim()?eurosToCents(goalTarget):null;
+        if(target!==null&&BigInt(target)===0n)throw new Error('L’importo da raggiungere deve essere maggiore di zero.');
+        goal={goalTargetCents:target,goalDate:goalDate||null};
+        setGoalError('');
+      }catch(caught){setTab('general');setGoalError((caught as Error).message);return}
+    }
     const form=new FormData(event.currentTarget);
     save.mutate({
+      ...goal,
       name:name.trim(),
       description:String(form.get('description')??'').trim()||null,
       type,
@@ -189,6 +203,11 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+        {type==='goal'&&<>
+          <label className="field"><span className="cap">Importo da raggiungere · facoltativo</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>
+          <label className="field"><span className="cap">Entro il · facoltativo</span><span className="input on-surface"><input name="goalDate" type="date" value={goalDate} onChange={event=>setGoalDate(event.target.value)}/></span><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></label>
+          {goalError&&<p className="form-error" role="alert">{goalError}</p>}
+        </>}
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
