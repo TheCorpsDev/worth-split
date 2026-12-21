@@ -239,7 +239,6 @@
 /* A logo sits on a light tile (logos are made for light backgrounds) edged in the bucket colour. */
 .bucket-square.has-logo {
   overflow: hidden;
-  box-shadow: inset 0 0 0 2px var(--bucket-color);
 }
 .bucket-square.has-logo.bg-white {
   background: #fff;

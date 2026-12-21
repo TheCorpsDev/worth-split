@@ -7,7 +7,7 @@ const icons={spending:Wallet,saving:PiggyBank,investment:TrendingUp,other:Box} a
 
 /**
  * Solid square in the bucket colour with its type icon. With a logo the square
- * becomes a tile with the logo inside and the bucket colour as its edge. The
+ * becomes a tile with the logo inside, on the background the user chose. The
  * tile background is the user's choice (white, black, the bucket colour) or, by
  * default, white, turning dark for a white logo that would vanish on it.
  */
