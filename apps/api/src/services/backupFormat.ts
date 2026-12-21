@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
-import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,parseBucketLogo } from './bucketLogo.js';
+import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
@@ -64,6 +64,7 @@ const bucketSchema=z.object({
   includeInTotal:z.boolean(),
   // Backups created before bucket logos and institutions have none of these fields.
   logo:logoSchema.nullable().default(null),
+  logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),

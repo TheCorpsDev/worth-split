@@ -18,6 +18,8 @@ export const bucketLogoVersionColumn = logoVersion('');
 /** The same column for queries that alias the buckets table as `b`. */
 export const bucketLogoVersionColumnB = logoVersion('b.');
 
+export const LOGO_BACKGROUNDS = ['auto', 'white', 'black', 'color'] as const;
+
 export class BucketLogoError extends Error {
   constructor(readonly code: 'BUCKET_LOGO_INVALID' | 'BUCKET_LOGO_TOO_LARGE') {
     super(code);

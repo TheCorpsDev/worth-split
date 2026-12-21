@@ -16,9 +16,8 @@ import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Bucket,CurrentUser,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
 import { BucketSquare } from '../components/BucketSquare';
-import { bucketLogoUrl } from '../lib/bucketLogo';
+import { bucketLogo } from '../lib/bucketLogo';
 import { BucketPicker } from '../components/BucketPicker';
-import { BucketForm } from '../components/BucketForm';
 import { Sparkline } from '../components/Sparkline';
 import { BrandMark } from '../components/BrandMark';
 
@@ -29,6 +28,8 @@ function capitalize(value:string){return value.charAt(0).toUpperCase()+value.sli
 export function Home(){
   const qc=useQueryClient();
   const navigate=useNavigate();
+  // New buckets are created in the full editor (logo, institution…), then back here.
+  const openNewBucket=()=>navigate('/impostazioni/bucket/nuovo',{state:{from:'/'}});
   const mobile=useMobileLayout();
   const {hidden,toggle,isUpdating}=useAmountPrivacy();
   const month=todayMonth();
@@ -39,7 +40,6 @@ export function Home(){
   const recent=useQuery({queryKey:['operations','recent'],queryFn:({signal})=>api<{operations:Operation[]}>('/operations?limit=4&offset=0',{signal}),enabled:!mobile});
   const [order,setOrder]=useState<string[]|null>(null);
   const [activeBucketId,setActiveBucketId]=useState<string|null>(null);
-  const [creating,setCreating]=useState(false);
   const sensors=useSensors(
     useSensor(PointerSensor,{activationConstraint:{distance:6}}),
     useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}),
@@ -77,13 +77,13 @@ export function Home(){
   const changeChip=<span className="hero-chip">{change>=0n?<TrendingUp className="i16" aria-hidden="true"/>:<TrendingDown className="i16" aria-hidden="true"/>}{hidden?'••••':`${change>=0n?'+':'−'}${formatEuro(change<0n?-change:change).slice(1)}`} {monthName(month).slice(0,3).toLowerCase()}</span>;
   const allocationBar=allocation.length>0&&<div className="allocation" role="img" aria-label="Ripartizione del patrimonio">{allocation.map(bucket=><span key={bucket.id} style={{flex:percent(bucket.balanceCents,data.totalCents),background:bucket.color}} title={`${bucket.name}: ${percent(bucket.balanceCents,data.totalCents).toLocaleString('it-IT')}%`}/>)}</div>;
   const bucketTiles=data.buckets.length===0
-    ?<div className="empty"><span className="empty-icon"><Plus/></span><h3>Nessun bucket</h3><p>Crea il primo bucket per iniziare a dividere il patrimonio.</p><button className="btn sm" onClick={()=>setCreating(true)}>Crea bucket</button></div>
+    ?<div className="empty"><span className="empty-icon"><Plus/></span><h3>Nessun bucket</h3><p>Crea il primo bucket per iniziare a dividere il patrimonio.</p><button className="btn sm" onClick={()=>openNewBucket()}>Crea bucket</button></div>
     :order
       ?<DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={event=>setActiveBucketId(String(event.active.id))} onDragCancel={()=>setActiveBucketId(null)} onDragEnd={event=>{finishDrag(event);setActiveBucketId(null)}}><SortableContext items={order} strategy={rectSortingStrategy}><div className="bucket-grid is-reordering">{buckets.map(bucket=><SortableBucket key={bucket.id} bucket={bucket} hidden={hidden}/>)}</div></SortableContext><DragOverlay dropAnimation={{duration:220,easing:'cubic-bezier(.22,1,.36,1)'}}>{activeBucket&&<ReorderRow bucket={activeBucket} hidden={hidden} overlay/>}</DragOverlay></DndContext>
       :<div className="bucket-grid">{buckets.map(bucket=>{
         const share=percent(bucket.balanceCents,data.totalCents);
         return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}`}>
-          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogoUrl(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
+          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
           <PlannedCommitment bucket={bucket} hidden={hidden}/>
         </Link>;
@@ -92,7 +92,7 @@ export function Home(){
     <span className="cap">Bucket · {data.buckets.length}</span>
     <div className="section-actions">{order
       ?<><button className="text-btn mu" onClick={()=>{setActiveBucketId(null);setOrder(null)}} disabled={orderMutation.isPending}><X aria-hidden="true"/>Annulla</button><button className="text-btn" onClick={()=>orderMutation.mutate(order)} disabled={orderMutation.isPending}><Check aria-hidden="true"/>Salva</button></>
-      :<>{data.buckets.length>1&&<button className="text-btn" onClick={()=>setOrder(data.buckets.map(bucket=>bucket.id))}><GripVertical aria-hidden="true"/>Riordina</button>}{mobile&&<button className="text-btn" onClick={()=>setCreating(true)}><Plus aria-hidden="true"/>Nuovo</button>}</>}
+      :<>{data.buckets.length>1&&<button className="text-btn" onClick={()=>setOrder(data.buckets.map(bucket=>bucket.id))}><GripVertical aria-hidden="true"/>Riordina</button>}{mobile&&<button className="text-btn" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>Nuovo</button>}</>}
     </div>
   </div>;
 
@@ -119,14 +119,13 @@ export function Home(){
     {bucketHeader}
     {orderMutation.isError&&<p className="form-error">Impossibile salvare l’ordine. Riprova.</p>}
     {bucketTiles}
-    {creating&&<BucketForm onClose={()=>setCreating(false)}/>}
   </div>;
 
   const upcoming=summary.pendingIncluded.slice().sort((a,b)=>(dueDayOf(a,month)??32)-(dueDayOf(b,month)??32)).slice(0,4);
   return <div className="screen home home-desktop">
     <header className="desk-head">
       <div><div className="cap">{capitalize(dateLong.format(now))}</div><h1>{greetingName(user)}</h1></div>
-      <div className="desk-head-actions"><button className="btn outline sm" onClick={toggle} disabled={isUpdating}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}{hidden?'Mostra':'Nascondi'}</button><button className="btn sm" onClick={()=>setCreating(true)}><Plus aria-hidden="true"/>Nuovo bucket</button></div>
+      <div className="desk-head-actions"><button className="btn outline sm" onClick={toggle} disabled={isUpdating}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}{hidden?'Mostra':'Nascondi'}</button><button className="btn sm" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>Nuovo bucket</button></div>
     </header>
     <div className="bento">
       <section className="hero-tile s6 desk-hero" aria-label="Patrimonio">
@@ -156,7 +155,6 @@ export function Home(){
         {upcoming.length===0?<p className="tile-empty">Nessuna spesa da pagare questo mese.</p>:upcoming.map(expense=>{const day=dueDayOf(expense,month);return <div className="li" key={expense.id}><span className="mono li-date">{day?String(day).padStart(2,'0'):'—'} {monthName(month).slice(0,3).toUpperCase()}</span><span className="li-text">{expense.name}{expense.amountMode==='estimated'&&BigInt(expense.actualAmountCents)>0n?' · residuo':''}</span><span className="mono li-amount">{formatEuro(pendingAmount(expense),hidden)}</span></div>})}
       </section>
     </div>
-    {creating&&<BucketForm onClose={()=>setCreating(false)}/>}
   </div>;
 }
 
@@ -221,12 +219,12 @@ function SortableBucket({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const {attributes,listeners,setNodeRef,setActivatorNodeRef,transform,transition,isDragging}=useSortable({id:bucket.id,transition:{duration:260,easing:'cubic-bezier(.22,1,.36,1)'}});
   return <div ref={setNodeRef} className={`reorder-row${isDragging?' is-dragging':''}`} style={{transform:CSS.Transform.toString(transform),transition,zIndex:isDragging?5:undefined} as CSSProperties}>
     <button ref={setActivatorNodeRef} type="button" className="reorder-grip" style={{touchAction:'none'}} {...attributes} {...listeners} aria-label={`Trascina ${bucket.name} per riordinarlo`}><GripVertical/></button>
-    <BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogoUrl(bucket)}/>
+    <BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogo(bucket)}/>
     <h3>{bucket.name}</h3>
     <Money className="mono" cents={bucket.balanceCents} hidden={hidden}/>
   </div>;
 }
 
 function ReorderRow({bucket,hidden,overlay}:{bucket:Bucket;hidden:boolean;overlay?:boolean}){
-  return <div className={`reorder-row${overlay?' overlay':''}`}><span className="reorder-grip"><GripVertical/></span><BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogoUrl(bucket)}/><span className="reorder-name">{bucket.name}</span><Money className="mono" cents={bucket.balanceCents} hidden={hidden}/></div>;
+  return <div className={`reorder-row${overlay?' overlay':''}`}><span className="reorder-grip"><GripVertical/></span><BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogo(bucket)}/><span className="reorder-name">{bucket.name}</span><Money className="mono" cents={bucket.balanceCents} hidden={hidden}/></div>;
 }

@@ -53,7 +53,7 @@ describe('bucket institution fields',()=>{
     const app=await createApp();
     expect((await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:input})).statusCode).toBe(204);
     expect(queryMock).toHaveBeenCalledTimes(1);
-    expect(flags(0)).toEqual([false,null,false,null,false,null]);
+    expect(flags(0)).toEqual([false,null,false,null,false,null,null]);
     await app.close();
   });
 
@@ -61,10 +61,10 @@ describe('bucket institution fields',()=>{
     queryMock.mockResolvedValueOnce({rows:[]}).mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
     const app=await createApp();
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,institution:'Poste',productType:'postal_savings',accountReference:''}});
-    expect(flags(1)).toEqual([true,'Poste',true,'postal_savings',true,null]);
+    expect(flags(1)).toEqual([true,'Poste',true,'postal_savings',true,null,null]);
     queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,institution:null,productType:null}});
-    expect(flags(queryMock.mock.calls.length-1)).toEqual([true,null,true,null,false,null]);
+    expect(flags(queryMock.mock.calls.length-1)).toEqual([true,null,true,null,false,null,null]);
     await app.close();
   });
 

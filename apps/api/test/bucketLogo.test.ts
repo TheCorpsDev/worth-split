@@ -80,6 +80,19 @@ describe('bucket logo routes',()=>{
     await app.close();
   });
 
+  it('changes the logo background only when it is sent, and only to a known choice',async()=>{
+    queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
+    const app=await createApp();
+    await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:input});
+    expect(queryMock.mock.calls[0]?.[1]?.[17]).toBeNull();
+    await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,logoBackground:'black'}});
+    expect(queryMock.mock.calls[1]?.[1]?.[17]).toBe('black');
+    const invalid=await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,logoBackground:'pink'}});
+    expect(invalid.statusCode).toBe(400);
+    expect(queryMock).toHaveBeenCalledTimes(2);
+    await app.close();
+  });
+
   it('rejects a bad logo before touching the database',async()=>{
     const app=await createApp();
     const invalid=await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,logo:dataUrl('image/png',jpeg)}});
@@ -110,6 +123,11 @@ describe('logo in backups',()=>{
 
   it('imports backups made before logos existed',()=>{
     expect(parseBackup(backup({})).buckets[0]?.logo).toBeNull();
+  });
+  it('defaults the logo background and refuses unknown ones',()=>{
+    expect(parseBackup(backup({})).buckets[0]?.logoBackground).toBe('auto');
+    expect(parseBackup(backup({logoBackground:'color'})).buckets[0]?.logoBackground).toBe('color');
+    expect(()=>parseBackup(backup({logoBackground:'pink'}))).toThrow();
   });
   it('validates an embedded logo like an upload',()=>{
     expect(parseBackup(backup({logo:{mime:'image/png',data:png.toString('base64')}})).buckets[0]?.logo?.mime).toBe('image/png');

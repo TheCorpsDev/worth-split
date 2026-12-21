@@ -6,7 +6,7 @@ import { recordOperation } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { canonicalInstitution, institutionFields } from '../services/institutions.js';
-import { BUCKET_LOGO_MAX_DATA_URL_LENGTH, BucketLogoError, bucketLogoVersionColumn, parseBucketLogo } from '../services/bucketLogo.js';
+import { BUCKET_LOGO_MAX_DATA_URL_LENGTH, LOGO_BACKGROUNDS, BucketLogoError, bucketLogoVersionColumn, parseBucketLogo } from '../services/bucketLogo.js';
 
 const id = z.string().uuid();
 const bucketInput = z.object({
@@ -18,6 +18,8 @@ const bucketInput = z.object({
   monthlyTargetCents: centsSchema.nullish(),
   // Absent: keep the stored logo (older clients never send it). null: remove it.
   logo: z.string().max(BUCKET_LOGO_MAX_DATA_URL_LENGTH).nullish(),
+  // Absent keeps the stored choice.
+  logoBackground: z.enum(LOGO_BACKGROUNDS).optional(),
   ...institutionFields,
 });
 const adjustment = z.object({
@@ -44,7 +46,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
       `SELECT id, name, description, type, balance_cents::text AS "balanceCents", currency, icon, color, include_in_total AS "includeInTotal",
               institution, product_type AS "productType", account_reference AS "accountReference",
               monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt",
-              ${bucketLogoVersionColumn}
+              logo_background AS "logoBackground", ${bucketLogoVersionColumn}
        FROM buckets WHERE user_id = $1 AND archived_at IS NULL ORDER BY sort_order, created_at`, [request.userId],
     );
     return { buckets: result.rows };
@@ -58,10 +60,10 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     const institution = await canonicalInstitution(pool, request.userId, input.institution ?? null);
     const result = await pool.query(
       `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at,
-                            institution, product_type, account_reference)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13) RETURNING id`,
+                            institution, product_type, account_reference, logo_background)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14) RETURNING id`,
       [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime,
-        institution, input.productType ?? null, input.accountReference ?? null],
+        institution, input.productType ?? null, input.accountReference ?? null, input.logoBackground ?? 'auto'],
     );
     return reply.code(201).send({ id: result.rows[0]!.id });
   });
@@ -82,12 +84,14 @@ export function registerBucketRoutes(app: FastifyInstance): void {
          institution=CASE WHEN $12::boolean THEN $13::text ELSE institution END,
          product_type=CASE WHEN $14::boolean THEN $15::text ELSE product_type END,
          account_reference=CASE WHEN $16::boolean THEN $17::text ELSE account_reference END,
+         logo_background=COALESCE($18::text, logo_background),
          updated_at=now()
        WHERE id=$7 AND user_id=$8 AND archived_at IS NULL RETURNING id`,
       [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime,
         institutionSent, institution,
         input.productType !== undefined, input.productType ?? null,
-        input.accountReference !== undefined, input.accountReference ?? null],
+        input.accountReference !== undefined, input.accountReference ?? null,
+        input.logoBackground ?? null],
     );
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });

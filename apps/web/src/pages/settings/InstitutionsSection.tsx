@@ -3,7 +3,7 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Check,Landmark,Pencil,Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { bucketLogoUrl } from '../../lib/bucketLogo';
+import { bucketLogo } from '../../lib/bucketLogo';
 import { groupByInstitution,productTypeLabels } from '../../lib/institutions';
 import { centsToInput,eurosToCents,formatEuro,sanitizeDecimalInput } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
@@ -31,7 +31,7 @@ export function InstitutionsPage(){
       <div className="manage-list">{groups.map(({institution,buckets})=><InstitutionCard key={institution.name} institution={institution} buckets={buckets} hidden={hidden} onCheck={()=>setChecking(institution)}/>)}</div>
       {unassigned.length>0&&<section className="institution-card" aria-label="Bucket senza istituto">
         <div className="institution-head"><span className="institution-mark"><Landmark aria-hidden="true"/></span><span className="grow"><strong className="manage-name">Senza istituto</strong><small>{unassigned.length} bucket da collocare</small></span></div>
-        <ul className="institution-buckets">{unassigned.map(bucket=><li key={bucket.id}><Link to={`/impostazioni/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogoUrl(bucket)}/><span className="grow">{bucket.name}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
+        <ul className="institution-buckets">{unassigned.map(bucket=><li key={bucket.id}><Link to={`/impostazioni/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogo(bucket)}/><span className="grow">{bucket.name}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
       </section>}
       {mobile&&<p className="sub-note">Il controllo è solo una verifica: non modifica i saldi e non crea movimenti. Contano tutti i bucket attivi, anche quelli esclusi dal totale.</p>}
     </>}
@@ -50,11 +50,11 @@ function InstitutionCard({institution,buckets,hidden,onCheck}:{institution:Insti
   const difference=institution.differenceCents===null?null:BigInt(institution.differenceCents);
   return <article className="institution-card">
     <div className="institution-head">
-      {logoOwner?<BucketSquare type={logoOwner.type} color={logoOwner.color} size={40} logo={bucketLogoUrl(logoOwner)}/>:<span className="institution-mark"><Landmark aria-hidden="true"/></span>}
+      {logoOwner?<BucketSquare type={logoOwner.type} color={logoOwner.color} size={40} logo={bucketLogo(logoOwner)}/>:<span className="institution-mark"><Landmark aria-hidden="true"/></span>}
       <span className="grow"><strong className="manage-name">{institution.name}</strong><small>{buckets.length} bucket{products.length>0?` · ${products.join(', ')}`:''}</small></span>
       <span className="mono manage-amount">{formatEuro(institution.balanceCents,hidden)}</span>
     </div>
-    <ul className="institution-buckets">{buckets.map(bucket=><li key={bucket.id}><Link to={`/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogoUrl(bucket)}/><span className="grow">{bucket.name}{bucket.accountReference&&<small>{bucket.accountReference}</small>}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
+    <ul className="institution-buckets">{buckets.map(bucket=><li key={bucket.id}><Link to={`/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogo(bucket)}/><span className="grow">{bucket.name}{bucket.accountReference&&<small>{bucket.accountReference}</small>}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
     {institution.actualBalanceCents===null||difference===null
       ?<button type="button" className="text-btn" onClick={onCheck}><Check aria-hidden="true"/>Verifica con il saldo in banca</button>
       :<div className="institution-check">

@@ -1,4 +1,4 @@
-import type { Bucket } from '../types';
+import type { Bucket,LogoBackground } from '../types';
 
 const SIZE=128;
 // The API accepts up to 64 KB; base64 adds a third on top of the bytes.
@@ -8,6 +8,16 @@ const MAX_DATA_URL_LENGTH=Math.floor(64*1024*4/3);
 export function bucketLogoUrl(bucket:Pick<Bucket,'id'|'logoVersion'>){
   return bucket.logoVersion?`/api/buckets/${bucket.id}/logo?v=${bucket.logoVersion}`:null;
 }
+
+/** What a tile needs to draw a bucket's logo: the image and the background chosen for it. */
+export type BucketLogo={url:string;background:LogoBackground};
+export function bucketLogo(bucket:Pick<Bucket,'id'|'logoVersion'|'logoBackground'>):BucketLogo|null{
+  const url=bucketLogoUrl(bucket);
+  return url?{url,background:bucket.logoBackground??'auto'}:null;
+}
+
+export const logoBackgroundLabels:Record<LogoBackground,string>={auto:'Automatico',white:'Bianco',black:'Nero',color:'Colore del bucket'};
+export const logoBackgrounds=Object.keys(logoBackgroundLabels) as LogoBackground[];
 
 const hex=(value:number)=>Math.round(value).toString(16).padStart(2,'0');
 

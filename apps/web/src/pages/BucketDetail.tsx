@@ -1,6 +1,6 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { EyeOff,History as HistoryIcon,Landmark,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
+import { EyeOff,History as HistoryIcon,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents } from '../lib/money';
@@ -36,7 +36,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const [amount,setAmount]=useState('');
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
-  const [sheet,setSheet]=useState<'actions'|'edit'|'delete'|null>(null);
+  const [sheet,setSheet]=useState<'actions'|'delete'|null>(null);
   const key=useRef(newKey());
   const balance=BigInt(bucket.balanceCents);
   const plannedCents=BigInt(bucket.plannedExpenseCents??'0');
@@ -80,14 +80,12 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   </form>
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
-      <button type="button" className="sheet-option" onClick={()=>setSheet('edit')}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, tipo, colore</small></span></button>
-      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><Landmark aria-hidden="true"/><span>Logo e istituto<small>Dove sono conservati i soldi</small></span></Link>
+      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`} state={{from:`/bucket/${bucket.id}`}}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
       <button type="button" className="sheet-option" onClick={()=>visibility.mutate(!bucket.includeInTotal)} disabled={visibility.isPending}>{bucket.includeInTotal?<EyeOff aria-hidden="true"/>:<Power aria-hidden="true"/>}<span>{bucket.includeInTotal?'Escludi dal patrimonio':'Includi nel patrimonio'}<small>{bucket.includeInTotal?'Non conterà nel totale':'Tornerà nel totale'}</small></span></button>
       <Link className="sheet-option" to={`/storico?bucket=${bucket.id}`}><HistoryIcon aria-hidden="true"/><span>Movimenti del bucket</span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>Elimina bucket</span></button>
       {visibility.isError&&<p className="form-error">Impossibile aggiornare il bucket. Riprova.</p>}
     </div></Modal>}
-    {sheet==='edit'&&<AdjustForm bucket={bucket} initialView="edit" onClose={()=>setSheet(null)}/>}
     {sheet==='delete'&&<AdjustForm bucket={bucket} initialDelete onClose={()=>setSheet(null)}/>}
   </>;
 }

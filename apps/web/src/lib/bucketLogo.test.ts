@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { bucketLogoUrl,dominantColor } from './bucketLogo';
+import { bucketLogo,bucketLogoUrl,dominantColor } from './bucketLogo';
 
 const pixels=(...colors:Array<[number,number,number,number]>)=>Uint8ClampedArray.from(colors.flat());
 
@@ -25,5 +25,13 @@ describe('bucketLogoUrl',()=>{
     expect(bucketLogoUrl({id:'b1',logoVersion:'42'})).toBe('/api/buckets/b1/logo?v=42');
     expect(bucketLogoUrl({id:'b1',logoVersion:null})).toBeNull();
     expect(bucketLogoUrl({id:'b1'})).toBeNull();
+  });
+});
+
+describe('bucketLogo',()=>{
+  it('pairs the image with the chosen background, automatic by default',()=>{
+    expect(bucketLogo({id:'b1',logoVersion:'42'})).toEqual({url:'/api/buckets/b1/logo?v=42',background:'auto'});
+    expect(bucketLogo({id:'b1',logoVersion:'42',logoBackground:'black'})?.background).toBe('black');
+    expect(bucketLogo({id:'b1',logoVersion:null,logoBackground:'black'})).toBeNull();
   });
 });

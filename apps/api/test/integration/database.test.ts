@@ -36,13 +36,13 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
 
   const backup = (operations = 1) => {
     const bucket = (legacyId: string, name: string) => ({
-      legacyId, name, description: null, type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
+      legacyId, name, description: null, logoBackground: 'auto', type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
       color: '#8B5CF6', monthlyTargetCents: null, sortOrder: 0, includeInTotal: true, archivedAt: null, createdAt: timestamp, updatedAt: timestamp,
     });
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
-      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') },
+      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black',
         institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'saving', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,

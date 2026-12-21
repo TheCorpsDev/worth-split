@@ -13,11 +13,13 @@ export const SETTINGS_PATH='/impostazioni';
  * ("Bucket", or "Bucket · Nuovo" for nested steps). `back` is where the
  * leading button goes; on desktop the drawer always closes to the settings home.
  */
-export function SettingsPanel({cap,title,lead,back=SETTINGS_PATH,closeIcon=false,action,footer,children}:{
+export function SettingsPanel({cap,title,lead,back=SETTINGS_PATH,closeTo=SETTINGS_PATH,closeIcon=false,action,footer,children}:{
   cap:string;
   title:string;
   lead?:ReactNode;
   back?:string;
+  /** Where closing the desktop drawer goes; the settings home unless the page was opened from elsewhere. */
+  closeTo?:string;
   closeIcon?:boolean;
   action?:ReactNode;
   footer?:ReactNode;
@@ -33,7 +35,7 @@ export function SettingsPanel({cap,title,lead,back=SETTINGS_PATH,closeIcon=false
     {footer&&<><div className="flow-spacer"/><div className="sub-foot">{footer}</div></>}
   </div>;
   const nested=back!==SETTINGS_PATH;
-  return <Modal variant="drawer" title={title} eyebrow={`Impostazioni · ${cap}`} onClose={()=>navigate(SETTINGS_PATH)} footer={footer} actions={<>{action}{nested&&<Link className="ib" to={back} aria-label="Indietro" title="Indietro"><ChevronLeft aria-hidden="true"/></Link>}</>}>
+  return <Modal variant="drawer" title={title} eyebrow={`Impostazioni · ${cap}`} onClose={()=>navigate(closeTo)} footer={footer} actions={<>{action}{nested&&<Link className="ib" to={back} aria-label="Indietro" title="Indietro"><ChevronLeft aria-hidden="true"/></Link>}</>}>
     {lead&&<p className="sub-lead">{lead}</p>}
     {children}
   </Modal>;
