@@ -16,7 +16,7 @@ export function bucketLogo(bucket:Pick<Bucket,'id'|'logoVersion'|'logoBackground
   return url?{url,background:bucket.logoBackground??'auto'}:null;
 }
 
-export const logoBackgroundLabels:Record<LogoBackground,string>={auto:'Automatico',white:'Bianco',black:'Nero',color:'Colore del bucket'};
+export const logoBackgroundLabels:Record<LogoBackground,string>={auto:'Auto',white:'Bianco',black:'Nero',color:'Colore'};
 export const logoBackgrounds=Object.keys(logoBackgroundLabels) as LogoBackground[];
 
 const hex=(value:number)=>Math.round(value).toString(16).padStart(2,'0');

@@ -107,6 +107,9 @@ export function BucketEditorPage(){
   return <BucketEditor key={bucket.id} bucket={bucket}/>;
 }
 
+type EditorTab='general'|'look'|'where';
+const tabs:{id:EditorTab;label:string}[]=[{id:'general',label:'Generale'},{id:'look',label:'Aspetto'},{id:'where',label:'Posizione'}];
+
 function BucketEditor({bucket}:{bucket?:Bucket}){
   const {hidden}=useAmountPrivacy();
   const returnTo=useReturnPath();
@@ -122,11 +125,14 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [institution,setInstitution]=useState(bucket?.institution??'');
   const [productType,setProductType]=useState<ProductType|''>(bucket?.productType??'');
   const [logoBackground,setLogoBackground]=useState<LogoBackground>(bucket?.logoBackground??'auto');
+  const [tab,setTab]=useState<EditorTab>('general');
+  const [nameError,setNameError]=useState(false);
   const [logoBusy,setLogoBusy]=useState(false);
   const [logoError,setLogoError]=useState('');
   const fileInput=useRef<HTMLInputElement>(null);
   const logoUrl=logo===undefined?(bucket?bucketLogoUrl(bucket):null):logo;
   const previewLogo=logoUrl?{url:logoUrl,background:logoBackground}:null;
+  const placement=[institution.trim(),productType?productTypeLabels[productType]:''].filter(Boolean).join(' · ');
   const save=useMutation({
     mutationFn:(body:unknown)=>bucket?api(`/buckets/${bucket.id}`,{method:'PATCH',body:JSON.stringify(body)}):api('/buckets',{method:'POST',body:JSON.stringify(body)}),
     onSuccess:()=>{
@@ -155,6 +161,8 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
+    // The name lives on the first tab: a hidden required field could not be reported by the browser.
+    if(!name.trim()){setTab('general');setNameError(true);return}
     const form=new FormData(event.currentTarget);
     save.mutate({
       name:name.trim(),
@@ -176,13 +184,20 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
 
   const label=bucket?'Salva modifiche':'Crea bucket';
   return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={returnTo} closeTo={returnTo} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
-    <section className="tile bucket-preview" aria-label="Anteprima del bucket">
-      <div className="row-between"><BucketSquare type={type} color={color} size={30} logo={previewLogo}/><span className="cap">Anteprima</span></div>
-      <div><div className="bucket-preview-name">{name.trim()||'Nome del bucket'}</div><Money className="mono bucket-preview-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/></div>
+    <section className="bucket-hero" style={{background:`color-mix(in srgb, ${color} 74%, #000)`}} aria-label="Anteprima del bucket">
+      <div className="row-between"><div className="bucket-hero-title">{previewLogo&&<BucketSquare type={type} color={color} size={36} logo={previewLogo}/>}<h2>{name.trim()||'Nome del bucket'}</h2></div><span className="mono bucket-hero-chip">{bucketTypeLabels[type]}</span></div>
+      <Money className="mono bucket-hero-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/>
+      {placement&&<div className="mono bucket-hero-meta"><span>{placement}</span></div>}
     </section>
+    <div className="pills" role="tablist" aria-label="Sezioni del bucket">{tabs.map(item=><button type="button" role="tab" id={`bucket-tab-${item.id}`} aria-selected={tab===item.id} aria-controls={`bucket-panel-${item.id}`} key={item.id} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
     <form id="bucket-form" className="sub-form" onSubmit={submit}>
-      <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>setName(event.target.value)} placeholder="Es. Fondo emergenza" maxLength={60} required enterKeyHint="next"/></span></label>
+      <div className="sub-form" role="tabpanel" id="bucket-panel-general" aria-labelledby="bucket-tab-general" hidden={tab!=='general'}>
+      <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>{setName(event.target.value);setNameError(false)}} aria-invalid={nameError||undefined} placeholder="Es. Fondo emergenza" maxLength={60} enterKeyHint="next"/></span></label>
+        {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
+      <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{types.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+      </div>
+      <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
         <span className="cap" id="bucket-logo-label">Logo · facoltativo</span>
         <div className="logo-field" role="group" aria-labelledby="bucket-logo-label">
@@ -199,10 +214,13 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
           </div>
           <input ref={fileInput} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void chooseLogo(file)}}/>
         </div>
-        {logoUrl&&<fieldset className="logo-background"><legend>Sfondo del logo</legend><div className="choice-row">{logoBackgrounds.map(item=><button type="button" key={item} className={logoBackground===item?'choice selected':'choice'} aria-pressed={logoBackground===item} onClick={()=>setLogoBackground(item)}>{logoBackgroundLabels[item]}</button>)}</div></fieldset>}
+        {logoUrl&&<fieldset className="logo-background"><legend>Sfondo del logo</legend><div className="segmented">{logoBackgrounds.map(item=><button type="button" key={item} className={logoBackground===item?'active':undefined} aria-pressed={logoBackground===item} onClick={()=>setLogoBackground(item)}>{logoBackgroundLabels[item]}</button>)}</div></fieldset>}
         {suggested&&suggested.toLowerCase()!==color.toLowerCase()&&<button type="button" className="logo-suggest" style={{'--bucket-color':suggested} as React.CSSProperties} onClick={()=>setColor(suggested)}><i aria-hidden="true"/>Usa il colore del logo</button>}
         {logoError&&<p className="form-error" role="alert">{logoError}</p>}
       </div>
+      <fieldset className="field"><legend className="cap">Colore</legend><BucketColorPicker value={color} onChange={setColor}/></fieldset>
+      </div>
+      <div className="sub-form" role="tabpanel" id="bucket-panel-where" aria-labelledby="bucket-tab-where" hidden={tab!=='where'}>
       <fieldset className="field where-field">
         <legend className="cap">Dove sono i soldi · facoltativo</legend>
         <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
@@ -211,8 +229,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         <span className="input on-surface"><input name="accountReference" defaultValue={bucket?.accountReference??''} placeholder="Riferimento, es. ultime 4 cifre" aria-label="Riferimento del conto" maxLength={40} autoComplete="off" enterKeyHint="done"/></span>
         <small className="field-note">Per riconoscere il conto. Non inserire numeri completi di conto o di carta.</small>
       </fieldset>
-      <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{types.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
-      <fieldset className="field"><legend className="cap">Colore</legend><BucketColorPicker value={color} onChange={setColor}/></fieldset>
+      </div>
       {save.isError&&<p className="form-error" role="alert">{saveError??(bucket?'Impossibile salvare le modifiche.':'Impossibile creare il bucket.')}</p>}
     </form>
   </SettingsPanel>;

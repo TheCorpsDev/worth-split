@@ -363,7 +363,8 @@
   gap: 10px;
   min-width: 0;
 }
-.bucket-hero h1 {
+.bucket-hero h1,
+.bucket-hero h2 {
   overflow: hidden;
   font-size: 18px;
   letter-spacing: -0.02em;
