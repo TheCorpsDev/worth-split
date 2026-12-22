@@ -70,6 +70,24 @@ describe('Settings',()=>{
     expect(await screen.findByRole('heading',{name:'Impostazioni'})).toBeInTheDocument();
   });
 
+  it('tells which accounts are in use, still to be activated or switched off',async()=>{
+    const users=[{...admin,createdAt:'2026-01-12T10:00:00Z'},disabledUser,activeUser,{...activeUser,id:'invited',email:'invitata@example.it',firstName:'Anna',mustChangePassword:true,inviteExpiresAt:'2999-01-01T10:00:00Z'}];
+    const normal=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string,init?:RequestInit)=>path==='/admin/users'?Promise.resolve({users}):normal(path,init));
+    renderSettings({path:'/impostazioni/account'});
+
+    const summary=await screen.findByRole('region',{name:'Riepilogo account'});
+    expect(summary).toHaveTextContent('4 account');
+    expect(within(summary).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['2 Attivi','1 In attesa','1 Disattivato']);
+    expect(screen.getByRole('button',{name:'Azioni per Anna Rossi'})).toHaveTextContent(/In attesa.*Invito valido fino al/);
+  });
+
+  it('keeps the data reset out of the backup page',async()=>{
+    renderSettings({path:'/impostazioni/backup'});
+    expect(await screen.findByRole('heading',{name:'Backup e dati'})).toBeInTheDocument();
+    expect(screen.queryByRole('link',{name:/Azzera dati/})).toBeNull();
+  });
+
   it('blocks deleting a bucket that still holds money',async()=>{
     renderSettings({path:'/impostazioni/bucket'});
 

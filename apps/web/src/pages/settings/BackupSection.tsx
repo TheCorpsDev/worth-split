@@ -155,9 +155,6 @@ export function BackupPage(){
       <span className="grow"><strong>{exportFileName(entry)}</strong><small>{exportDate.format(new Date(entry.createdAt))} · {entry.bucketCount} bucket · {entry.operationCount.toLocaleString('it-IT')} operazioni</small></span>
       <span className="mono mu">{fileSize(entry.sizeBytes)}</span>
     </li>)}</ul>}
-    <div className="flow-spacer"/>
-    <span className="cap danger-cap">Zona pericolosa</span>
-    <Link className="danger-zone" to="/impostazioni/azzera"><span className="danger-zone-icon"><RotateCcw aria-hidden="true"/></span><span className="grow"><strong>Azzera dati</strong><small>Movimenti, saldi e, se vuoi, anche bucket e template</small></span><ChevronRight aria-hidden="true"/></Link>
     {sheet==='export'&&<Modal title="Esporta backup" onClose={()=>setSheet(null)}><div className="sheet-list">
       <div className="file-card flat"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>worth-split-{today()}.wsbackup</strong><small className="mono">Bucket, operazioni, spese previste, pagamenti, template e preferenze</small></span></div>
       <p className="note">Il file non contiene la tua password. Scegli come salvarlo.</p>

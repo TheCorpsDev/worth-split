@@ -5,6 +5,7 @@ import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-d
 import { api } from '../lib/api';
 import { resetSessionData } from '../lib/queryInvalidation';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
+import { accountStatus } from '../lib/accountStatus';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import { displayName } from '../lib/user';
 import { Avatar } from '../components/Avatar';
@@ -119,8 +120,8 @@ function SettingsHome({user}:{user:CurrentUser}){
           <thead><tr><th className="cap">Utente</th><th className="cap">Ruolo</th><th className="cap">Stato</th><th className="cap">Creato</th><th className="cap right">Azioni</th></tr></thead>
           <tbody>{(users.data?.users??[]).map(item=><tr key={item.id}>
             <td><span className="user-cell"><UserAvatar user={item} size={36}/><span><strong>{displayName(item)}</strong>{(item.firstName||item.lastName)&&<small className="mu">{item.email}</small>}</span></span></td>
-            <td>{item.role==='admin'?'Amministratore':'Utente'}{item.mustChangePassword&&<small className="mu">Password temporanea</small>}</td>
-            <td><span className={`status-chip mono${item.isActive?' on':''}`}>{item.isActive?'Attivo':'Disattivato'}</span></td>
+            <td>{item.role==='admin'?'Amministratore':'Utente'}</td>
+            <td><AccountStatusCell user={item}/></td>
             <td className="mono mu">{createdFormatter.format(new Date(item.createdAt))}</td>
             <td className="right">{item.id===user.id?<span className="mu">Tu</span>:<Link className="btn outline sm" to={`/impostazioni/account/${item.id}`} aria-label={`Gestisci ${displayName(item)}`}>Gestisci</Link>}</td>
           </tr>)}</tbody>
@@ -129,6 +130,11 @@ function SettingsHome({user}:{user:CurrentUser}){
       </section>}
     </div>
   </div>;
+}
+
+function AccountStatusCell({user}:{user:ManagedUser}){
+  const {state,label,detail}=accountStatus(user);
+  return <><span className={`status-chip mono ${state==='active'?'on':state}`}>{label}</span>{detail&&<small className="mu">{detail}</small>}</>;
 }
 
 function SettingsTile({icon:Icon,title,meta,to,onClick,danger,pressed,extra}:{icon:LucideIcon;title:string;meta:string;to?:string;onClick?:()=>void;danger?:boolean;pressed?:boolean;extra?:ReactNode}){

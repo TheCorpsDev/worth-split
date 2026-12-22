@@ -4,6 +4,7 @@ import { Check,ChevronRight,Copy,KeyRound,LockKeyhole,Mail,Pencil,Plus,RefreshCw
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { generatePassword,MIN_PASSWORD_LENGTH } from '../../lib/password';
+import { accountStatus,countAccounts } from '../../lib/accountStatus';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { displayName } from '../../lib/user';
 import { Avatar } from '../../components/Avatar';
@@ -33,15 +34,27 @@ function avatarStyle(user:ManagedUser){
   return {background:avatarColors[hash%avatarColors.length],color:'#fff'};
 }
 
-function statusOf(user:ManagedUser){
-  if(!user.isActive)return {label:'Disattivo',tag:'tag',dot:'off'};
-  if(user.mustChangePassword)return {label:'Password',tag:'tag est',dot:'wait'};
-  return {label:user.role==='admin'?'Admin':'Utente',tag:user.role==='admin'?'tag ink':'tag',dot:'on'};
+const dots={active:'on',waiting:'wait',expired:'wait',disabled:'off'} as const;
+/** What to know at a glance next to the name; nothing for a plain account in use. */
+function AccountTag({user}:{user:ManagedUser}){
+  const {state,label}=accountStatus(user);
+  if(state==='active')return user.role==='admin'?<span className="tag ink">Admin</span>:null;
+  return <span className={state==='disabled'?'tag':state==='expired'?'tag off':'tag est'}>{label}</span>;
+}
+
+/** How many accounts, and how many of them are in use, still to be activated or switched off. */
+function AccountsSummary({users}:{users:ManagedUser[]}){
+  const {active,waiting,disabled,admins}=countAccounts(users);
+  const parts=[{key:'active',label:active===1?'Attivo':'Attivi',count:active},{key:'waiting',label:'In attesa',count:waiting},{key:'disabled',label:disabled===1?'Disattivato':'Disattivati',count:disabled}];
+  return <section className="hero-tile accounts-hero" aria-label="Riepilogo account">
+    <div className="row-between bottom"><p className="accounts-total"><b className="mono">{users.length}</b> account</p><span className="cap">{admins} {admins===1?'amministratore':'amministratori'}</span></div>
+    <div className="allocation" aria-hidden="true">{parts.filter(part=>part.count>0).map(part=><span key={part.key} className={part.key} style={{flex:part.count}}/>)}</div>
+    <ul>{parts.map(part=><li key={part.key}><i className={part.key} aria-hidden="true"/><b className="mono">{part.count}</b> {part.label}</li>)}</ul>
+  </section>;
 }
 
 export function UserAvatar({user,size=44}:{user:ManagedUser;size?:number}){
-  const status=statusOf(user);
-  return <span aria-hidden="true"><Avatar user={user} className="user-avatar-b" style={{...avatarStyle(user),width:size,height:size}}><i className={`status-dot ${status.dot}`}/></Avatar></span>;
+  return <span aria-hidden="true"><Avatar user={user} className="user-avatar-b" style={{...avatarStyle(user),width:size,height:size}}><i className={`status-dot ${dots[accountStatus(user).state]}`}/></Avatar></span>;
 }
 
 export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
@@ -55,20 +68,16 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo account':undefined}><Plus aria-hidden="true"/>{!mobile&&'Crea account'}</Link>;
 
   return <SettingsPanel cap="Account" title="Account" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Gestisci gli accessi: i dati finanziari degli altri utenti restano privati.</span>{newLink}</>}>
-    <section className="hero-tile stat-hero">
-      <div><span className="cap">Totali</span><b className="mono">{list.length}</b></div>
-      <div><span className="cap">Attivi</span><b className="mono">{list.filter(user=>user.isActive).length}</b></div>
-      <div><span className="cap">Admin</span><b className="mono">{list.filter(user=>user.role==='admin').length}</b></div>
-    </section>
+    {users.data&&<AccountsSummary users={list}/>}
     <label className="pill-input"><Search aria-hidden="true"/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Cerca per nome o email" aria-label="Cerca account"/></label>
     {users.isLoading&&<div className="skeleton card"/>}
     {users.isError&&<p className="form-error">Impossibile caricare gli account.</p>}
     <div className="manage-list">{visible.map(user=>{
-      const status=statusOf(user);
+      const {detail}=accountStatus(user);
       const self=user.id===currentUser.id;
       return <button type="button" className={`manage-row user-row${user.isActive?'':' muted'}`} key={user.id} onClick={()=>setSelected(user)} aria-label={`Azioni per ${displayName(user)}`}>
         <UserAvatar user={user}/>
-        <span className="grow"><strong className="manage-name">{displayName(user)}<span className={status.tag}>{status.label}</span></strong><small>{user.email}{self?' · tu':''}</small></span>
+        <span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}{self?' · tu':''}</small>{detail&&<small>{detail}</small>}</span>
         <ChevronRight className="row-chevron" aria-hidden="true"/>
       </button>;
     })}</div>
@@ -103,7 +112,6 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
   const [view,setViewState]=useState<ActionView>('menu');
   const [copy,setCopy]=useState<CopyStatus>('idle');
   const self=user.id===currentUser.id;
-  const status=statusOf(user);
   const refresh=()=>qc.invalidateQueries({queryKey:['admin-users']});
   const canDelete=user.role==='user'&&!user.isActive;
 
@@ -199,7 +207,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
   </div>;
 
   return <div className="account-actions">
-    <div className="account-who"><UserAvatar user={user} size={52}/><span className="grow"><strong className="manage-name">{displayName(user)}<span className={status.tag}>{status.label}</span></strong><small>{user.email}</small></span></div>
+    <div className="account-who"><UserAvatar user={user} size={52}/><span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}</small>{accountStatus(user).detail&&<small>{accountStatus(user).detail}</small>}</span></div>
     <dl className="kv-list">
       <div><dt className="cap">Ruolo</dt><dd>{user.role==='admin'?'Amministratore':'Utente'}</dd></div>
       <div><dt className="cap">Creato</dt><dd className="mono">{dateFormatter.format(new Date(user.createdAt))}</dd></div>

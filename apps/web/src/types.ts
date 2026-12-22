@@ -72,4 +72,4 @@ export type CurrentUser = {
   /** Changes whenever the profile photo changes; null without a photo. */
   avatarVersion?:string|null;
 };
-export type ManagedUser = CurrentUser & { createdAt:string };
+export type ManagedUser = CurrentUser & { createdAt:string; /** Pending invitation, also when expired; only in the account list. */ inviteExpiresAt?:string|null };

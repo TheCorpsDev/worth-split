@@ -239,6 +239,15 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await app.inject({ method: 'POST', url: '/api/profile/password', cookies: { worth_session: session }, payload: { currentPassword: 'current-password-1', newPassword: 'personal-password-2' } })).statusCode).toBe(204);
     expect((await redeem(link)).statusCode).toBe(400);
 
+    // The administrator sees an invitation until it is used or revoked, never a plain password reset.
+    const invitation = async () => (await app.inject({ method: 'GET', url: '/api/admin/users', cookies: admin.cookies })).json().users.find((user: { id: string }) => user.id === target.id).inviteExpiresAt;
+    await issuePasswordToken(pool, target.id, 'reset');
+    expect(await invitation()).toBeNull();
+    const invite = await issuePasswordToken(pool, target.id, 'invite');
+    expect(Date.parse(await invitation())).toBeGreaterThan(Date.now());
+    expect((await redeem(invite)).statusCode).toBe(204);
+    expect(await invitation()).toBeNull();
+
     // A link nobody revoked still works: the checks above are not vacuous.
     link = await pendingLink(target.id);
     expect((await redeem(link)).statusCode).toBe(204);

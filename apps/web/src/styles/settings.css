@@ -301,6 +301,58 @@
   font-size: 24px;
 }
 
+.accounts-hero .cap {
+  color: var(--hero-mu);
+}
+.accounts-total {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.accounts-total b {
+  margin-right: 2px;
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.accounts-hero ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.accounts-hero li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.accounts-hero li i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.accounts-hero :is(i, .allocation span).active {
+  background: var(--aci);
+}
+.accounts-hero :is(i, .allocation span).waiting {
+  background: #d9601a;
+}
+.accounts-hero :is(i, .allocation span).disabled {
+  background: color-mix(in srgb, var(--aci) 30%, transparent);
+}
+.status-chip.waiting {
+  background: var(--ests);
+  color: var(--est);
+}
+.status-chip.expired {
+  background: var(--negs);
+  color: var(--neg);
+}
+
 /* ---------- Profile and password ---------- */
 .profile-hero {
   display: flex;
@@ -363,7 +415,6 @@
 .link-tile strong,
 .option strong,
 .big-action strong,
-.danger-zone strong,
 .file-card strong {
   display: block;
   font-size: 15px;
@@ -371,7 +422,6 @@
 .link-tile small,
 .option small,
 .big-action small,
-.danger-zone small,
 .file-card small {
   display: block;
   margin-top: 2px;
@@ -1093,7 +1143,6 @@
   text-align: left;
 }
 .big-action > svg,
-.danger-zone > svg,
 .export-first > svg:last-child {
   width: 18px;
   height: 18px;
@@ -1153,40 +1202,6 @@
 .export-list .mono {
   flex: none;
   font-size: 12.5px;
-}
-.danger-cap {
-  margin: 0 4px;
-  color: var(--neg);
-}
-.danger-zone {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1.5px dashed var(--neg);
-  border-radius: 20px;
-  color: var(--neg);
-  text-decoration: none;
-}
-.danger-zone small {
-  color: var(--neg);
-  opacity: 0.85;
-}
-.danger-zone > svg {
-  opacity: 1;
-}
-.danger-zone-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 13px;
-  background: var(--negs);
-}
-.danger-zone-icon svg {
-  width: 18px;
-  height: 18px;
 }
 .file-card {
   display: flex;

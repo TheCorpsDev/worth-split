@@ -59,7 +59,7 @@ describe('bucket editor',()=>{
   it('offers every bucket type and starts a new bucket in the colour of its type',async()=>{
     renderEditor('/impostazioni/bucket/nuovo');
     const preview=await screen.findByRole('region',{name:'Anteprima del bucket'});
-    for(const label of ['Spese','Risparmio','Obiettivo','Investimento','Pensione','Contanti','Altro'])expect(screen.getByRole('button',{name:label})).toBeVisible();
+    for(const label of ['Spese','Risparmio','Obiettivo','Investimento','Fondo pensione','Contanti','Altro'])expect(screen.getByRole('button',{name:label})).toBeVisible();
 
     fireEvent.click(screen.getByRole('button',{name:'Contanti'}));
     expect(preview.style.background).toContain('rgb(70, 201, 135)');
