@@ -42,7 +42,7 @@ export function App(){
     if(!signedOut)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
   },[signedOut,qc]);
-  const {locked,checking,unlock}=usePinLock(session?.user.id,signedOut);
+  const {locked,checking,unlock}=usePinLock(session?.user,signedOut);
   const signedIn=Boolean(session);
   useEffect(()=>{
     if(!signedIn)return;

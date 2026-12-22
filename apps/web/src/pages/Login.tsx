@@ -2,7 +2,7 @@ import { useState,type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { api,ApiError } from '../lib/api';
-import { clearPinRemoved,pinWasRemoved } from '../lib/pinLock';
+import { clearPinExit,readPinExit } from '../lib/pin';
 import { markUnlocked } from '../lib/unlocked';
 import { PasswordInput } from '../components/PasswordInput';
 import { useMobileLayout } from '../lib/useMobileLayout';
@@ -18,7 +18,7 @@ function loginErrorMessage(caught:unknown){
 export function Login(){
   const qc=useQueryClient();
   const mobile=useMobileLayout();
-  const [pinRemoved]=useState(pinWasRemoved);
+  const [pinExit]=useState(readPinExit);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState<'login'|'forgot'|'sent'>('login');
@@ -30,10 +30,10 @@ export function Login(){
     setError('');
     const data=new FormData(event.currentTarget);
     try{
-      const result=await api<{user:CurrentUser}>('/auth/login',{method:'POST',body:JSON.stringify({email:data.get('email'),password:data.get('password')})});
+      const result=await api<{user:CurrentUser}>('/auth/login',{method:'POST',body:JSON.stringify({email:data.get('email'),password:data.get('password'),...(pinExit?.reason==='forgotten'&&{forgetPinFor:pinExit.userId})})});
       qc.removeQueries({predicate:query=>query.queryKey[0]!=='me'});
       qc.getMutationCache().clear();
-      clearPinRemoved();
+      clearPinExit();
       // The password was just typed: the PIN would ask the same question twice.
       markUnlocked(result.user.id);
       // A check sent before the password would answer that nobody is signed in.
@@ -76,7 +76,7 @@ export function Login(){
     <button type="button" className="text-btn center" onClick={()=>showMode('login')}>Torna all’accesso</button>
   </form>:<form className="login-card" onSubmit={submit}>
     {!mobile&&<div><span className="cap">Accesso</span><h2>Bentornato</h2></div>}
-    {pinRemoved&&<p className="login-note left" role="status">Il PIN è stato tolto. Dopo l’accesso puoi sceglierne uno nuovo in Impostazioni → Sicurezza.</p>}
+    {pinExit&&<p className="login-note left" role="status">{pinExit.reason==='forgotten'?'Dopo l’accesso il PIN viene tolto. Puoi sceglierne uno nuovo in Impostazioni → Sicurezza.':'Troppi tentativi con il PIN: accedi con la password.'}</p>}
     <label className="field"><span className="cap">Email</span><span className="input"><input name="email" type="email" autoComplete="email" enterKeyHint="next" required value={email} onChange={event=>setEmail(event.target.value)}/></span></label>
     <label className="field"><span className="cap">Password</span><PasswordInput name="password" autoComplete="current-password" enterKeyHint="go" required/></label>
     {error&&<p className="form-error" role="alert">{error}</p>}

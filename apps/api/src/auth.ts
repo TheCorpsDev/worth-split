@@ -21,7 +21,12 @@ declare module 'fastify' {
   }
 }
 
-const credentials = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
+const credentials = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+  // "PIN dimenticato": the account whose PIN goes once its password is right.
+  forgetPinFor: z.string().uuid().optional(),
+});
 export const passwordSchema = z.string().min(12).max(128);
 const resetRequestInput = z.object({ email: emailSchema });
 const resetConfirmInput = z.object({ token: z.string().min(32).max(128), newPassword: passwordSchema });
@@ -59,10 +64,15 @@ type UserRow = {
   isActive: boolean;
   mustChangePassword: boolean;
   avatarVersion: string | null;
+  hasPin: boolean;
 };
 
+// Every answer the client keeps as "who is signed in" must carry it: without
+// it the app would believe there is no PIN.
+export const hasPinColumn = '(pin_hash IS NOT NULL) AS "hasPin"';
+
 const userSelection = `SELECT id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn} FROM users`;
+  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn} FROM users`;
 const publicUser = (user: UserRow): UserRow => ({
   id: user.id,
   email: user.email,
@@ -73,6 +83,7 @@ const publicUser = (user: UserRow): UserRow => ({
   isActive: user.isActive,
   mustChangePassword: user.mustChangePassword,
   avatarVersion: user.avatarVersion,
+  hasPin: user.hasPin,
 });
 
 /**
@@ -90,6 +101,10 @@ export function presentedSessionTokens(request: FastifyRequest): string[] {
     if (value && value.length <= 256) tokens.add(value);
   }
   return [...tokens].slice(0, 5);
+}
+
+export function clearSessionCookie(reply: FastifyReply, config: Config): void {
+  reply.clearCookie('worth_session', { httpOnly: true, secure: config.COOKIE_SECURE, sameSite: 'strict', path: '/' });
 }
 
 // Issues a reset link for an active account and e-mails it. Unknown and
@@ -141,7 +156,7 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
     }
     const result = await pool.query<UserRow & { passwordHash: string }>(
       `SELECT id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-         is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},
+         is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn},
          password_hash AS "passwordHash"
        FROM users WHERE email=$1`,
       [email],
@@ -177,6 +192,11 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
       path: '/',
       maxAge: config.SESSION_DAYS * 86400,
     });
+    // Only the owner's password takes the PIN away without knowing it.
+    if (input.forgetPinFor === user.id && user.hasPin) {
+      await pool.query('UPDATE users SET pin_hash=NULL,pin_updated_at=now(),updated_at=now() WHERE id=$1', [user.id]);
+      user.hasPin = false;
+    }
     const nonce = device ?? randomBytes(16).toString('base64url');
     reply.setCookie(deviceCookie, `${nonce}.${deviceProof(config.SESSION_SECRET, nonce, email)}`, {
       httpOnly: true,
@@ -207,7 +227,7 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
       // Every session the browser carried ends here, not only the first one.
       await pool.query('DELETE FROM sessions WHERE token_hash=ANY($1::text[])', [digests]);
     }
-    reply.clearCookie('worth_session', { httpOnly: true, secure: config.COOKIE_SECURE, sameSite: 'strict', path: '/' });
+    clearSessionCookie(reply, config);
     return reply.code(204).send();
   });
 

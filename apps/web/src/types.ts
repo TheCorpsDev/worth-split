@@ -72,5 +72,7 @@ export type CurrentUser = {
   mustChangePassword:boolean;
   /** Changes whenever the profile photo changes; null without a photo. */
   avatarVersion?:string|null;
+  /** The account has a PIN that covers the app. Only about oneself: never in the account list. */
+  hasPin?:boolean;
 };
 export type ManagedUser = CurrentUser & { createdAt:string; /** Pending invitation, also when expired; only in the account list. */ inviteExpiresAt?:string|null };

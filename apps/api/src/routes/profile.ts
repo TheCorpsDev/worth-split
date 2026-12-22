@@ -1,7 +1,7 @@
 import argon2 from 'argon2';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { authenticate, passwordSchema, presentedSessionTokens, requireAuth, sessionDigest } from '../auth.js';
+import { authenticate, hasPinColumn, passwordSchema, presentedSessionTokens, requireAuth, sessionDigest } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { AvatarError,avatarVersionColumn,parseAvatarDataUrl } from '../services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from '../services/mailer.js';
@@ -18,7 +18,7 @@ const passwordInput = z.object({ currentPassword: z.string().min(1).max(128), ne
 const avatarInput = z.object({ image: z.string().max(720_000) });
 const userId = z.string().uuid();
 const profileFields = `id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn}`;
+  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn}`;
 
 const clean = (value: string | null) => value?.trim() || null;
 

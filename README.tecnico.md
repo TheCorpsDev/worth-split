@@ -83,7 +83,7 @@ Parti da `.env.example`. Le variabili rilevanti sono:
 | --- | --- |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Credenziali del container PostgreSQL. |
 | `DATABASE_URL` | Connessione dell’API al database. |
-| `SESSION_SECRET` | Firma il cookie dei dispositivi riconosciuti al login; almeno 32 caratteri casuali. Cambiarlo fa dimenticare i dispositivi riconosciuti, ma non chiude le sessioni. |
+| `SESSION_SECRET` | Firma il cookie dei dispositivi riconosciuti al login e protegge i PIN; almeno 32 caratteri casuali. Cambiarlo fa dimenticare i dispositivi riconosciuti e rende inutilizzabili i PIN già scelti (si tolgono con «PIN dimenticato?» e la password), ma non chiude le sessioni. |
 | `APP_ORIGIN` | Origine pubblica esatta dell’app. |
 | `BOOTSTRAP_EMAIL`, `BOOTSTRAP_PASSWORD` | Primo account amministratore. La password deve avere almeno 12 caratteri. |
 | `SESSION_DAYS` | Durata sessione, predefinita 30 giorni. |
