@@ -39,7 +39,7 @@ export function Modal({title,onClose,actions,children,variant='sheet',eyebrow,fo
       const dialogs=document.querySelectorAll('.modal');
       if(dialogs[dialogs.length-1]!==dialog)return;
       if(event.key==='Escape'){
-        if(dialog.querySelector('.select-control.open'))return;
+        if(event.defaultPrevented||dialog.querySelector('.select-control.open'))return;
         event.preventDefault();
         onCloseRef.current();
         return;
