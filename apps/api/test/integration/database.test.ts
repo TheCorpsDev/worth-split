@@ -364,7 +364,9 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const months = trends.json().months as Array<{ month: string; buckets: unknown[]; totalCents: string }>;
     expect(months.length).toBeGreaterThan(30);
     expect(months.map(({ month, buckets: rows }) => ({ month, buckets: rows }))).toEqual(JSON.parse(JSON.stringify(legacyTrends)));
-    expect(months.at(-1)!.buckets).toMatchObject([{ institution: 'Fineco' }, { institution: null }, { institution: null }]);
+    // By id: the three buckets share the same position, so their order is not fixed.
+    const institutions = Object.fromEntries((months.at(-1)!.buckets as Array<{ id: string; institution: string | null }>).map((bucket) => [bucket.id, bucket.institution]));
+    expect(institutions).toEqual({ [buckets[0]!]: 'Fineco', [buckets[1]!]: null, [buckets[2]!]: null });
     // The last month ends on today's balances.
     expect(months.at(-1)!.totalCents).toBe(String(running.reduce((sum, value) => sum + value, 0)));
     const noHistory = await app.inject({ method: 'GET', url: '/api/trends', cookies: (await account()).cookies, headers: { 'x-forwarded-for': '10.9.9.8' } });
