@@ -737,9 +737,6 @@ input[type="radio"] {
 .date-trigger svg {
   color: var(--mu);
 }
-.date-trigger[aria-invalid="true"] {
-  border-color: var(--neg);
-}
 .calendar {
   display: flex;
   flex-direction: column;
