@@ -92,7 +92,6 @@ describe('History',()=>{
     expect(screen.getByText('Spese → Risparmi · Weekend')).toBeInTheDocument();
     expect(screen.getByText('€50,00')).toBeInTheDocument();
     expect(screen.getByText('−€45,00')).toBeInTheDocument();
-    expect(screen.getByText(/Tutti i movimenti · 3 operazioni/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button',{name:'Trasferimenti'}));
     expect(screen.queryByText('Distribuzione')).not.toBeInTheDocument();

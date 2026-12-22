@@ -1,6 +1,7 @@
 import { useEffect,useLayoutEffect,useState } from 'react';
 import { CalendarClock,ChartNoAxesCombined,History as HistoryIcon,House,SlidersHorizontal,type LucideIcon } from 'lucide-react';
 import { Link,NavLink,Outlet,useLocation } from 'react-router-dom';
+import { useScrollMemory } from '../lib/useScrollMemory';
 import { isEditableElement } from '../lib/viewport';
 import { displayName } from '../lib/user';
 import { Avatar } from './Avatar';
@@ -23,14 +24,11 @@ function isFlowPath(pathname:string){
   return pathname.startsWith('/bucket/')||pathname.startsWith('/sposta/')||/^\/impostazioni\/./.test(pathname)||/^\/previsioni\/(nuova|[^/]+\/(pagamento|modifica))/.test(pathname);
 }
 
-function scrollToTop(){
-  window.scrollTo({top:0,left:0,behavior:'auto'});
-  document.scrollingElement?.scrollTo({top:0,left:0,behavior:'auto'});
-}
-
 export function Layout({user}:{user:CurrentUser}){
   const [online,setOnline]=useState(navigator.onLine);
   const location=useLocation();
+  // The document owns scrolling so Chrome/Safari keep pull-to-refresh.
+  useScrollMemory();
 
   useEffect(()=>{
     const on=()=>setOnline(true);
@@ -44,11 +42,7 @@ export function Layout({user}:{user:CurrentUser}){
   },[]);
 
   useLayoutEffect(()=>{
-    // The document owns scrolling so Chrome/Safari keep pull-to-refresh.
-    scrollToTop();
-    const frame=requestAnimationFrame(scrollToTop);
     if(isEditableElement(document.activeElement))document.activeElement.blur();
-    return()=>cancelAnimationFrame(frame);
   },[location.pathname]);
 
   useEffect(()=>{
@@ -56,12 +50,6 @@ export function Layout({user}:{user:CurrentUser}){
     const previous=window.history.scrollRestoration;
     window.history.scrollRestoration='manual';
     return()=>{window.history.scrollRestoration=previous};
-  },[]);
-
-  useEffect(()=>{
-    const resetAfterBrowserRestore=(event:PageTransitionEvent)=>{if(event.persisted)requestAnimationFrame(scrollToTop)};
-    window.addEventListener('pageshow',resetAfterBrowserRestore);
-    return()=>window.removeEventListener('pageshow',resetAfterBrowserRestore);
   },[]);
 
   return <div className={`app-shell${isFlowPath(location.pathname)?' is-flow':''}`}>

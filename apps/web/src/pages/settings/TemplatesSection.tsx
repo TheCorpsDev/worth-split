@@ -1,10 +1,11 @@
 import { useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { LayoutTemplate,Pencil,Plus,Split,Trash2 } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { formatEuro,normalizePercentageInput,safeCents,sanitizeDecimalInput } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { formatPercentage,percentageToBasisPoints,templateInputs,templateShares,templateTotalCents,type DistributionTemplate,type TemplateMode } from '../../lib/templates';
 import { Modal } from '../../components/Modal';
@@ -85,7 +86,7 @@ export function TemplateEditorPage(){
 function TemplateEditor({template,buckets}:{template?:DistributionTemplate;buckets:Bucket[]}){
   const {hidden}=useAmountPrivacy();
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack(LIST_PATH);
   const [name,setName]=useState(template?.name??'');
   const [mode,setMode]=useState<TemplateMode>(template?.mode??'percentage');
   const [values,setValues]=useState<Record<string,string>>(()=>template?templateInputs(template):{});
@@ -106,7 +107,7 @@ function TemplateEditor({template,buckets}:{template?:DistributionTemplate;bucke
       const body=JSON.stringify({name:name.trim(),mode,items});
       return template?api(`/templates/${template.id}`,{method:'PUT',body}):api('/templates',{method:'POST',body});
     },
-    onSuccess:()=>{void qc.invalidateQueries({queryKey:['templates']});navigate(LIST_PATH)},
+    onSuccess:()=>{void qc.invalidateQueries({queryKey:['templates']});goBack()},
   });
 
   function change(bucketId:string,value:string){setValues(current=>({...current,[bucketId]:sanitizeDecimalInput(value)}));setError('')}

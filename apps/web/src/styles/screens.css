@@ -13,6 +13,11 @@
   gap: 12px;
   padding: 0 4px;
 }
+.head-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .screen-head h1,
 .screen-title {
   font-size: 32px;

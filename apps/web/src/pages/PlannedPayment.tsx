@@ -1,12 +1,13 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { PencilLine } from 'lucide-react';
-import { Navigate,useNavigate,useParams,useSearchParams } from 'react-router-dom';
+import { Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { centsToInput,eurosToCents,formatEuro,formatEuroCompact } from '../lib/money';
+import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
-import { frequencyLabel,pendingAmount,todayMonth } from '../lib/planned';
+import { asMonth,frequencyLabel,pendingAmount,todayMonth } from '../lib/planned';
 import type { PlannedExpense,PlannedExpensesResponse } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { AmountEntry } from '../components/AmountEntry';
@@ -15,18 +16,18 @@ import { Keypad } from '../components/Keypad';
 export function PlannedPayment(){
   const {id}=useParams();
   const [searchParams]=useSearchParams();
-  const month=/^\d{4}-\d{2}$/.test(searchParams.get('mese')??'')?searchParams.get('mese')!:todayMonth();
+  const month=asMonth(searchParams.get('mese'))||todayMonth();
   const planned=useQuery({queryKey:['planned-expenses',month],queryFn:({signal})=>api<PlannedExpensesResponse>(`/planned-expenses?${new URLSearchParams({month})}`,{signal})});
   if(planned.isLoading)return <div className="flow"><div className="skeleton card"/></div>;
   const expense=planned.data?.expenses.find(item=>item.id===id);
-  if(!expense||expense.status!=='open'||!expense.includedInEstimatedTotal)return <Navigate to="/previsioni" replace/>;
+  if(!expense||expense.status!=='open'||!expense.includedInEstimatedTotal)return <Navigate to={`/previsioni?mese=${month}`} replace/>;
   return <PaymentForm key={expense.id} expense={expense} month={month}/>;
 }
 
 export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month:string;onDone?:()=>void}){
   const {hidden}=useAmountPrivacy();
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack(`/previsioni?mese=${month}`);
   const fixed=expense.amountMode==='fixed';
   const [amount,setAmount]=useState(fixed?centsToInput(expense.amountCents):'');
   const [note,setNote]=useState('');
@@ -35,7 +36,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
   const alreadyPaid=BigInt(expense.actualAmountCents);
   const planned=BigInt(expense.amountCents);
   const residual=pendingAmount(expense);
-  const done=()=>{if(onDone)onDone();else navigate('/previsioni')};
+  const done=()=>{if(onDone)onDone();else goBack()};
   const mutation=useMutation({
     mutationFn:({amountCents,idempotencyKey}:{amountCents:string;idempotencyKey:string})=>api(`/planned-expenses/${expense.id}/payments`,{method:'POST',body:JSON.stringify({month,amountCents,complete:fixed,idempotencyKey,...(note.trim()?{note:note.trim()}:{})})}),
     onSuccess:()=>{refreshFinancialData(qc);void qc.invalidateQueries({queryKey:['planned-expenses']});done()},
@@ -69,7 +70,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
   const paidShare=planned>0n?Number((alreadyPaid>planned?planned:alreadyPaid)*1000n/planned)/10:0;
 
   return <form className="flow payment" onSubmit={submit}>
-    <FlowHeader to="/previsioni" kind="close" title={<span className="cap">{fixed?'Fissa':'Stimata'} · {frequencyLabel(expense.frequency)}</span>}/>
+    <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap">{fixed?'Fissa':'Stimata'} · {frequencyLabel(expense.frequency)}</span>}/>
     <section className="tile payment-card">
       <div className="row-between"><h1>{expense.name}</h1><span className="payment-bucket"><i className="dot" style={{background:expense.bucketColor??'var(--ink)'}}/>{expense.bucketName}</span></div>
       {fixed

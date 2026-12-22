@@ -1,9 +1,10 @@
 import { useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Check,ChevronRight,Copy,KeyRound,LockKeyhole,Mail,Pencil,Plus,RefreshCw,Search,ShieldCheck,ShieldOff,Trash2,TriangleAlert,UserCheck,UserX } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { generatePassword,MIN_PASSWORD_LENGTH } from '../../lib/password';
+import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { displayName } from '../../lib/user';
 import { Avatar } from '../../components/Avatar';
@@ -86,13 +87,13 @@ function AccountActionsSheet({user,currentUser,onClose}:{user:ManagedUser;curren
 /** Desktop drawer opened from the accounts table. */
 export function AccountDetailPage({currentUser}:{currentUser:CurrentUser}){
   const {id}=useParams();
-  const navigate=useNavigate();
+  const goBack=useGoBack(LIST_PATH);
   const users=useUsers();
   if(users.isLoading)return <SettingsPanel cap="Account" title="Account" back={LIST_PATH}><div className="skeleton card"/></SettingsPanel>;
   const user=users.data?.users.find(item=>item.id===id);
   if(!user)return <Navigate to={LIST_PATH} replace/>;
   return <SettingsPanel cap="Account" title={displayName(user)} back={LIST_PATH}>
-    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={()=>navigate('/impostazioni')}/>
+    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={goBack}/>
   </SettingsPanel>;
 }
 
@@ -221,7 +222,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
 
 export function AccountCreatePage(){
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack(LIST_PATH);
   const [email,setEmail]=useState('');
   const [firstName,setFirstName]=useState('');
   const [lastName,setLastName]=useState('');
@@ -253,14 +254,14 @@ export function AccountCreatePage(){
     try{await navigator.clipboard.writeText(text);setCopy('copied')}catch{setCopy('error')}
   }
 
-  if(invited)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={()=>navigate(LIST_PATH)}>Fatto</button>}>
+  if(invited)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={goBack}>Fatto</button>}>
     <span className="success-badge" aria-hidden="true">{invited.sent?<Mail/>:<Check/>}</span>
     {invited.sent
       ?<p className="sub-lead center" role="status">Abbiamo inviato un invito a <strong>{invited.user.email}</strong>. Il link vale 7 giorni: {invited.user.firstName?`${invited.user.firstName} sceglierà`:'l’utente sceglierà'} da lì la propria password.</p>
       :<p className="notice est" role="alert"><TriangleAlert aria-hidden="true"/>L’account è stato creato, ma l’invito non è stato consegnato. Puoi reinviarlo dall’elenco account.</p>}
   </SettingsPanel>;
 
-  if(created)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={()=>navigate(LIST_PATH)}>Fatto</button></div>}>
+  if(created)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={goBack}>Fatto</button></div>}>
     <span className="success-badge" aria-hidden="true"><Check/></span>
     <p className="sub-lead center">Consegna queste credenziali {created.user.firstName?`a ${created.user.firstName}`:'al nuovo utente'}. Al primo accesso verrà chiesto di scegliere una nuova password.</p>
     <div className="credential-card" aria-label="Credenziali del nuovo account">

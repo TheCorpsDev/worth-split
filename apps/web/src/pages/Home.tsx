@@ -29,7 +29,7 @@ export function Home(){
   const qc=useQueryClient();
   const navigate=useNavigate();
   // New buckets are created in the full editor (logo, institution…), then back here.
-  const openNewBucket=()=>navigate('/impostazioni/bucket/nuovo',{state:{from:'/'}});
+  const openNewBucket=()=>navigate('/impostazioni/bucket/nuovo');
   const mobile=useMobileLayout();
   const {hidden,toggle,isUpdating}=useAmountPrivacy();
   const month=todayMonth();

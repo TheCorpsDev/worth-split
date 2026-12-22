@@ -1,9 +1,10 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { EyeOff,History as HistoryIcon,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents } from '../lib/money';
+import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { bucketLogo } from '../lib/bucketLogo';
@@ -32,7 +33,7 @@ export function BucketDetail(){
 
 function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string}){
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack('/');
   const {hidden}=useAmountPrivacy();
   const [mode,setMode]=useState<Mode>('add');
   const [amount,setAmount]=useState('');
@@ -48,7 +49,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const unchanged=mode==='set'?(amount===''||next===balance):cents<=0n;
   const adjust=useMutation({
     mutationFn:()=>api(`/buckets/${bucket.id}/adjust`,{method:'POST',body:JSON.stringify({mode,amountCents:cents.toString(),note:note.trim(),idempotencyKey:key.current})}),
-    onSuccess:()=>{refreshFinancialData(qc);navigate('/')},
+    onSuccess:()=>{refreshFinancialData(qc);goBack()},
     onError:()=>setError(mode==='subtract'||next<0n?'Operazione non riuscita: il saldo non può diventare negativo.':'Operazione non riuscita. Riprova.'),
   });
   const visibility=useMutation({
@@ -85,7 +86,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   </form>
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
-      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`} state={{from:`/bucket/${bucket.id}`}}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
+      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
       <button type="button" className="sheet-option" onClick={()=>visibility.mutate(!bucket.includeInTotal)} disabled={visibility.isPending}>{bucket.includeInTotal?<EyeOff aria-hidden="true"/>:<Power aria-hidden="true"/>}<span>{bucket.includeInTotal?'Escludi dal patrimonio':'Includi nel patrimonio'}<small>{bucket.includeInTotal?'Non conterà nel totale':'Tornerà nel totale'}</small></span></button>
       <Link className="sheet-option" to={`/storico?bucket=${bucket.id}`}><HistoryIcon aria-hidden="true"/><span>Movimenti del bucket</span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>Elimina bucket</span></button>

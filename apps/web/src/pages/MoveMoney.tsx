@@ -4,9 +4,10 @@ import { DndContext,KeyboardSensor,PointerSensor,closestCenter,useSensor,useSens
 import { SortableContext,arrayMove,sortableKeyboardCoordinates,useSortable,verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowUpDown,GripVertical,PencilLine } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams,useSearchParams } from 'react-router-dom';
+import { Link,Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { centsToInput,formatEuro,formatEuroCompact,normalizePercentageInput,safeCents,sanitizeDecimalInput } from '../lib/money';
+import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import type { Bucket,Dashboard } from '../types';
@@ -45,8 +46,8 @@ export function MoveMoney(){
 
 function useFinish(){
   const qc=useQueryClient();
-  const navigate=useNavigate();
-  return ()=>{refreshFinancialData(qc);navigate('/')};
+  const goBack=useGoBack('/');
+  return ()=>{refreshFinancialData(qc);goBack()};
 }
 
 /* ---------- Trasferisci ---------- */

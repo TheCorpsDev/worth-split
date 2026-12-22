@@ -99,7 +99,7 @@ export function BackupPage(){
     try{
       await api('/backup/import',{method:'POST',body:JSON.stringify(pending)});
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{state:{message:'Backup importato correttamente.'}});
+      navigate(SETTINGS_PATH,{replace:true,state:{message:'Backup importato correttamente.'}});
     }catch(error){
       setSheet(null);
       setMessage({text:busy(error)?BUSY_MESSAGE:'Importazione non riuscita. I dati attuali non sono stati modificati.',error:true});
@@ -109,7 +109,7 @@ export function BackupPage(){
   const fileInput=<input ref={input} hidden type="file" accept=".wsbackup,.json,application/json" onChange={event=>{const selected=event.target.files?.[0];event.target.value='';if(selected)void readFile(selected)}}/>;
   const status=message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>;
 
-  if(file&&summary)return <SettingsPanel cap="Backup · Importa" title="Importa backup" back="/impostazioni/backup" closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
+  if(file&&summary)return <SettingsPanel cap="Backup · Importa" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
     {fileInput}
     <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono">{fileSize(file.size)}{file.encrypted?' · cifrato':''}</small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
     <span className="cap sub-section">Verifica del file</span>
@@ -181,7 +181,7 @@ export function ResetPage(){
     mutationFn:()=>api('/backup/reset',{method:'POST',body:JSON.stringify({mode,confirmation:mode==='partial'?'RESET_PARTIAL':'RESET_TOTAL'})}),
     onSuccess:()=>{
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{state:{message:mode==='partial'
+      navigate(SETTINGS_PATH,{replace:true,state:{message:mode==='partial'
         ?'Reset parziale completato: movimenti e pagamenti pianificati eliminati, bucket azzerati.'
         :'Reset totale completato: bucket, template, spese previste e movimenti eliminati.'}});
     },

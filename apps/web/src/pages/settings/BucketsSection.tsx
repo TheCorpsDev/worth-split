@@ -1,10 +1,11 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Camera,Check,ImagePlus,Landmark,Pencil,Plus,Trash2,X } from 'lucide-react';
-import { Link,Navigate,useLocation,useNavigate,useParams } from 'react-router-dom';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { formatEuro } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogo,bucketLogoUrl,logoBackgroundLabels,logoBackgrounds,prepareLogo } from '../../lib/bucketLogo';
 import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/institutions';
@@ -84,12 +85,6 @@ function DeleteBucketSheet({bucket,plannedCount,onClose}:{bucket:Bucket;plannedC
   </div></Modal>;
 }
 
-/** Where the editor was opened from (a bucket, the Home), so saving or closing goes back there. */
-function useReturnPath(){
-  const from=(useLocation().state as {from?:unknown}|null)?.from;
-  return typeof from==='string'&&from.startsWith('/')&&!from.startsWith('//')?from:LIST_PATH;
-}
-
 export function BucketEditorPage(){
   const {id}=useParams();
   const dashboard=useDashboard();
@@ -105,10 +100,9 @@ const tabs:{id:EditorTab;label:string}[]=[{id:'general',label:'Generale'},{id:'l
 
 function BucketEditor({bucket}:{bucket?:Bucket}){
   const {hidden}=useAmountPrivacy();
-  const returnTo=useReturnPath();
+  const goBack=useGoBack(LIST_PATH);
   const suggestions=knownInstitutions(useDashboard().data?.buckets??[]);
   const qc=useQueryClient();
-  const navigate=useNavigate();
   const [name,setName]=useState(bucket?.name??'');
   const [type,setType]=useState<Bucket['type']>(bucket?.type??'spending');
   const [color,setColor]=useState(bucket?.color??bucketTypeDefaults.spending.color);
@@ -131,7 +125,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     onSuccess:()=>{
       refreshFinancialData(qc);
       void qc.invalidateQueries({queryKey:['templates']});
-      navigate(returnTo);
+      goBack();
     },
   });
 
@@ -176,7 +170,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     :undefined;
 
   const label=bucket?'Salva modifiche':'Crea bucket';
-  return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={returnTo} closeTo={returnTo} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
+  return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={LIST_PATH} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${color} 74%, #000)`}} aria-label="Anteprima del bucket">
       <div className="row-between"><div className="bucket-hero-title">{previewLogo&&<BucketSquare type={type} color={color} size={36} logo={previewLogo}/>}<h2>{name.trim()||'Nome del bucket'}</h2></div><span className="mono bucket-hero-chip">{bucketTypeLabels[type]}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/>

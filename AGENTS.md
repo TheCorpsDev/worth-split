@@ -30,7 +30,11 @@
 ## Logo dei bucket
 
 - Il logo è opzionale (`logo`, `logo_mime`, `logo_updated_at` su `buckets`), solo raster, massimo 64 KB. Nei JSON compare solo `logoVersion`; l'immagine si legge da `GET /api/buckets/:id/logo`, riservato al proprietario (nessuna eccezione per l'amministratore).
-- `POST`/`PATCH /api/buckets` trattano `logo` assente come "invariato" e `null` come "rimuovi": non riscrivere mai il logo con un valore di default. Il logo è incluso in backup/import. Lo sfondo della tessera è una scelta dell'utente (`logo_background`: `auto`, `white`, `black`, `color`; assente nelle PATCH = invariato): con `auto` il client sceglie bianco, o scuro se il logo è bianco su trasparente. Creazione e modifica del bucket passano entrambe dall'editor completo in Impostazioni → Bucket (`/impostazioni/bucket/nuovo` o `/:id`, con `state.from` per tornare al punto di partenza).
+- `POST`/`PATCH /api/buckets` trattano `logo` assente come "invariato" e `null` come "rimuovi": non riscrivere mai il logo con un valore di default. Il logo è incluso in backup/import. Lo sfondo della tessera è una scelta dell'utente (`logo_background`: `auto`, `white`, `black`, `color`; assente nelle PATCH = invariato): con `auto` il client sceglie bianco, o scuro se il logo è bianco su trasparente. Creazione e modifica del bucket passano entrambe dall'editor completo in Impostazioni → Bucket (`/impostazioni/bucket/nuovo` o `/:id`).
+
+## Navigazione
+
+- «Indietro», la X, «Annulla» e l'uscita dopo un salvataggio tornano alla schermata da cui si è arrivati, mai a un percorso fisso: usare `BackLink`/`FlowHeader` o `useGoBack(fallback)`; il `fallback` serve solo a chi apre la pagina direttamente. Un passo interno alla stessa pagina passa `onBack`. Tornando indietro la pagina riprende dal punto in cui era (`useScrollMemory`); un filtro da ritrovare al ritorno va nell'indirizzo, con `replace`.
 
 ## Istituti e riconciliazione
 

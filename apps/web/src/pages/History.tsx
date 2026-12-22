@@ -9,6 +9,7 @@ import { formatOperationAmount,operationDay,operationTime,summarizeOperation } f
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Dashboard,Operation,OperationEntry } from '../types';
 import { SelectControl } from '../components/SelectControl';
+import { BackLink } from '../components/BackLink';
 import { Modal } from '../components/Modal';
 
 const PAGE_SIZE=30;
@@ -25,7 +26,9 @@ export function History(){
   const [searchParams]=useSearchParams();
   const [year,setYear]=useState('');
   const [month,setMonth]=useState('');
-  const [bucketId,setBucketId]=useState(()=>searchParams.get('bucket')??'');
+  // Opened from a bucket: the only case with a way back in the header.
+  const fromBucket=searchParams.get('bucket');
+  const [bucketId,setBucketId]=useState(fromBucket??'');
   const [kind,setKind]=useState<Kind>('all');
   const [query,setQuery]=useState('');
   const [searching,setSearching]=useState(false);
@@ -81,7 +84,6 @@ export function History(){
   // Operations carry no colour; the dashboard provides it for the recipient bar.
   const colors=useMemo(()=>new Map(buckets.map(bucket=>[bucket.id,bucket.color])),[buckets]);
   const filtered=Boolean(year||month||bucketId||kind!=='all'||query.trim());
-  const period=month&&year?`${monthNames[Number(month)-1]} ${year}`:month?monthNames[Number(month)-1]:year?year:'Tutti i movimenti';
   function resetFilters(){setYear('');setMonth('');setBucketId('');setKind('all');setQuery('')}
 
   const pager=!mobile&&(page>0||hasNextDesktopPage||hasNextPage)&&<nav className="pager" aria-label="Pagine dei movimenti">
@@ -103,11 +105,10 @@ export function History(){
       <div className="op-list">{visible.map(operation=><OperationRow key={operation.id} operation={operation} hidden={hidden} desktop={false} colors={colors}/>)}</div>
       {hasNextPage?<div className="load-more" ref={loadMoreRef}>{isFetchNextPageError?<button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>Riprova a caricare</button>:isFetchingNextPage?'Caricamento movimenti…':'Scorri per caricare altri movimenti'}</div>:<div className="load-more">Tutti i movimenti sono stati caricati</div>}
     </>;
-  const subtitle=`${period} · ${visible.length} ${visible.length===1?'operazione':'operazioni'}`;
 
   if(mobile)return <div className="screen history">
     <header className="screen-head">
-      <div><div className="cap">{subtitle}</div><h1>Movimenti</h1></div>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
       <div className="head-actions"><button className="ib" onClick={()=>setSearching(value=>!value)} aria-label="Cerca" aria-expanded={searching}><Search aria-hidden="true"/></button><button className={`ib${year||month||bucketId?' lime':''}`} onClick={()=>setFiltersOpen(true)} aria-label="Filtri: mese, anno, bucket"><SlidersHorizontal aria-hidden="true"/></button></div>
     </header>
     {searching&&<label className="pill-input"><Search aria-hidden="true"/><input autoFocus placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/>{query&&<button type="button" className="text-btn" onClick={()=>setQuery('')} aria-label="Cancella ricerca"><X aria-hidden="true"/></button>}</label>}
@@ -126,7 +127,7 @@ export function History(){
   const yearIndex=availableYears.indexOf(shownYear);
   return <div className="screen history history-desktop">
     <header className="desk-head">
-      <div><div className="cap">{subtitle}</div><h1>Movimenti</h1></div>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
       <label className="pill-input desk-search"><Search aria-hidden="true"/><input placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/></label>
     </header>
     <div className="history-layout">
