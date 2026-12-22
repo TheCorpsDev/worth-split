@@ -5,6 +5,7 @@ import { Link,useNavigate } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents,sanitizeDecimalInput } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
+import { sessionQuery } from '../lib/session';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { dueDayOf,monthName,pendingAmount,plannedSummary,todayMonth } from '../lib/planned';
 import { formatOperationAmount,operationDay,summarizeOperation } from '../lib/operations';
@@ -37,7 +38,7 @@ export function Home(){
   const {hidden,toggle,isUpdating}=useAmountPrivacy();
   const month=todayMonth();
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
-  const me=useQuery({queryKey:['me'],queryFn:({signal})=>api<{user:CurrentUser}>('/auth/me',{signal}),staleTime:Infinity});
+  const me=useQuery({...sessionQuery,staleTime:Infinity});
   const planned=useQuery({queryKey:['planned-expenses',month],queryFn:({signal})=>api<PlannedExpensesResponse>(`/planned-expenses?${new URLSearchParams({month})}`,{signal})});
   const trends=useQuery({queryKey:['trends'],queryFn:({signal})=>api<{months:TrendMonth[]}>('/trends',{signal})});
   const recent=useQuery({queryKey:['operations','recent'],queryFn:({signal})=>api<{operations:Operation[]}>('/operations?limit=4&offset=0',{signal}),enabled:!mobile});

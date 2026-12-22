@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight,LogOut } from 'lucide-react';
 import { PasswordInput } from '../components/PasswordInput';
 import { api,ApiError } from '../lib/api';
-import { resetSessionData } from '../lib/queryInvalidation';
+import { closeSession } from '../lib/queryInvalidation';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { CurrentUser } from '../types';
 import { BrandMark } from '../components/BrandMark';
@@ -37,7 +37,7 @@ export function RequiredPasswordChange({user}:{user:CurrentUser}){
 
   async function logout(){
     await api('/auth/logout',{method:'POST'});
-    resetSessionData(qc);
+    await closeSession(qc);
   }
 
   const form=<form className="login-card" onSubmit={submit}>

@@ -3,18 +3,24 @@
 import { webcrypto } from 'node:crypto';
 import { act,cleanup,configure,fireEvent,render,screen,waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager,QueryClient,QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { App } from './App';
 import { hasPin,savePin } from './lib/pinLock';
+import { closeSession } from './lib/queryInvalidation';
 
 const {apiMock,ApiErrorMock}=vi.hoisted(()=>({apiMock:vi.fn(),ApiErrorMock:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 vi.mock('./lib/api',()=>({api:apiMock,ApiError:ApiErrorMock,newKey:()=>'k'}));
-vi.mock('./components/Layout',()=>({Layout:()=><p>Patrimonio €1.234,00</p>}));
+vi.mock('./components/Layout',()=>({Layout:()=><><p>Patrimonio €1.234,00</p><input aria-label="Nota"/></>}));
+// The same attempts, without the pauses between them.
+vi.mock('./lib/session',async original=>{
+  const actual=await original<typeof import('./lib/session')>();
+  return {...actual,sessionQuery:{...actual.sessionQuery,retryDelay:0}};
+});
 
 const user={id:'u1',email:'anna@example.it',role:'user',firstName:'Anna',lastName:null,gender:null,isActive:true,mustChangePassword:false};
-let session:'open'|'closed'|'offline';
+let session:'open'|'closed'|'offline'|'broken'|'limited';
 let client:QueryClient;
 
 function renderApp(){
@@ -41,14 +47,17 @@ describe('app lock',()=>{
     apiMock.mockImplementation(async(path:string)=>{
       if(path==='/auth/me'){
         if(session==='open')return {user};
-        throw session==='closed'?new ApiErrorMock(401,'UNAUTHENTICATED'):new TypeError('offline');
+        if(session==='closed')throw new ApiErrorMock(401,'UNAUTHENTICATED');
+        if(session==='broken')throw new ApiErrorMock(502,'NETWORK_ERROR');
+        if(session==='limited')throw new ApiErrorMock(429,'RATE_LIMITED');
+        throw new TypeError('offline');
       }
       if(path==='/auth/logout'){if(session==='offline')throw new TypeError('offline');session='closed';return undefined}
       if(path==='/auth/login'){session='open';return {user}}
       return {settings:{currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,quickAmountsCents:['5000']}};
     });
   });
-  afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals()});
+  afterEach(()=>{cleanup();onlineManager.setOnline(true);vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals()});
 
   it('opens straight away without a PIN',async()=>{
     renderApp();
@@ -160,9 +169,9 @@ describe('app lock',()=>{
     await savePin('u1','482913');
     session='offline';
     renderApp();
-    await screen.findByRole('button',{name:'Accedi'});
+    const retry=await screen.findByRole('button',{name:'Riprova'});
     session='open';
-    await act(()=>client.refetchQueries({queryKey:['me']}));
+    fireEvent.click(retry);
     expect(await screen.findByText('Inserisci il PIN')).toBeInTheDocument();
     expect(content()).not.toBeInTheDocument();
   });
@@ -171,6 +180,9 @@ describe('app lock',()=>{
     await savePin('u1','482913');
     session='offline';
     renderApp();
+    const retry=await screen.findByRole('button',{name:'Riprova'});
+    session='closed';
+    fireEvent.click(retry);
     fireEvent.change(await screen.findByLabelText('Email'),{target:{value:'anna@example.it'}});
     fireEvent.change(document.querySelector('input[name=password]')!,{target:{value:'una-password'}});
     fireEvent.click(screen.getByRole('button',{name:'Accedi'}));
@@ -185,5 +197,80 @@ describe('app lock',()=>{
     session='open';
     act(()=>{client.setQueryData(['me'],{user})});
     await waitFor(()=>expect(content()).toBeInTheDocument());
+  });
+
+  const check=()=>act(()=>client.refetchQueries({queryKey:['me']}));
+  const login=()=>screen.queryByRole('button',{name:'Accedi'});
+
+  it.each(['offline','broken','limited'] as const)('offers to retry, not the login, when the server cannot answer on opening (%s)',async failure=>{
+    session=failure;
+    renderApp();
+    const retry=await screen.findByRole('button',{name:'Riprova'});
+    // It tried on its own first.
+    expect(apiMock).toHaveBeenCalledTimes(3);
+    expect(login()).not.toBeInTheDocument();
+    session='open';
+    fireEvent.click(retry);
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+  });
+
+  it('keeps the screen and what was typed when a check fails while in use',async()=>{
+    renderApp();
+    fireEvent.change(await screen.findByLabelText('Nota'),{target:{value:'spesa'}});
+    client.setQueryData(['dashboard'],{totalCents:'123400'});
+    session='offline';
+    await check();
+    expect(client.getQueryState(['me'])?.status).toBe('error');
+    expect(screen.getByLabelText('Nota')).toHaveValue('spesa');
+    expect(client.getQueryData(['dashboard'])).toBeDefined();
+  });
+
+  it('asks for the password when the session is refused while in use, and a later network error does not reopen the app',async()=>{
+    renderApp();
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+    client.setQueryData(['dashboard'],{totalCents:'123400'});
+    session='closed';
+    await check();
+    await waitFor(()=>expect(login()).toBeInTheDocument());
+    expect(client.getQueryData(['dashboard'])).toBeUndefined();
+    session='offline';
+    await check();
+    expect(login()).toBeInTheDocument();
+    expect(content()).not.toBeInTheDocument();
+  });
+
+  it('shows the login after signing out even without a connection, ignoring a check still on its way',async()=>{
+    renderApp();
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+    let answer=(_:unknown)=>{};
+    apiMock.mockImplementationOnce(()=>new Promise(resolve=>{answer=resolve}));
+    void client.refetchQueries({queryKey:['me']});
+    session='offline';
+    await act(()=>closeSession(client));
+    await act(async()=>answer({user}));
+    await waitFor(()=>expect(login()).toBeInTheDocument());
+    await check();
+    expect(login()).toBeInTheDocument();
+    expect(content()).not.toBeInTheDocument();
+  });
+
+  it('does not stay on the logo when the device knows it is offline',async()=>{
+    onlineManager.setOnline(false);
+    session='offline';
+    renderApp();
+    expect(await screen.findByRole('button',{name:'Riprova'})).toBeEnabled();
+    session='open';
+    act(()=>onlineManager.setOnline(true));
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+  });
+
+  it('stays locked by the PIN when a check fails',async()=>{
+    await savePin('u1','482913');
+    renderApp();
+    await screen.findByText('Inserisci il PIN');
+    session='offline';
+    await check();
+    expect(screen.getByText('Inserisci il PIN')).toBeInTheDocument();
+    expect(content()).not.toBeInTheDocument();
   });
 });
