@@ -831,6 +831,8 @@ input[type="radio"] {
   margin-bottom: calc(-1 * var(--foot-pad));
   padding-bottom: var(--foot-pad);
   background: var(--foot-bg);
+  /* Covers the side gutters too, without touching the layout. */
+  box-shadow: -16px 0 var(--foot-bg), 16px 0 var(--foot-bg);
 }
 /* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
 :root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions, .flow-foot) {
@@ -845,9 +847,9 @@ input[type="radio"] {
 :root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot)::before {
   content: "";
   position: absolute;
-  right: 0;
+  right: -16px;
   bottom: 100%;
-  left: 0;
+  left: -16px;
   height: 12px;
   background: linear-gradient(transparent, var(--foot-bg));
   pointer-events: none;
