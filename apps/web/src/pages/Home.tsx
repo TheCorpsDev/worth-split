@@ -84,7 +84,7 @@ export function Home(){
         </>};
       })}/>;
   const bucketHeader=<div className="section-row">
-    <span className="cap">Bucket · {data.buckets.length}</span>
+    <span className="cap">Bucket <b className="mono">{data.buckets.length}</b></span>
     <div className="section-actions">{arranging
       ?<button className="text-btn" onClick={()=>setArranging(false)}><Check aria-hidden="true"/>Fatto</button>
       :<>{data.buckets.length>1&&<button className="text-btn" onClick={()=>setArranging(true)}><GripVertical aria-hidden="true"/>Riordina</button>}{mobile&&<button className="text-btn" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>Nuovo</button>}</>}
