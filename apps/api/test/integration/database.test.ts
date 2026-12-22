@@ -216,6 +216,24 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await pool.query('SELECT count(*)::int AS count FROM operation_entries e JOIN operations o ON o.id=e.operation_id WHERE o.user_id=$1', [owner.id])).rows[0].count).toBe(10_000);
   });
 
+  it('gives back a backup far above 2 MiB exactly as it was exported', async () => {
+    const owner = await account();
+    const original = backup(30_000);
+    expect(Buffer.byteLength(JSON.stringify(original))).toBeGreaterThan(9_000_000);
+    // Its own address: the other tests here use up the imports allowed per minute.
+    const send = (url: string, payload: object) => app.inject({ method: 'POST', url, cookies: owner.cookies, payload, remoteAddress: '192.0.2.10' });
+    expect((await send('/api/backup/validate', original)).statusCode).toBe(200);
+    expect((await send('/api/backup/import', original)).statusCode).toBe(204);
+    const exported = (await app.inject({ method: 'GET', url: '/api/backup/export', cookies: owner.cookies })).json();
+    expect((await send('/api/backup/import', exported)).statusCode).toBe(204);
+    const again = (await app.inject({ method: 'GET', url: '/api/backup/export', cookies: owner.cookies })).json();
+    expect(again.operations).toHaveLength(30_000);
+    expect({ ...again, operations: again.operations.length, buckets: again.buckets.map((bucket: { name: string; balanceCents: string }) => [bucket.name, bucket.balanceCents]) })
+      .toMatchObject({ operations: 30_000, buckets: [['Spese', '5000'], ['Risparmi', '5000']] });
+    const sums = (await pool.query('SELECT count(*)::int AS entries,sum(e.amount_cents)::text AS total FROM operation_entries e JOIN operations o ON o.id=e.operation_id WHERE o.user_id=$1', [owner.id])).rows[0];
+    expect(sums).toEqual({ entries: 60_000, total: '150000000' });
+  }, 40_000);
+
   it('revokes an older password link on every credential change', async () => {
     const admin = await account('admin');
     const target = await account('user', 'current-password-1');
