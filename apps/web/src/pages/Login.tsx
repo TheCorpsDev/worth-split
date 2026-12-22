@@ -36,6 +36,8 @@ export function Login(){
       clearPinRemoved();
       // The password was just typed: the PIN would ask the same question twice.
       markUnlocked(result.user.id);
+      // A check sent before the password would answer that nobody is signed in.
+      await qc.cancelQueries({queryKey:['me']});
       qc.setQueryData(['me'],result);
     }catch(caught){
       setError(loginErrorMessage(caught));

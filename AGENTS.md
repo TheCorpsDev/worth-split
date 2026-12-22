@@ -72,6 +72,10 @@
 - In Andamento la composizione si raggruppa per bucket, istituto o tipo (`apps/web/src/lib/composition.ts`); contano solo i bucket inclusi nel totale. `GET /api/trends` restituisce anche `institution`. Istituto e tipo non hanno storico: i mesi passati usano quelli attuali.
 - I colori dei gruppi sono `--chart-1…7` e `--chart-rest` in `foundation.css`, scelti per ciascun tema: non sostituirli con i colori dei tipi di bucket (Pensione e Contanti affiancati sono quasi uguali). I colori da soli non distinguono ogni coppia per chi è daltonico: l'elenco deve restare nello stesso ordine della barra, con nome e percentuale. Il colore di un istituto segue l'ordine alfabetico, quindi non cambia con il mese o l'importo ma può spostarsi se si aggiunge un istituto.
 
+## Sessione nel client
+
+- `['me']` si legge solo con `sessionQuery` (`apps/web/src/lib/session.ts`): `null` = il server ha rifiutato la sessione (401), ed è l'unico caso in cui si mostra l'accesso. Ogni altro errore (rete, 429, 5xx) non dice nulla sulla sessione: chi sta usando l'app resta dov'è, chi la apre vede `ConnectionError` con «Riprova». Dopo un'uscita confermata usare `closeSession`, che non richiede una nuova risposta del server.
+
 ## PIN dell'app
 
 - Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account e per dispositivo: in `localStorage` c'è solo l'impronta PBKDF2 con sale (`apps/web/src/lib/pinLock.ts`), il server non lo conosce. Protegge dall'uso casuale di un telefono sbloccato, non cifra nulla e non resiste a un attacco al dispositivo: non presentarlo come tale.

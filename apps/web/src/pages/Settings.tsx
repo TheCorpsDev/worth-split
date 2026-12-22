@@ -2,7 +2,7 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Bell,CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,ShieldCheck,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { resetSessionData } from '../lib/queryInvalidation';
+import { closeSession } from '../lib/queryInvalidation';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { accountStatus } from '../lib/accountStatus';
 import { useMobileLayout } from '../lib/useMobileLayout';
@@ -71,7 +71,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const plans=useQuery({queryKey:['planned-expenses','manage'],queryFn:({signal})=>api<{expenses:ManagedPlannedExpense[]}>('/planned-expenses/manage',{signal})});
   const users=useQuery({queryKey:['admin-users'],queryFn:({signal})=>api<{users:ManagedUser[]}>('/admin/users',{signal}),enabled:admin});
   const notifications=useQuery({queryKey:['notifications'],queryFn:({signal})=>api<NotificationSettings>('/notifications',{signal})});
-  const logout=useMutation({mutationFn:()=>api('/auth/logout',{method:'POST'}),onSuccess:()=>resetSessionData(qc)});
+  const logout=useMutation({mutationFn:()=>api('/auth/logout',{method:'POST'}),onSuccess:()=>closeSession(qc)});
   const message=(location.state as {message?:string}|null)?.message;
 
   const bucketCount=dashboard.data?.buckets.length;

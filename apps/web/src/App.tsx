@@ -1,14 +1,14 @@
 import { lazy,Suspense,useEffect } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { Navigate,Route,Routes,useLocation } from 'react-router-dom';
-import { api,ApiError } from './lib/api';
+import { sessionQuery } from './lib/session';
 import { usePinLock } from './lib/usePinLock';
 import { LockScreen } from './components/LockScreen';
 import { Layout } from './components/Layout';
 import { AsyncBoundary,reloadApplication } from './components/AsyncBoundary';
 import { AmountPrivacyProvider } from './lib/amountPrivacy';
-import type { CurrentUser } from './types';
 import { BrandMark } from './components/BrandMark';
+import { ConnectionError } from './components/ConnectionError';
 
 const Login=lazy(()=>import('./pages/Login').then(module=>({default:module.Login})));
 const Home=lazy(()=>import('./pages/Home').then(module=>({default:module.Home})));
@@ -35,13 +35,15 @@ function withFallback(element:React.ReactNode){return <AsyncBoundary fallback={<
 export function App(){
   const qc=useQueryClient();
   const location=useLocation();
-  const me=useQuery({queryKey:['me'],queryFn:({signal})=>api<{user:CurrentUser}>('/auth/me',{signal}),retry:false});
+  const me=useQuery(sessionQuery);
+  const session=me.data;
+  const signedOut=session===null;
   useEffect(()=>{
-    if(!me.isError)return;
+    if(!signedOut)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
-  },[me.isError,qc]);
-  const {locked,checking,unlock}=usePinLock(me.data?.user.id,me.error instanceof ApiError&&me.error.status===401);
-  const signedIn=me.data!==undefined&&!me.isError;
+  },[signedOut,qc]);
+  const {locked,checking,unlock}=usePinLock(session?.user.id,signedOut);
+  const signedIn=Boolean(session);
   useEffect(()=>{
     if(!signedIn)return;
     const timer=window.setTimeout(preloadScreens,1200);
@@ -49,9 +51,10 @@ export function App(){
   },[signedIn]);
   // Links from invitation and reset e-mails work with or without a session.
   if(location.pathname==='/reimposta-password')return withFallback(<ResetPassword/>);
-  if(me.isLoading||checking)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;
-  if(me.isError)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;
-  if(me.data!.user.mustChangePassword)return withFallback(<RequiredPasswordChange user={me.data!.user}/>);
-  if(locked)return <LockScreen user={me.data!.user} onUnlock={unlock}/>;
-  return <AmountPrivacyProvider><Routes><Route element={<Layout user={me.data!.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={me.data!.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
+  if(session===undefined&&me.isFetched)return <ConnectionError busy={me.isFetching} onRetry={()=>void me.refetch()}/>;
+  if(session===undefined||checking)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;
+  if(session===null)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;
+  if(session.user.mustChangePassword)return withFallback(<RequiredPasswordChange user={session.user}/>);
+  if(locked)return <LockScreen user={session.user} onUnlock={unlock}/>;
+  return <AmountPrivacyProvider><Routes><Route element={<Layout user={session.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={session.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
 }
