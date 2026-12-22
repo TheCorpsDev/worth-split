@@ -1619,6 +1619,43 @@
   gap: 14px;
   text-align: center;
 }
+/*
+ * Choosing the PIN on a phone: the keypad sits exactly where the lock screen
+ * has it, under the thumb, while header and title stay at the top. The step
+ * covers the whole page and is centred like .lock-screen, with an empty box as
+ * tall as its logo and title.
+ */
+.pin-step {
+  display: contents;
+}
+:root[data-mobile-ui="true"] .flow:has(> .pin-step) {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-mobile-ui="true"] .flow > .pin-step {
+  display: flex;
+  grid-area: 1 / 1 / -1 / -1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  /* .flow has less room above than the lock screen when there is no notch. */
+  padding-top: calc(max(24px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-top)));
+}
+:root[data-mobile-ui="true"] .flow > .pin-step::before {
+  flex: none;
+  height: calc(56px + 16px + 28px * 1.1);
+  content: "";
+}
+:root[data-mobile-ui="true"] .flow:has(> .pin-step) > :not(.pin-step) {
+  z-index: 1;
+  grid-row: 1;
+  grid-column: 1;
+}
+:root[data-mobile-ui="true"] .flow:has(> .pin-step) > .sub-title {
+  grid-row: 2;
+}
 /* Two classes: the generic card styles come later in the sheet. */
 .sheet-card.pin-card {
   display: flex;

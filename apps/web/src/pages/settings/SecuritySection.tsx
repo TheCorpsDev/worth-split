@@ -33,10 +33,12 @@ export function SecurityPage({user}:{user:CurrentUser}){
   }
 
   if(step!=='home')return <SettingsPanel section="Sicurezza" title={titles[step]} onBack={()=>{setFirst('');go('home')}} closeIcon>
-    {step==='new'||step==='repeat'
-      ?<><p className="pin-message" role={error?'alert':'status'}>{saving?'Salvataggio…':error}</p><PinPad key={step} label={titles[step]} disabled={saving} onComplete={step==='new'?choose:pin=>void repeat(pin)}/></>
-      :<PinCheck userId={user.id} onCorrect={()=>{if(step==='check-change')go('new');else{removePin(user.id);finish('PIN disattivato.')}}}/>}
-    <button type="button" className="text-btn center" onClick={()=>{setFirst('');go('home')}} disabled={saving}>Annulla</button>
+    <div className="pin-step">
+      {step==='new'||step==='repeat'
+        ?<><p className="pin-message" role={error?'alert':'status'}>{saving?'Salvataggio…':error}</p><PinPad key={step} label={titles[step]} disabled={saving} onComplete={step==='new'?choose:pin=>void repeat(pin)}/></>
+        :<PinCheck userId={user.id} onCorrect={()=>{if(step==='check-change')go('new');else{removePin(user.id);finish('PIN disattivato.')}}}/>}
+      <button type="button" className="text-btn center" onClick={()=>{setFirst('');go('home')}} disabled={saving}>Annulla</button>
+    </div>
   </SettingsPanel>;
 
   return <SettingsPanel title="PIN dell’app" lead="Protegge i tuoi importi se qualcuno prende il telefono già sbloccato.">
