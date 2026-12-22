@@ -314,8 +314,13 @@
 .bucket-grid {
   /* Same height for every row, so nothing jumps when tiles change place. */
   grid-auto-rows: 1fr;
+  /* Or the browser scrolls the page to follow the tile that changed place. */
+  overflow-anchor: none;
 }
 .bucket-grid .bucket-tile {
+  /* dnd-kit moves the tiles with `transform`: at the drop it must stop at once,
+     so the press effect uses `scale` and has a transition of its own. */
+  transition: scale 0.15s ease;
   -webkit-touch-callout: none;
   user-select: none;
   touch-action: manipulation;
@@ -323,9 +328,12 @@
 .bucket-grid.is-arranging .bucket-tile {
   cursor: grab;
 }
-/* While moving, dnd-kit owns the transform. */
-.bucket-grid.is-moving .bucket-tile:active {
+.bucket-grid .bucket-tile:active {
+  scale: 0.98;
   transform: none;
+}
+.bucket-grid.is-moving .bucket-tile {
+  scale: none;
 }
 .bucket-tile.is-lifted {
   opacity: 0;
