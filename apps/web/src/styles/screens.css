@@ -2245,13 +2245,13 @@
   align-items: center;
   gap: 5px;
 }
-/* Same colour and height as the percentage; the digits sit a hair below the box centre. */
+/* Same colour and height as the percentage; the lock glyph is bottom-heavy, so it is lifted to line up with the digits. */
 .bucket-tile-meta .protected-lock {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   margin: 0;
   color: var(--mu);
   opacity: 1;
   stroke-width: 2.4;
-  transform: translateY(0.5px);
+  transform: translateY(-1.4px);
 }
