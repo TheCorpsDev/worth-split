@@ -77,7 +77,7 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
       const self=user.id===currentUser.id;
       return <button type="button" className={`manage-row user-row${user.isActive?'':' muted'}`} key={user.id} onClick={()=>setSelected(user)} aria-label={`Azioni per ${displayName(user)}`}>
         <UserAvatar user={user}/>
-        <span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}{self?' · tu':''}</small>{detail&&<small>{detail}</small>}</span>
+        <span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}{self?' (tu)':''}</small>{detail&&<small>{detail}</small>}</span>
         <ChevronRight className="row-chevron" aria-hidden="true"/>
       </button>;
     })}</div>
