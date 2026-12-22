@@ -18,13 +18,16 @@ import { pool } from './db/pool.js';
 import { registerOperationLogging } from './observability/operationLogging.js';
 import { isDataException } from './http/errors.js';
 import { createMailer } from './services/mailer.js';
+import { setEmailBrandOrigin } from './services/passwordLinks.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
+import { startReminderJob } from './services/reminderJob.js';
 
 // Fastify accepts a hop count at runtime but its typings do not, so a hop
 // count is expressed as the equivalent proxy-addr trust function.
 export const trustProxyOption = (trust: Config['TRUST_PROXY']) =>
   typeof trust === 'number' ? (_address: string, hop: number) => hop < trust : trust;
 
-export async function buildApp(config: Config, options: { logger?: boolean } = {}) {
+export async function buildApp(config: Config, options: { logger?: boolean; reminders?: boolean } = {}) {
   const app = Fastify({ logger: options.logger ?? true, trustProxy: trustProxyOption(config.TRUST_PROXY), bodyLimit: 2 * 1024 * 1024 });
   await app.register(cookie, { secret: config.SESSION_SECRET });
   await app.register(cors, { origin: config.APP_ORIGIN, credentials: true });
@@ -45,12 +48,20 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     catch { return reply.code(503).send({ status: 'unavailable' }); }
   });
   const mailer = createMailer(config, app.log);
+  setEmailBrandOrigin(config.APP_ORIGIN);
   registerAuth(app, config, mailer);
   registerBucketRoutes(app);
   registerInstitutionRoutes(app);
   registerOperationRoutes(app);
   registerTemplateRoutes(app);
   registerSettingsRoutes(app);
+  registerNotificationRoutes(app, mailer);
+  // Only the real server runs the periodic job; tests build the app without it.
+  if (options.reminders) {
+    let stop = () => {};
+    app.addHook('onReady', async () => { stop = startReminderJob({ db: pool, mailer, log: app.log, appOrigin: config.APP_ORIGIN }); });
+    app.addHook('onClose', async () => { stop(); });
+  }
   registerBackupRoutes(app);
   registerProfileRoutes(app, mailer);
   registerAdminUserRoutes(app, { mailer, appOrigin: config.APP_ORIGIN });

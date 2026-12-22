@@ -1,6 +1,8 @@
-import { useEffect,useLayoutEffect,useState } from 'react';
+import { useEffect,useLayoutEffect,useRef,useState } from 'react';
 import { CalendarClock,ChartNoAxesCombined,History as HistoryIcon,House,SlidersHorizontal,type LucideIcon } from 'lucide-react';
-import { Link,NavLink,Outlet,useLocation } from 'react-router-dom';
+import { Link,NavLink,Outlet,useLocation,useNavigationType } from 'react-router-dom';
+import { useScrollMemory } from '../lib/useScrollMemory';
+import { slidePills,slideScreen } from '../lib/motion';
 import { isEditableElement } from '../lib/viewport';
 import { displayName } from '../lib/user';
 import { Avatar } from './Avatar';
@@ -23,14 +25,27 @@ function isFlowPath(pathname:string){
   return pathname.startsWith('/bucket/')||pathname.startsWith('/sposta/')||/^\/impostazioni\/./.test(pathname)||/^\/previsioni\/(nuova|[^/]+\/(pagamento|modifica))/.test(pathname);
 }
 
-function scrollToTop(){
-  window.scrollTo({top:0,left:0,behavior:'auto'});
-  document.scrollingElement?.scrollTo({top:0,left:0,behavior:'auto'});
-}
-
 export function Layout({user}:{user:CurrentUser}){
   const [online,setOnline]=useState(navigator.onLine);
   const location=useLocation();
+  // The document owns scrolling so Chrome/Safari keep pull-to-refresh.
+  useScrollMemory();
+  const main=useRef<HTMLElement>(null);
+  const shown=useRef(location.pathname);
+  const type=useNavigationType();
+
+  useEffect(()=>slidePills(),[]);
+  useLayoutEffect(()=>{
+    const from=shown.current;
+    const to=location.pathname;
+    shown.current=to;
+    if(from===to||!main.current)return;
+    const desktop=document.documentElement.dataset.mobileUi==='false';
+    // On desktop the settings pages are drawers over a screen that does not
+    // change; the ways to move money are tabs of one screen everywhere.
+    if((desktop&&from.startsWith('/impostazioni')&&to.startsWith('/impostazioni'))||(from.startsWith('/sposta/')&&to.startsWith('/sposta/')))return;
+    slideScreen(main.current,type==='POP'?'back':isFlowPath(to)?'forward':'none');
+  },[location.pathname,type]);
 
   useEffect(()=>{
     const on=()=>setOnline(true);
@@ -44,11 +59,7 @@ export function Layout({user}:{user:CurrentUser}){
   },[]);
 
   useLayoutEffect(()=>{
-    // The document owns scrolling so Chrome/Safari keep pull-to-refresh.
-    scrollToTop();
-    const frame=requestAnimationFrame(scrollToTop);
     if(isEditableElement(document.activeElement))document.activeElement.blur();
-    return()=>cancelAnimationFrame(frame);
   },[location.pathname]);
 
   useEffect(()=>{
@@ -56,12 +67,6 @@ export function Layout({user}:{user:CurrentUser}){
     const previous=window.history.scrollRestoration;
     window.history.scrollRestoration='manual';
     return()=>{window.history.scrollRestoration=previous};
-  },[]);
-
-  useEffect(()=>{
-    const resetAfterBrowserRestore=(event:PageTransitionEvent)=>{if(event.persisted)requestAnimationFrame(scrollToTop)};
-    window.addEventListener('pageshow',resetAfterBrowserRestore);
-    return()=>window.removeEventListener('pageshow',resetAfterBrowserRestore);
   },[]);
 
   return <div className={`app-shell${isFlowPath(location.pathname)?' is-flow':''}`}>
@@ -73,7 +78,7 @@ export function Layout({user}:{user:CurrentUser}){
       })}</div>
       <Link to="/impostazioni" className="nav-user" aria-label={`Profilo di ${displayName(user)}`} title={displayName(user)}><Avatar user={user} className="avatar-fill"/></Link>
     </nav>
-    <main><Outlet/></main>
+    <main ref={main}><Outlet/></main>
     {!online&&<div className="offline" aria-live="polite">Offline · modifiche non disponibili</div>}
   </div>;
 }

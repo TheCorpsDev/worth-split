@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { ChevronLeft,X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { BackLink } from './BackLink';
 
-/** Header of a full-screen task: leading back/close link, centred title, trailing slot. */
-export function FlowHeader({to,kind='back',title,trailing}:{to:string;kind?:'back'|'close';title:ReactNode;trailing?:ReactNode}){
+/** Header of a full-screen task: leading back/close button (to the previous screen, `to` if there is none), centred title, trailing slot. */
+export function FlowHeader({to,kind='back',title,trailing,onBack}:{to:string;kind?:'back'|'close';title:ReactNode;trailing?:ReactNode;onBack?:()=>void}){
   return <header className="flow-header">
-    <Link className="ib" to={to} aria-label={kind==='back'?'Indietro':'Chiudi'}>{kind==='back'?<ChevronLeft aria-hidden="true"/>:<X aria-hidden="true"/>}</Link>
+    <BackLink to={to} label={kind==='back'?'Indietro':'Chiudi'} onBack={onBack}>{kind==='back'?<ChevronLeft aria-hidden="true"/>:<X aria-hidden="true"/>}</BackLink>
     {title}
     {trailing??<span aria-hidden="true"/>}
   </header>;

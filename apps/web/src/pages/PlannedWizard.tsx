@@ -1,11 +1,14 @@
 import { useMemo,useState } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { ArrowRight,ChevronLeft,X } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams,useSearchParams } from 'react-router-dom';
+import { Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { centsToInput,eurosToCents,sanitizeDecimalInput } from '../lib/money';
-import { categoryLabels,formatMonth,shiftMonth,todayMonth } from '../lib/planned';
+import { asMonth,categoryLabels,formatMonth,shiftMonth,todayMonth } from '../lib/planned';
 import type { Bucket,Dashboard,ManagedPlannedExpense,PlannedExpenseAmountMode,PlannedExpenseCategory,PlannedExpenseDueRule,PlannedExpenseFrequency,PlannedExpenseInput } from '../types';
+import { useGoBack } from '../lib/useGoBack';
+import { BackLink } from '../components/BackLink';
+import { Calendar,MonthPicker } from '../components/Calendar';
 import { Modal } from '../components/Modal';
 
 const categories:PlannedExpenseCategory[]=['subscription','installment','one_time','other'];
@@ -19,7 +22,6 @@ const dueRules:{value:PlannedExpenseDueRule;label:string;hint:string}[]=[
 ];
 const titles=['Che spesa è?','Quanto e ogni quanto?','Ultimi dettagli'];
 
-function asMonth(value:string|null|undefined){return value&&/^\d{4}-\d{2}$/.test(value)?value:''}
 function defaultFrequency(category:PlannedExpenseCategory):PlannedExpenseFrequency|undefined{return category==='subscription'||category==='installment'?'monthly':category==='one_time'?'once':undefined}
 
 export function PlannedWizard(){
@@ -34,11 +36,11 @@ export function PlannedWizard(){
 
 function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bucket[]}){
   const qc=useQueryClient();
-  const navigate=useNavigate();
   const [searchParams]=useSearchParams();
   const selectedMonth=asMonth(searchParams.get('mese'))||todayMonth();
-  // Opened from the settings list: leaving the wizard returns there.
+  // Leaving returns to the previous screen; this is for a wizard opened directly.
   const exitTo=searchParams.get('da')==='impostazioni'?'/impostazioni/spese':'/previsioni';
+  const goBack=useGoBack(exitTo);
   const editing=Boolean(expense);
   const [step,setStep]=useState(0);
   const [name,setName]=useState(expense?.name??'');
@@ -66,7 +68,7 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
     onSuccess:()=>{
       void qc.invalidateQueries({queryKey:['dashboard']});
       void qc.invalidateQueries({queryKey:['planned-expenses']});
-      navigate(exitTo);
+      goBack();
     },
     onError:()=>setError('Impossibile salvare la spesa prevista. Riprova.'),
   });
@@ -121,9 +123,9 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
 
   return <div className="flow wizard">
     <header className="flow-header">
-      {step===0?<Link className="ib" to={exitTo} aria-label="Indietro"><ChevronLeft aria-hidden="true"/></Link>:<button type="button" className="ib" onClick={()=>{setStep(step-1);setError('')}} aria-label="Passo precedente"><ChevronLeft aria-hidden="true"/></button>}
+      {step===0?<BackLink to={exitTo} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>:<button type="button" className="ib" onClick={()=>{setStep(step-1);setError('')}} aria-label="Passo precedente"><ChevronLeft aria-hidden="true"/></button>}
       <span className="cap">{editing?'Modifica spesa':'Nuova spesa'} · {step+1} di 3</span>
-      <Link className="ib" to={exitTo} aria-label="Annulla"><X aria-hidden="true"/></Link>
+      <BackLink to={exitTo} label="Annulla"><X aria-hidden="true"/></BackLink>
     </header>
     <div className="steps" aria-hidden="true">{[0,1,2].map(index=><span key={index} className={index<=step?'on':''}/>)}</div>
     {step>0&&<div className="chip-row summary-chips"><span className="chip static">{name}</span><span className="chip static">{categoryLabels[category]}</span>{bucket&&<span className="chip static"><i className="dot" style={{background:bucket.color}}/>{bucket.name}</span>}</div>}
@@ -159,17 +161,19 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
 
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?'Salvataggio…':step<2?'Continua':editing?'Salva modifiche':'Crea spesa'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    <div className="flow-foot">
+      <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?'Salvataggio…':step<2?'Continua':editing?'Salva modifiche':'Crea spesa'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    </div>
 
     {sheet==='due'&&<Modal title="Scadenza" onClose={()=>setSheet(null)}><div className="stack">
       <div className="sheet-list">{dueRules.map(rule=><button type="button" key={rule.value} className="sheet-option" aria-pressed={dueRule===rule.value} onClick={()=>setDueRule(rule.value)}><span>{rule.label}<small>{rule.hint}</small></span></button>)}</div>
       {dueRule==='exact'&&recurring&&<label>Giorno del mese<input type="number" min="1" max="31" inputMode="numeric" value={dueDay} onChange={event=>setDueDay(event.currentTarget.value)}/></label>}
-      {dueRule==='exact'&&!recurring&&<label>Data prevista<input type="date" value={dueDate} onChange={event=>{const value=event.currentTarget.value;setDueDate(value);if(value)setStartMonth(value.slice(0,7))}}/></label>}
-      <button type="button" className="primary" onClick={()=>setSheet(null)}>Fatto</button>
+      {dueRule==='exact'&&!recurring&&<Calendar value={dueDate} onChange={value=>{setDueDate(value);setStartMonth(value.slice(0,7))}}/>}
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)}>Fatto</button></div>
     </div></Modal>}
     {sheet==='month'&&<Modal title={recurring?'Dal mese':'Mese previsto'} onClose={()=>setSheet(null)}><div className="stack">
-      <label>{recurring?'Prima occorrenza':'Mese previsto'}<input type="month" value={startMonth} onChange={event=>setStartMonth(event.currentTarget.value)}/></label>
-      <button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>Fatto</button>
+      <MonthPicker value={startMonth} onChange={setStartMonth}/>
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>Fatto</button></div>
     </div></Modal>}
   </div>;
 }

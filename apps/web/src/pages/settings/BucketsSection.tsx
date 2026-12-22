@@ -1,16 +1,20 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Camera,Check,ImagePlus,Landmark,Pencil,Plus,Trash2,X } from 'lucide-react';
-import { Link,Navigate,useLocation,useNavigate,useParams } from 'react-router-dom';
+import { Camera,Check,ImagePlus,Landmark,Lock,Pencil,Plus,Trash2,X } from 'lucide-react';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
-import { formatEuro } from '../../lib/money';
+import { centsToInput,eurosToCents,formatEuro,sanitizeDecimalInput } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogo,bucketLogoUrl,logoBackgroundLabels,logoBackgrounds,prepareLogo } from '../../lib/bucketLogo';
 import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/institutions';
 import { bucketTypeDefaults,bucketTypeLabels,bucketTypes } from '../../lib/bucketTypes';
+import { defaultReminder,monthsFromNow,reminderMonths,type ReminderMonths } from '../../lib/updateReminder';
+import { UpdateReminderField } from '../../components/UpdateReminderField';
 import { SelectControl } from '../../components/SelectControl';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
+import { DateField } from '../../components/DateField';
 import { BucketSquare } from '../../components/BucketSquare';
 import { BucketColorPicker } from '../../components/BucketColorPicker';
 import { Modal } from '../../components/Modal';
@@ -36,7 +40,7 @@ export function BucketsPage(){
   const excluded=buckets.length-included.length;
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo bucket':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuovo bucket'}</Link>;
 
-  return <SettingsPanel cap="Bucket" title="Bucket" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Un bucket si elimina solo con saldo a €0,00 e senza spese previste attive.</span>{newLink}</>}>
+  return <SettingsPanel title="Bucket" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Un bucket si elimina solo con saldo a €0,00 e senza spese previste attive.</span>{newLink}</>}>
     {dashboard.isLoading?<div className="skeleton hero"/>:dashboard.isError?<p className="form-error">Impossibile caricare i bucket.</p>:buckets.length===0?<div className="empty"><span className="empty-icon"><Plus/></span><h3>Nessun bucket</h3><p>Crea il primo bucket per iniziare a dividere il patrimonio.</p><Link className="btn sm" to={`${LIST_PATH}/nuovo`}>Crea bucket</Link></div>:<>
       <section className="hero-tile manage-hero">
         <div className="row-between"><div><span className="cap">Totale nei bucket</span><Money className="hero-amount mono" cents={total} hidden={hidden}/></div><span className="mono hero-meta">{included.length} {included.length===1?'attivo':'attivi'}{excluded>0&&<><br/>{excluded} {excluded===1?'escluso':'esclusi'} dal totale</>}</span></div>
@@ -84,17 +88,11 @@ function DeleteBucketSheet({bucket,plannedCount,onClose}:{bucket:Bucket;plannedC
   </div></Modal>;
 }
 
-/** Where the editor was opened from (a bucket, the Home), so saving or closing goes back there. */
-function useReturnPath(){
-  const from=(useLocation().state as {from?:unknown}|null)?.from;
-  return typeof from==='string'&&from.startsWith('/')&&!from.startsWith('//')?from:LIST_PATH;
-}
-
 export function BucketEditorPage(){
   const {id}=useParams();
   const dashboard=useDashboard();
   if(!id)return <BucketEditor/>;
-  if(dashboard.isLoading)return <SettingsPanel cap="Bucket · Modifica" title="Modifica bucket" back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
+  if(dashboard.isLoading)return <SettingsPanel section="Bucket" title="Modifica bucket" back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
   const bucket=dashboard.data?.buckets.find(item=>item.id===id);
   if(!bucket)return <Navigate to={LIST_PATH} replace/>;
   return <BucketEditor key={bucket.id} bucket={bucket}/>;
@@ -105,10 +103,9 @@ const tabs:{id:EditorTab;label:string}[]=[{id:'general',label:'Generale'},{id:'l
 
 function BucketEditor({bucket}:{bucket?:Bucket}){
   const {hidden}=useAmountPrivacy();
-  const returnTo=useReturnPath();
+  const goBack=useGoBack(LIST_PATH);
   const suggestions=knownInstitutions(useDashboard().data?.buckets??[]);
   const qc=useQueryClient();
-  const navigate=useNavigate();
   const [name,setName]=useState(bucket?.name??'');
   const [type,setType]=useState<Bucket['type']>(bucket?.type??'spending');
   const [color,setColor]=useState(bucket?.color??bucketTypeDefaults.spending.color);
@@ -118,8 +115,16 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [institution,setInstitution]=useState(bucket?.institution??'');
   const [productType,setProductType]=useState<ProductType|''>(bucket?.productType??'');
   const [logoBackground,setLogoBackground]=useState<LogoBackground>(bucket?.logoBackground??'auto');
+  const [reminder,setReminder]=useState<ReminderMonths|null>(reminderMonths.find(item=>item===bucket?.updateReminder?.everyMonths)??null);
+  const [reminderDate,setReminderDate]=useState(bucket?.updateReminder?.nextOn??'');
+  // Untouched, the calendar is not sent: saving a new name must not move it.
+  const [reminderTouched,setReminderTouched]=useState(false);
+  const [withdrawalProtected,setWithdrawalProtected]=useState(bucket?.withdrawalProtected??false);
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
+  const [goalTarget,setGoalTarget]=useState(bucket?.goalTargetCents?centsToInput(bucket.goalTargetCents):'');
+  const [goalDate,setGoalDate]=useState(bucket?.goalDate??'');
+  const [goalError,setGoalError]=useState('');
   const [logoBusy,setLogoBusy]=useState(false);
   const [logoError,setLogoError]=useState('');
   const fileInput=useRef<HTMLInputElement>(null);
@@ -131,7 +136,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     onSuccess:()=>{
       refreshFinancialData(qc);
       void qc.invalidateQueries({queryKey:['templates']});
-      navigate(returnTo);
+      goBack();
     },
   });
 
@@ -150,14 +155,35 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   function chooseType(next:Bucket['type']){
     setType(next);
     // A new bucket follows the type's default colour until one is picked.
-    if(!bucket)setColor(bucketTypeDefaults[next].color);
+    if(bucket)return;
+    setColor(bucketTypeDefaults[next].color);
+    if(!reminderTouched)showReminder(defaultReminder(next,productType));
+  }
+  function chooseProduct(next:ProductType|''){
+    setProductType(next);
+    if(!bucket&&!reminderTouched)showReminder(defaultReminder(type,next));
+  }
+  function showReminder(months:ReminderMonths|null){
+    setReminder(months);
+    setReminderDate(months?monthsFromNow(months):'');
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     // The name lives on the first tab: a hidden required field could not be reported by the browser.
     if(!name.trim()){setTab('general');setNameError(true);return}
+    // The goal belongs to goal buckets: for any other type the stored values are left alone.
+    let goal:{goalTargetCents?:string|null;goalDate?:string|null}={};
+    if(type==='goal'){
+      try{
+        const target=goalTarget.trim()?eurosToCents(goalTarget):null;
+        if(target!==null&&BigInt(target)===0n)throw new Error('L’importo da raggiungere deve essere maggiore di zero.');
+        goal={goalTargetCents:target,goalDate:goalDate||null};
+        setGoalError('');
+      }catch(caught){setTab('general');setGoalError((caught as Error).message);return}
+    }
     const form=new FormData(event.currentTarget);
     save.mutate({
+      ...goal,
       name:name.trim(),
       description:String(form.get('description')??'').trim()||null,
       type,
@@ -169,6 +195,8 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       accountReference:String(form.get('accountReference')??'').trim()||null,
       ...(logo!==undefined&&{logo}),
       logoBackground,
+      ...((reminderTouched||!bucket)&&{updateReminder:reminder?{everyMonths:reminder,startOn:reminderDate}:null}),
+      withdrawalProtected,
     });
   }
   const saveError=save.error instanceof ApiError
@@ -176,19 +204,26 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     :undefined;
 
   const label=bucket?'Salva modifiche':'Crea bucket';
-  return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={returnTo} closeTo={returnTo} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
+  return <SettingsPanel section="Bucket" title={bucket?'Modifica bucket':'Nuovo bucket'} back={LIST_PATH} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${color} 74%, #000)`}} aria-label="Anteprima del bucket">
       <div className="row-between"><div className="bucket-hero-title">{previewLogo&&<BucketSquare type={type} color={color} size={36} logo={previewLogo}/>}<h2>{name.trim()||'Nome del bucket'}</h2></div><span className="mono bucket-hero-chip">{bucketTypeLabels[type]}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/>
       {placement&&<div className="mono bucket-hero-meta"><span>{placement}</span></div>}
     </section>
     <div className="pills" role="tablist" aria-label="Sezioni del bucket">{tabs.map(item=><button type="button" role="tab" id={`bucket-tab-${item.id}`} aria-selected={tab===item.id} aria-controls={`bucket-panel-${item.id}`} key={item.id} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
-    <form id="bucket-form" className="sub-form" onSubmit={submit}>
+    <form id="bucket-form" className="sub-form" noValidate onSubmit={submit}>
       <div className="sub-form" role="tabpanel" id="bucket-panel-general" aria-labelledby="bucket-tab-general" hidden={tab!=='general'}>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>{setName(event.target.value);setNameError(false)}} aria-invalid={nameError||undefined} placeholder="Es. Fondo emergenza" maxLength={60} enterKeyHint="next"/></span></label>
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+      <UpdateReminderField months={reminder} date={reminderDate} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date)}}/>
+        {type==='goal'&&<>
+          <label className="field"><span className="cap">Importo da raggiungere · facoltativo</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>
+          <div className="field"><span className="cap">Entro il · facoltativo</span><DateField label="Entro il" value={goalDate} onChange={setGoalDate} clearable/><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></div>
+          {goalError&&<p className="form-error" role="alert">{goalError}</p>}
+        </>}
+      <div className="field"><button type="button" className="switch-row protect-row" role="switch" aria-checked={withdrawalProtected} onClick={()=>setWithdrawalProtected(value=>!value)}><span className="protect-label"><Lock aria-hidden="true"/><span>Proteggi da prelievi<small>Chiede una conferma in più prima di togliere soldi da questo bucket</small></span></span><i aria-hidden="true"/></button></div>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
@@ -218,7 +253,8 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         <legend className="cap">Dove sono i soldi · facoltativo</legend>
         <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
         <datalist id="bucket-institutions">{suggestions.map(name=><option value={name} key={name}/>)}</datalist>
-        <SelectControl value={productType} onChange={value=>setProductType(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        <SelectControl value={productType} onChange={value=>chooseProduct(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        {!bucket&&!reminderTouched&&productType==='pension_fund'&&<small className="field-note">Te lo ricordiamo ogni 3 mesi: puoi cambiarlo in Generale.</small>}
         <span className="input on-surface"><input name="accountReference" defaultValue={bucket?.accountReference??''} placeholder="Riferimento, es. ultime 4 cifre" aria-label="Riferimento del conto" maxLength={40} autoComplete="off" enterKeyHint="done"/></span>
         <small className="field-note">Per riconoscere il conto. Non inserire numeri completi di conto o di carta.</small>
       </fieldset>

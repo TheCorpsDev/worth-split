@@ -27,6 +27,7 @@ function defaultApi(path:string){
   if(path==='/planned-expenses/manage')return Promise.resolve({expenses:[]});
   if(path==='/admin/users')return Promise.resolve({users:[{...admin,createdAt:'2026-01-12T10:00:00Z'},disabledUser,activeUser]});
   if(path==='/backup/exports')return Promise.resolve({exports:[]});
+  if(path==='/notifications')return Promise.resolve({emailAvailable:true,staleReminder:false,plannedDue:false,balanceReminder:true});
   return Promise.resolve(undefined);
 }
 
@@ -70,6 +71,39 @@ describe('Settings',()=>{
     expect(await screen.findByRole('heading',{name:'Impostazioni'})).toBeInTheDocument();
   });
 
+  it('tells which accounts are in use, still to be activated or switched off',async()=>{
+    const users=[{...admin,createdAt:'2026-01-12T10:00:00Z'},disabledUser,activeUser,{...activeUser,id:'invited',email:'invitata@example.it',firstName:'Anna',mustChangePassword:true,inviteExpiresAt:'2999-01-01T10:00:00Z'}];
+    const normal=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string,init?:RequestInit)=>path==='/admin/users'?Promise.resolve({users}):normal(path,init));
+    renderSettings({path:'/impostazioni/account'});
+
+    const summary=await screen.findByRole('region',{name:'Riepilogo account'});
+    expect(summary).toHaveTextContent('4 account');
+    expect(within(summary).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['2 Attivi','1 In attesa','1 Disattivato']);
+    expect(screen.getByRole('button',{name:'Azioni per Anna Rossi'})).toHaveTextContent(/In attesa.*Invito valido fino al/);
+  });
+
+  it('saves the profile only when something changed',async()=>{
+    const normal=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string,init?:RequestInit)=>path==='/profile'?Promise.resolve({user:admin}):normal(path,init));
+    renderSettings({path:'/impostazioni/profilo'});
+
+    const save=await screen.findByRole('button',{name:'Salva profilo'});
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Giulia'}});
+    fireEvent.click(save);
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/profile',{method:'PATCH',body:JSON.stringify({firstName:'Giulia',lastName:'',gender:null})}));
+    // Written back as it was: again nothing to save.
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:''}});
+    await waitFor(()=>expect(screen.getByRole('button',{name:/Salva/})).toBeDisabled());
+  });
+
+  it('keeps the data reset out of the backup page',async()=>{
+    renderSettings({path:'/impostazioni/backup'});
+    expect(await screen.findByRole('heading',{name:'Backup e dati'})).toBeInTheDocument();
+    expect(screen.queryByRole('link',{name:/Azzera dati/})).toBeNull();
+  });
+
   it('blocks deleting a bucket that still holds money',async()=>{
     renderSettings({path:'/impostazioni/bucket'});
 
@@ -108,6 +142,21 @@ describe('Settings',()=>{
     expect(createObjectUrl).toHaveBeenCalledTimes(1);
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:backup');
     expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('exports every movement as a CSV from the backup page',async()=>{
+    const fetchMock=vi.fn(async()=>new Response('\uFEFFData;Ora\r\n',{status:200,headers:{'content-disposition':'attachment; filename="movimenti-2026-12-21.csv"'}}));
+    vi.stubGlobal('fetch',fetchMock);
+    Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:csv'),revokeObjectURL:vi.fn()});
+    const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>undefined);
+
+    renderSettings({path:'/impostazioni/backup'});
+    fireEvent.click(await screen.findByRole('button',{name:/Esporta movimenti \(CSV\)/}));
+
+    await waitFor(()=>expect(download).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?',{credentials:'include'});
+    expect(await screen.findByRole('status')).toHaveTextContent(/File dei movimenti scaricato/);
+    vi.unstubAllGlobals();
   });
 
   it('keeps the password-protected export available',async()=>{
@@ -203,19 +252,31 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    const sheet=screen.getByRole('dialog',{name:'Martina Rossi'});
-    fireEvent.click(within(sheet).getByRole('button',{name:/Invia link per la password/}));
+    const sheet=screen.getByRole('dialog',{name:'Account'});
+    fireEvent.click(within(sheet).getByRole('button',{name:/Reimposta password/}));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Invia'}));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Email inviata a martina@example.it');
     expect(apiMock).toHaveBeenCalledWith(`/admin/users/${activeUser.id}/password-link`,{method:'POST',body:JSON.stringify({purpose:'reset'})});
   });
 
+  it('offers a temporary password only when the e-mail cannot be sent',async()=>{
+    apiMock.mockImplementation((path:string)=>path.endsWith('/password-link')?Promise.reject(new Error('mail')):defaultApi(path));
+    renderSettings({path:'/impostazioni/account'});
+    fireEvent.click(await screen.findByRole('button',{name:`Azioni per Martina Rossi`}));
+    expect(screen.queryByText(/password temporanea/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Reimposta password/}));
+    expect(screen.queryByRole('button',{name:/password temporanea/})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Invia'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Genera una password temporanea'}));
+    expect(screen.getByRole('dialog',{name:'Password temporanea'})).toBeInTheDocument();
+  });
+
   it('offers permanent deletion only for disabled accounts and asks for confirmation',async()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Sara Conti'}));
-    let sheet=screen.getByRole('dialog',{name:'Sara Conti'});
+    let sheet=screen.getByRole('dialog',{name:'Account'});
     fireEvent.click(within(sheet).getByRole('button',{name:/Elimina definitivamente/}));
     sheet=screen.getByRole('dialog',{name:'Elimina account'});
     expect(apiMock).not.toHaveBeenCalledWith(`/admin/users/${disabledUser.id}`,expect.anything());
@@ -229,7 +290,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    fireEvent.click(within(screen.getByRole('dialog',{name:'Martina Rossi'})).getByRole('button',{name:/Rendi amministratore/}));
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Account'})).getByRole('button',{name:/Rendi amministratore/}));
     fireEvent.click(within(screen.getByRole('dialog',{name:'Rendi amministratore'})).getByRole('button',{name:'Rendi amministratore'}));
 
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/admin/users/${activeUser.id}/role`,{method:'PATCH',body:JSON.stringify({role:'admin'})}));
@@ -239,7 +300,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    fireEvent.click(within(screen.getByRole('dialog',{name:'Martina Rossi'})).getByRole('button',{name:/Modifica dati/}));
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Account'})).getByRole('button',{name:/Modifica dati/}));
     const sheet=screen.getByRole('dialog',{name:'Modifica dati'});
     fireEvent.change(within(sheet).getByLabelText('Email di accesso'),{target:{value:'martina.rossi@example.it'}});
     fireEvent.change(within(sheet).getByLabelText('Cognome'),{target:{value:''}});
@@ -271,7 +332,7 @@ describe('Settings',()=>{
     const input=view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input,{target:{files:[new File(['x'],'foto.jpg',{type:'image/jpeg'})]}});
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/profile/avatar',{method:'PUT',body:JSON.stringify({image:'data:image/jpeg;base64,/9j/4AAQ'})}));
-    expect(await screen.findByRole('status')).toHaveTextContent('Foto profilo aggiornata.');
+    expect(await screen.findByText(/Foto profilo (aggiornata|rimossa)/)).toHaveTextContent('Foto profilo aggiornata.');
     expect(view.client.getQueryData(['me'])).toEqual({user:{...admin,avatarVersion:'1792774000000'}});
   });
 
@@ -287,7 +348,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per utente@example.it'}));
-    const sheet=screen.getByRole('dialog',{name:'utente@example.it'});
+    const sheet=screen.getByRole('dialog',{name:'Account'});
     expect(within(sheet).getByText(/Questo è il tuo account/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button',{name:/Reimposta password/})).not.toBeInTheDocument();
   });
@@ -298,7 +359,7 @@ describe('Settings',()=>{
 
     expect(screen.getByRole('heading',{name:'Impostazioni'})).toBeInTheDocument();
     const drawer=screen.getByRole('dialog',{name:'Template'});
-    expect(within(drawer).getByText('Impostazioni · Template')).toBeInTheDocument();
+    expect(within(drawer).getByText('Impostazioni')).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button',{name:'Chiudi'}));
     await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

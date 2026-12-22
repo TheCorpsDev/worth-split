@@ -2,10 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { pool } from '../db/pool.js';
+import { withReminder } from '../services/balanceReminders.js';
+import { romeDate } from '../services/plannedDueReminders.js';
 import { rebalanceEntries, recordOperation, transferEntries, validateDistribution } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { bucketLogoVersionColumnB } from '../services/bucketLogo.js';
+import { movementsCsv, type MovementRow } from '../services/csvExport.js';
+
+/** More lines than this is refused instead of building a huge response in memory. */
+const EXPORT_MAX_ROWS = 100_000;
 
 const common = { note: z.string().max(300).optional(), idempotencyKey: z.string().uuid() };
 const transferSchema = z.object({ fromBucketId: z.string().uuid(), toBucketId: z.string().uuid(), amountCents: centsSchema, ...common });
@@ -125,6 +131,47 @@ export function registerOperationRoutes(app: FastifyInstance): void {
     ]);
     return { operations: result.rows.slice(0, query.limit), hasMore: result.rows.length > query.limit, availableYears: years.rows.map((row) => row.year) };
   });
+  // The movements as a CSV file, with the same filters as the history screen.
+  // A bucket filter keeps only that bucket's lines, so a column adds up.
+  app.get('/api/operations/export', { preHandler: requireAuth }, async (request, reply) => {
+    const query = z.object({
+      bucketId: z.string().uuid().optional(),
+      year: z.coerce.number().int().min(2000).max(9999).optional(),
+      month: z.coerce.number().int().min(1).max(12).optional(),
+      kind: z.enum(['transfer', 'distribution', 'adjustment', 'rebalance']).optional(),
+      q: z.string().trim().max(100).optional(),
+    }).parse(request.query);
+    const values: unknown[] = [request.userId];
+    const bind = (value: unknown) => `$${values.push(value)}`;
+    const filters = periodFilters(query.year, query.month, bind);
+    if (query.bucketId) filters.push(`e.bucket_id=${bind(query.bucketId)}::uuid`);
+    if (query.kind) filters.push(`o.kind=${bind(query.kind)}::operation_kind`);
+    if (query.q) {
+      const needle = bind(query.q);
+      filters.push(`(position(lower(${needle}) in lower(COALESCE(o.note,''))) > 0 OR EXISTS (
+        SELECT 1 FROM operation_entries x JOIN buckets xb ON xb.id=x.bucket_id
+        WHERE x.operation_id=o.id AND position(lower(${needle}) in lower(xb.name)) > 0))`);
+    }
+    const result = await pool.query<MovementRow>(
+      `SELECT to_char(o.occurred_at AT TIME ZONE 'Europe/Rome','DD/MM/YYYY') AS day,
+              to_char(o.occurred_at AT TIME ZONE 'Europe/Rome','HH24:MI') AS time,
+              o.kind, b.name AS "bucketName", e.amount_cents::text AS "amountCents",
+              e.balance_after_cents::text AS "balanceAfterCents", o.note
+         FROM operations o
+         JOIN operation_entries e ON e.operation_id=o.id
+         JOIN buckets b ON b.id=e.bucket_id
+        WHERE o.user_id=$1
+          ${filters.map((filter) => `AND ${filter}`).join('\n          ')}
+        ORDER BY o.occurred_at DESC, o.id DESC, e.amount_cents, e.id
+        LIMIT ${EXPORT_MAX_ROWS + 1}`, values,
+    );
+    if (result.rows.length > EXPORT_MAX_ROWS) return reply.code(413).send({ error: 'EXPORT_TOO_LARGE' });
+    const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="movimenti-${stamp}.csv"`)
+      .send(movementsCsv(result.rows));
+  });
   app.get('/api/trends', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query<{ month: string; buckets: any[] }>(
       // The balance at the end of a month is today's balance minus what moved
@@ -148,7 +195,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
                 'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color,
-                'includeInTotal', b.include_in_total,
+                'includeInTotal', b.include_in_total, 'institution', b.institution,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(c.change_cents) FROM monthly_changes c
                   WHERE c.bucket_id=b.id AND c.change_month > months.month_start
@@ -173,8 +220,11 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT b.id,b.name,b.description,b.type,b.balance_cents::text AS "balanceCents",b.currency,b.icon,b.color,
               b.monthly_target_cents::text AS "monthlyTargetCents",b.sort_order AS "sortOrder",
               b.include_in_total AS "includeInTotal",
-              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground",
+              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected",
+              b.update_reminder_months AS "reminderMonths",to_char(b.update_reminder_start_on,'YYYY-MM-DD') AS "reminderStartOn",
+              to_char(b.balance_confirmed_at AT TIME ZONE 'Europe/Rome','YYYY-MM-DD') AS "balanceConfirmedOn",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",
+              b.goal_target_cents::text AS "goalTargetCents",b.goal_date::text AS "goalDate",
               COALESCE(monthly.change_cents,0)::text AS "monthlyChangeCents"
               ,COALESCE((
                 SELECT SUM(GREATEST(COALESCE(o.amount_cents,p.amount_cents)-COALESCE(payments.amount_cents,0),0))
@@ -221,6 +271,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
     );
     const totalCents = buckets.rows.reduce((sum: bigint, row: any) => row.includeInTotal ? sum + BigInt(row.balanceCents) : sum, 0n).toString();
     const monthlyChangeCents = buckets.rows.reduce((sum: bigint, row: any) => row.includeInTotal ? sum + BigInt(row.monthlyChangeCents) : sum, 0n).toString();
-    return { totalCents, monthlyChangeCents, buckets: buckets.rows };
+    const today = romeDate(new Date());
+    return { totalCents, monthlyChangeCents, buckets: buckets.rows.map((row) => withReminder(row, today)) };
   });
 }

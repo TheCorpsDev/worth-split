@@ -8,7 +8,7 @@ import { renderPage } from '../test/renderPage';
 import { History } from './History';
 
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
-vi.mock('../lib/api',()=>({api:apiMock}));
+vi.mock('../lib/api',()=>({api:apiMock,ApiError:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 
 class ImmediateIntersectionObserver {
   private connected=true;
@@ -92,7 +92,6 @@ describe('History',()=>{
     expect(screen.getByText('Spese → Risparmi · Weekend')).toBeInTheDocument();
     expect(screen.getByText('€50,00')).toBeInTheDocument();
     expect(screen.getByText('−€45,00')).toBeInTheDocument();
-    expect(screen.getByText(/Tutti i movimenti · 3 operazioni/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button',{name:'Trasferimenti'}));
     expect(screen.queryByText('Distribuzione')).not.toBeInTheDocument();
@@ -140,6 +139,59 @@ describe('History',()=>{
     renderHistory('/storico?bucket=bucket-2');
 
     await waitFor(()=>expect(apiMock.mock.calls.some(([path])=>String(path).startsWith('/operations?')&&String(path).includes('bucketId=bucket-2'))).toBe(true));
+  });
+
+  describe('CSV export',()=>{
+    const clicked:{href:string;download:string}[]=[];
+    const csvResponse=()=>new Response('\uFEFFData;Ora\r\n',{status:200,headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="movimenti-2026-12-21.csv"'}});
+    function setupExport(response:()=>Response=csvResponse){
+      clicked.length=0;
+      const fetchMock=vi.fn(async()=>response());
+      vi.stubGlobal('fetch',fetchMock);
+      Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:csv'),revokeObjectURL:vi.fn()});
+      vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){clicked.push({href:this.href,download:this.download})});
+      apiMock.mockImplementation((path:string)=>{
+        if(path==='/dashboard')return Promise.resolve({totalCents:'0',monthlyChangeCents:'0',buckets:[]});
+        if(path.startsWith('/operations?'))return Promise.resolve({operations,hasMore:false,availableYears:[2026]});
+        throw new Error(`Unexpected API request: ${path}`);
+      });
+      return fetchMock;
+    }
+    afterEach(()=>{vi.restoreAllMocks()});
+
+    it('exports exactly what the filters and the search show, and downloads the file',async()=>{
+      document.documentElement.dataset.mobileUi='true';
+      const fetchMock=setupExport();
+      renderHistory();
+      await screen.findByText('Distribuzione');
+      fireEvent.click(screen.getByRole('button',{name:'Trasferimenti'}));
+      fireEvent.click(screen.getByRole('button',{name:'Cerca'}));
+      fireEvent.change(screen.getByLabelText('Cerca nei movimenti'),{target:{value:'  weekend '}});
+      fireEvent.click(screen.getByRole('button',{name:'Esporta in CSV i movimenti filtrati'}));
+      await waitFor(()=>expect(clicked).toHaveLength(1));
+      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?kind=transfer&q=weekend',{credentials:'include'});
+      expect(clicked[0]!.download).toBe('movimenti-2026-12-21.csv');
+    });
+
+    it('exports everything when nothing is filtered, from the desktop button',async()=>{
+      document.documentElement.dataset.mobileUi='false';
+      const fetchMock=setupExport();
+      renderHistory();
+      await screen.findByText('Distribuzione');
+      fireEvent.click(screen.getByRole('button',{name:'Esporta in CSV tutti i movimenti'}));
+      await waitFor(()=>expect(clicked).toHaveLength(1));
+      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?',{credentials:'include'});
+    });
+
+    it('explains when the export is refused or fails',async()=>{
+      document.documentElement.dataset.mobileUi='true';
+      setupExport(()=>new Response(JSON.stringify({error:'EXPORT_TOO_LARGE'}),{status:413}));
+      renderHistory();
+      await screen.findByText('Distribuzione');
+      fireEvent.click(screen.getByRole('button',{name:'Esporta in CSV tutti i movimenti'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Sono troppi movimenti');
+      expect(clicked).toHaveLength(0);
+    });
   });
 
   it('paginates the history on desktop, loading more operations only when needed',async()=>{

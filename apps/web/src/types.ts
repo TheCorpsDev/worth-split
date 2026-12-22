@@ -1,13 +1,14 @@
 export type BucketType = 'spending'|'saving'|'goal'|'investment'|'pension'|'cash'|'other';
 export type LogoBackground = 'auto'|'white'|'black'|'color';
-export type ProductType = 'current_account'|'savings_account'|'deposit_account'|'postal_savings'|'investment_account'|'prepaid_card'|'cash'|'other';
+export type ProductType = 'current_account'|'savings_account'|'deposit_account'|'postal_savings'|'investment_account'|'pension_fund'|'prepaid_card'|'cash'|'other';
 /** Buckets that share an institution, with the balance read there compared to their sum (all amounts in cents). */
 export type Institution = { name:string; balanceCents:string; bucketCount:number; bucketIds:string[]; actualBalanceCents:string|null; checkedAt:string|null; differenceCents:string|null };
-export type Bucket = { id:string; name:string; description?:string; type:BucketType; balanceCents:string; monthlyChangeCents:string; plannedExpenseCents?:string; currency:string; icon:string; color:string; monthlyTargetCents:string|null; sortOrder:number; includeInTotal:boolean; /** Changes whenever the logo changes; null or absent without a logo. */ logoVersion?:string|null; logoBackground?:LogoBackground; institution?:string|null; productType?:ProductType|null; accountReference?:string|null };
+export type Bucket = { id:string; name:string; description?:string; type:BucketType; balanceCents:string; monthlyChangeCents:string; plannedExpenseCents?:string; currency:string; icon:string; color:string; monthlyTargetCents:string|null; sortOrder:number; includeInTotal:boolean; /** Changes whenever the logo changes; null or absent without a logo. */ logoVersion?:string|null; logoBackground?:LogoBackground; /** Asks one more confirmation before money leaves the bucket. */ withdrawalProtected?:boolean; institution?:string|null; productType?:ProductType|null; accountReference?:string|null; /** Goal buckets only: amount to reach and the day to reach it by (YYYY-MM-DD). */ goalTargetCents?:string|null; goalDate?:string|null; /** Calendar to check the balance; dueOn is set while the latest reminder waits for an answer. */ updateReminder?:{everyMonths:number;nextOn:string;dueOn:string|null}|null };
+export type NotificationSettings = { emailAvailable:boolean; staleReminder:boolean; plannedDue:boolean; balanceReminder:boolean };
 export type Dashboard = { totalCents:string; monthlyChangeCents:string; buckets:Bucket[] };
 export type OperationEntry = { bucketId:string; bucketName:string; bucketIcon:string; bucketType:Bucket['type']; amountCents:string; balanceAfterCents:string };
 export type Operation = { id:string; kind:'adjustment'|'transfer'|'distribution'|'rebalance'; note:string|null; occurredAt:string; entries:OperationEntry[] };
-export type TrendBucket = Pick<Bucket,'id'|'name'|'type'|'color'|'includeInTotal'> & { balanceCents:string };
+export type TrendBucket = Pick<Bucket,'id'|'name'|'type'|'color'|'includeInTotal'|'institution'> & { balanceCents:string };
 export type TrendMonth = { month:string; totalCents:string; buckets:TrendBucket[] };
 export type PlannedExpenseAmountMode = 'fixed'|'estimated';
 export type PlannedExpenseFrequency = 'monthly'|'bimonthly'|'quarterly'|'semiannual'|'annual'|'once';
@@ -72,4 +73,4 @@ export type CurrentUser = {
   /** Changes whenever the profile photo changes; null without a photo. */
   avatarVersion?:string|null;
 };
-export type ManagedUser = CurrentUser & { createdAt:string };
+export type ManagedUser = CurrentUser & { createdAt:string; /** Pending invitation, also when expired; only in the account list. */ inviteExpiresAt?:string|null };

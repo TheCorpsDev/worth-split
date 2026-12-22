@@ -19,7 +19,7 @@ describe('resetUserData',()=>{
       'DELETE FROM planned_expense_payments WHERE user_id=$1',
       'DELETE FROM planned_expense_occurrences WHERE user_id=$1',
       'DELETE FROM operations WHERE user_id=$1',
-      'UPDATE buckets SET balance_cents=0,updated_at=now() WHERE user_id=$1',
+      'UPDATE buckets SET balance_cents=0,balance_confirmed_at=NULL,updated_at=now() WHERE user_id=$1',
     ]);
     expect(query).not.toHaveBeenCalledWith(expect.stringContaining('DELETE FROM templates'),expect.anything());
     expect(query).not.toHaveBeenCalledWith(expect.stringContaining('DELETE FROM planned_expenses'),expect.anything());

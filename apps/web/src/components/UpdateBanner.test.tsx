@@ -21,7 +21,7 @@ describe('UpdateBanner',()=>{
   it('announces the new version and applies it only when the button is pressed',()=>{
     state.available=true;
     render(<UpdateBanner/>);
-    expect(screen.getByRole('status')).toHaveTextContent('È disponibile una nuova versione.');
+    expect(screen.getByRole('status')).toHaveTextContent('Nuova versione disponibile');
     expect(applyMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button',{name:'Aggiorna'}));
     expect(applyMock).toHaveBeenCalledOnce();

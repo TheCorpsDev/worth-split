@@ -1,15 +1,17 @@
 import { useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Check,ChevronRight,Copy,KeyRound,LockKeyhole,Mail,Pencil,Plus,RefreshCw,Search,ShieldCheck,ShieldOff,Trash2,TriangleAlert,UserCheck,UserX } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { generatePassword,MIN_PASSWORD_LENGTH } from '../../lib/password';
+import { useGoBack } from '../../lib/useGoBack';
+import { accountStatus,countAccounts } from '../../lib/accountStatus';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { displayName } from '../../lib/user';
 import { Avatar } from '../../components/Avatar';
 import { Modal } from '../../components/Modal';
 import type { CurrentUser,ManagedUser } from '../../types';
-import { SettingsPanel } from './SettingsPanel';
+import { SETTINGS_PATH,SettingsPanel } from './SettingsPanel';
 
 const LIST_PATH='/impostazioni/account';
 const avatarColors=['#8B7CF6','#3AAED8','#F27A65','#46C987','#E6A44A','#EA6F9A','#46B7A7'];
@@ -33,15 +35,27 @@ function avatarStyle(user:ManagedUser){
   return {background:avatarColors[hash%avatarColors.length],color:'#fff'};
 }
 
-function statusOf(user:ManagedUser){
-  if(!user.isActive)return {label:'Disattivo',tag:'tag',dot:'off'};
-  if(user.mustChangePassword)return {label:'Password',tag:'tag est',dot:'wait'};
-  return {label:user.role==='admin'?'Admin':'Utente',tag:user.role==='admin'?'tag ink':'tag',dot:'on'};
+const dots={active:'on',waiting:'wait',expired:'wait',disabled:'off'} as const;
+/** What to know at a glance next to the name; nothing for a plain account in use. */
+function AccountTag({user}:{user:ManagedUser}){
+  const {state,label}=accountStatus(user);
+  if(state==='active')return user.role==='admin'?<span className="tag ink">Admin</span>:null;
+  return <span className={state==='disabled'?'tag':state==='expired'?'tag off':'tag est'}>{label}</span>;
+}
+
+/** How many accounts, and how many of them are in use, still to be activated or switched off. */
+function AccountsSummary({users}:{users:ManagedUser[]}){
+  const {active,waiting,disabled,admins}=countAccounts(users);
+  const parts=[{key:'active',label:active===1?'Attivo':'Attivi',count:active},{key:'waiting',label:'In attesa',count:waiting},{key:'disabled',label:disabled===1?'Disattivato':'Disattivati',count:disabled}];
+  return <section className="hero-tile accounts-hero" aria-label="Riepilogo account">
+    <div className="row-between bottom"><p className="accounts-total"><b className="mono">{users.length}</b> account</p><span className="cap">{admins} {admins===1?'amministratore':'amministratori'}</span></div>
+    <div className="allocation" aria-hidden="true">{parts.filter(part=>part.count>0).map(part=><span key={part.key} className={part.key} style={{flex:part.count}}/>)}</div>
+    <ul>{parts.map(part=><li key={part.key}><i className={part.key} aria-hidden="true"/><b className="mono">{part.count}</b> {part.label}</li>)}</ul>
+  </section>;
 }
 
 export function UserAvatar({user,size=44}:{user:ManagedUser;size?:number}){
-  const status=statusOf(user);
-  return <span aria-hidden="true"><Avatar user={user} className="user-avatar-b" style={{...avatarStyle(user),width:size,height:size}}><i className={`status-dot ${status.dot}`}/></Avatar></span>;
+  return <span aria-hidden="true"><Avatar user={user} className="user-avatar-b" style={{...avatarStyle(user),width:size,height:size}}><i className={`status-dot ${dots[accountStatus(user).state]}`}/></Avatar></span>;
 }
 
 export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
@@ -54,21 +68,17 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
   const visible=needle?list.filter(user=>`${displayName(user)} ${user.email}`.toLowerCase().includes(needle)):list;
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo account':undefined}><Plus aria-hidden="true"/>{!mobile&&'Crea account'}</Link>;
 
-  return <SettingsPanel cap="Account" title="Account" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Gestisci gli accessi: i dati finanziari degli altri utenti restano privati.</span>{newLink}</>}>
-    <section className="hero-tile stat-hero">
-      <div><span className="cap">Totali</span><b className="mono">{list.length}</b></div>
-      <div><span className="cap">Attivi</span><b className="mono">{list.filter(user=>user.isActive).length}</b></div>
-      <div><span className="cap">Admin</span><b className="mono">{list.filter(user=>user.role==='admin').length}</b></div>
-    </section>
+  return <SettingsPanel title="Account" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Gestisci gli accessi: i dati finanziari degli altri utenti restano privati.</span>{newLink}</>}>
+    {users.data&&<AccountsSummary users={list}/>}
     <label className="pill-input"><Search aria-hidden="true"/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Cerca per nome o email" aria-label="Cerca account"/></label>
     {users.isLoading&&<div className="skeleton card"/>}
     {users.isError&&<p className="form-error">Impossibile caricare gli account.</p>}
     <div className="manage-list">{visible.map(user=>{
-      const status=statusOf(user);
+      const {detail}=accountStatus(user);
       const self=user.id===currentUser.id;
       return <button type="button" className={`manage-row user-row${user.isActive?'':' muted'}`} key={user.id} onClick={()=>setSelected(user)} aria-label={`Azioni per ${displayName(user)}`}>
         <UserAvatar user={user}/>
-        <span className="grow"><strong className="manage-name">{displayName(user)}<span className={status.tag}>{status.label}</span></strong><small>{user.email}{self?' · tu':''}</small></span>
+        <span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}{self?' (tu)':''}</small>{detail&&<small>{detail}</small>}</span>
         <ChevronRight className="row-chevron" aria-hidden="true"/>
       </button>;
     })}</div>
@@ -79,20 +89,24 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
 }
 
 function AccountActionsSheet({user,currentUser,onClose}:{user:ManagedUser;currentUser:CurrentUser;onClose:()=>void}){
-  const [title,setTitle]=useState(displayName(user));
+  const [title,setTitle]=useState('Account');
   return <Modal title={title} onClose={onClose}><AccountActions user={user} currentUser={currentUser} onDone={onClose} onTitle={setTitle}/></Modal>;
 }
 
 /** Desktop drawer opened from the accounts table. */
 export function AccountDetailPage({currentUser}:{currentUser:CurrentUser}){
   const {id}=useParams();
-  const navigate=useNavigate();
+  const mobile=useMobileLayout();
+  // On desktop the accounts are a table of the settings home, not a drawer to go back to.
+  const back=mobile?LIST_PATH:SETTINGS_PATH;
+  const goBack=useGoBack(back);
+  const [title,setTitle]=useState('Account');
   const users=useUsers();
-  if(users.isLoading)return <SettingsPanel cap="Account" title="Account" back={LIST_PATH}><div className="skeleton card"/></SettingsPanel>;
+  if(users.isLoading)return <SettingsPanel title="Account" back={back}><div className="skeleton card"/></SettingsPanel>;
   const user=users.data?.users.find(item=>item.id===id);
-  if(!user)return <Navigate to={LIST_PATH} replace/>;
-  return <SettingsPanel cap="Account" title={displayName(user)} back={LIST_PATH}>
-    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={()=>navigate('/impostazioni')}/>
+  if(!user)return <Navigate to={back} replace/>;
+  return <SettingsPanel title={title} back={back}>
+    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={goBack} onTitle={setTitle}/>
   </SettingsPanel>;
 }
 
@@ -103,13 +117,12 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
   const [view,setViewState]=useState<ActionView>('menu');
   const [copy,setCopy]=useState<CopyStatus>('idle');
   const self=user.id===currentUser.id;
-  const status=statusOf(user);
   const refresh=()=>qc.invalidateQueries({queryKey:['admin-users']});
   const canDelete=user.role==='user'&&!user.isActive;
 
   function setView(next:ActionView){
     setViewState(next);
-    onTitle?.(next==='edit'?'Modifica dati':next==='role'?(user.role==='admin'?'Rendi utente':'Rendi amministratore'):next==='reset'?'Reimposta password':next==='link'||next==='link-done'?'Link via email':next==='status'?(user.isActive?'Disattiva account':'Riattiva account'):next==='delete'?'Elimina account':typeof next==='object'?'Password reimpostata':displayName(user));
+    onTitle?.(next==='edit'?'Modifica dati':next==='role'?(user.role==='admin'?'Rendi utente':'Rendi amministratore'):next==='reset'?'Password temporanea':next==='link'||next==='link-done'?(linkPurpose==='invite'?'Reinvia invito':'Reimposta password'):next==='status'?(user.isActive?'Disattiva account':'Riattiva account'):next==='delete'?'Elimina account':typeof next==='object'?'Password reimpostata':'Account');
   }
   const reset=useMutation({
     mutationFn:async()=>{const password=generatePassword();await api(`/admin/users/${user.id}/reset-password`,{method:'POST',body:JSON.stringify({temporaryPassword:password})});return password},
@@ -168,7 +181,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
     <span className="confirm-icon"><Mail aria-hidden="true"/></span>
     <p>Inviare a <strong>{user.email}</strong> {linkPurpose==='invite'?'un nuovo invito':'un link per reimpostare la password'}?</p>
     <small>{linkPurpose==='invite'?'Il link vale 7 giorni e sostituisce quelli inviati prima.':'Il link vale 1 ora. Finché non lo usa, la password attuale continua a funzionare.'}</small>
-    {sendLink.isError&&<p className="form-error" role="alert">{mailErrorMessage(sendLink.error)}</p>}
+    {sendLink.isError&&<><p className="form-error" role="alert">{mailErrorMessage(sendLink.error)}</p><button type="button" className="text-btn" onClick={()=>{reset.reset();setView('reset')}}>Genera una password temporanea</button></>}
     <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setView('menu')} disabled={sendLink.isPending}>Indietro</button><button type="button" className="btn" onClick={()=>sendLink.mutate()} disabled={sendLink.isPending}>{sendLink.isPending?'Invio…':'Invia'}</button></div>
   </div>;
   if(view==='link-done')return <div className="confirm-sheet">
@@ -199,7 +212,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
   </div>;
 
   return <div className="account-actions">
-    <div className="account-who"><UserAvatar user={user} size={52}/><span className="grow"><strong className="manage-name">{displayName(user)}<span className={status.tag}>{status.label}</span></strong><small>{user.email}</small></span></div>
+    <div className="account-who"><UserAvatar user={user} size={52}/><span className="grow"><strong className="manage-name">{displayName(user)}<AccountTag user={user}/></strong><small>{user.email}</small>{accountStatus(user).detail&&<small>{accountStatus(user).detail}</small>}</span></div>
     <dl className="kv-list">
       <div><dt className="cap">Ruolo</dt><dd>{user.role==='admin'?'Amministratore':'Utente'}</dd></div>
       <div><dt className="cap">Creato</dt><dd className="mono">{dateFormatter.format(new Date(user.createdAt))}</dd></div>
@@ -210,8 +223,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
       <p className="sub-note with-icon"><ShieldCheck aria-hidden="true"/>Per modificare, disattivare o eliminare un amministratore rendilo prima utente.</p>
     </div>:<div className="option-list">
       <button type="button" className="option" onClick={()=>{edit.reset();setView('edit')}}><span className="option-icon"><Pencil aria-hidden="true"/></span><span className="grow"><strong>Modifica dati</strong><small>Nome, cognome ed email</small></span><ChevronRight aria-hidden="true"/></button>
-      {user.isActive&&<button type="button" className="option" onClick={()=>{sendLink.reset();setView('link')}}><span className="option-icon"><Mail aria-hidden="true"/></span><span className="grow"><strong>{user.mustChangePassword?'Reinvia invito':'Invia link per la password'}</strong><small>L’utente sceglie la password da un link via email</small></span><ChevronRight aria-hidden="true"/></button>}
-      <button type="button" className="option" onClick={()=>setView('reset')}><span className="option-icon"><KeyRound aria-hidden="true"/></span><span className="grow"><strong>Reimposta password</strong><small>Genera una nuova password temporanea</small></span><ChevronRight aria-hidden="true"/></button>
+      {user.isActive&&<button type="button" className="option" onClick={()=>{sendLink.reset();setView('link')}}><span className="option-icon">{linkPurpose==='invite'?<Mail aria-hidden="true"/>:<KeyRound aria-hidden="true"/>}</span><span className="grow"><strong>{linkPurpose==='invite'?'Reinvia invito':'Reimposta password'}</strong><small>Invia un’email con il link per sceglierla</small></span><ChevronRight aria-hidden="true"/></button>}
       {user.isActive&&<button type="button" className="option" onClick={()=>{changeRole.reset();setView('role')}}><span className="option-icon"><ShieldCheck aria-hidden="true"/></span><span className="grow"><strong>Rendi amministratore</strong><small>Potrà creare e gestire gli account</small></span><ChevronRight aria-hidden="true"/></button>}
       <button type="button" className={`option${user.isActive?' neg':''}`} onClick={()=>setView('status')}><span className="option-icon">{user.isActive?<UserX aria-hidden="true"/>:<UserCheck aria-hidden="true"/>}</span><span className="grow"><strong>{user.isActive?'Disattiva account':'Riattiva account'}</strong><small>{user.isActive?'Blocca l’accesso, conserva i dati':'Consente di nuovo l’accesso'}</small></span><ChevronRight aria-hidden="true"/></button>
       {canDelete&&<button type="button" className="option neg" onClick={()=>{remove.reset();setView('delete')}}><span className="option-icon"><Trash2 aria-hidden="true"/></span><span className="grow"><strong>Elimina definitivamente</strong><small>Cancella l’utente e tutti i suoi dati</small></span><ChevronRight aria-hidden="true"/></button>}
@@ -221,7 +233,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
 
 export function AccountCreatePage(){
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack(LIST_PATH);
   const [email,setEmail]=useState('');
   const [firstName,setFirstName]=useState('');
   const [lastName,setLastName]=useState('');
@@ -253,14 +265,14 @@ export function AccountCreatePage(){
     try{await navigator.clipboard.writeText(text);setCopy('copied')}catch{setCopy('error')}
   }
 
-  if(invited)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={()=>navigate(LIST_PATH)}>Fatto</button>}>
+  if(invited)return <SettingsPanel section="Account" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={goBack}>Fatto</button>}>
     <span className="success-badge" aria-hidden="true">{invited.sent?<Mail/>:<Check/>}</span>
     {invited.sent
       ?<p className="sub-lead center" role="status">Abbiamo inviato un invito a <strong>{invited.user.email}</strong>. Il link vale 7 giorni: {invited.user.firstName?`${invited.user.firstName} sceglierà`:'l’utente sceglierà'} da lì la propria password.</p>
       :<p className="notice est" role="alert"><TriangleAlert aria-hidden="true"/>L’account è stato creato, ma l’invito non è stato consegnato. Puoi reinviarlo dall’elenco account.</p>}
   </SettingsPanel>;
 
-  if(created)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={()=>navigate(LIST_PATH)}>Fatto</button></div>}>
+  if(created)return <SettingsPanel section="Account" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={goBack}>Fatto</button></div>}>
     <span className="success-badge" aria-hidden="true"><Check/></span>
     <p className="sub-lead center">Consegna queste credenziali {created.user.firstName?`a ${created.user.firstName}`:'al nuovo utente'}. Al primo accesso verrà chiesto di scegliere una nuova password.</p>
     <div className="credential-card" aria-label="Credenziali del nuovo account">
@@ -273,7 +285,7 @@ export function AccountCreatePage(){
     {copy==='error'&&<p className="form-error" role="alert">Copia non riuscita. Riprova oppure copia i valori manualmente.</p>}
   </SettingsPanel>;
 
-  return <SettingsPanel cap="Account · Nuovo" title="Nuovo account" back={LIST_PATH} closeIcon lead="Non c’è registrazione pubblica: crei tu l’accesso e lo consegni via email o con una password temporanea." footer={<button type="submit" form="account-form" className="btn" disabled={create.isPending}>{create.isPending?'Creazione…':delivery==='invite'?'Crea e invia invito':'Crea account'}</button>}>
+  return <SettingsPanel section="Account" title="Nuovo account" back={LIST_PATH} closeIcon lead="Non c’è registrazione pubblica: crei tu l’accesso e lo consegni via email o con una password temporanea." footer={<button type="submit" form="account-form" className="btn" disabled={create.isPending}>{create.isPending?'Creazione…':delivery==='invite'?'Crea e invia invito':'Crea account'}</button>}>
     <form id="account-form" className="sub-form" onSubmit={submit}>
       <div className="grid-2">
         <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="firstName" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={60} autoComplete="off"/></span></label>

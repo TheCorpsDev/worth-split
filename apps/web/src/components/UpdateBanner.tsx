@@ -20,7 +20,7 @@ export function UpdateBanner(){
   // The offline notice takes the top edge; the banner sits right below it.
   return <div className={`update-banner${online?'':' below-offline'}`} role="status">
     <RefreshCw aria-hidden="true"/>
-    <span>È disponibile una nuova versione.</span>
+    <span>Nuova versione disponibile</span>
     <button type="button" onClick={apply} disabled={applying}>{applying?'Aggiornamento…':'Aggiorna'}</button>
   </div>;
 }

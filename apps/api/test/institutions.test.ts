@@ -47,13 +47,13 @@ describe('institution names',()=>{
 
 describe('bucket institution fields',()=>{
   beforeEach(()=>{queryMock.mockReset();queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]})});
-  const flags=(call:number)=>{const params=queryMock.mock.calls[call]?.[1] as unknown[];return params.slice(11)};
+  const flags=(call:number)=>{const params=queryMock.mock.calls[call]?.[1] as unknown[];return params.slice(11,25)};
 
   it('keeps the stored values when an older client does not send them',async()=>{
     const app=await createApp();
     expect((await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:input})).statusCode).toBe(204);
     expect(queryMock).toHaveBeenCalledTimes(1);
-    expect(flags(0)).toEqual([false,null,false,null,false,null,null]);
+    expect(flags(0)).toEqual([false,null,false,null,false,null,null,false,null,null,false,null,false,null]);
     await app.close();
   });
 
@@ -61,10 +61,10 @@ describe('bucket institution fields',()=>{
     queryMock.mockResolvedValueOnce({rows:[]}).mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
     const app=await createApp();
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,institution:'Poste',productType:'postal_savings',accountReference:''}});
-    expect(flags(1)).toEqual([true,'Poste',true,'postal_savings',true,null,null]);
+    expect(flags(1)).toEqual([true,'Poste',true,'postal_savings',true,null,null,false,null,null,false,null,false,null]);
     queryMock.mockResolvedValue({rowCount:1,rows:[{id:bucketId}]});
     await app.inject({method:'PATCH',url:`/api/buckets/${bucketId}`,payload:{...input,institution:null,productType:null}});
-    expect(flags(queryMock.mock.calls.length-1)).toEqual([true,null,true,null,false,null,null]);
+    expect(flags(queryMock.mock.calls.length-1)).toEqual([true,null,true,null,false,null,null,false,null,null,false,null,false,null]);
     await app.close();
   });
 
@@ -102,7 +102,9 @@ describe('institution reconciliation',()=>{
     expect(queryMock.mock.calls[0]?.[1]).toEqual([session.userId,'Poste']);
     expect(String(queryMock.mock.calls[1]?.[0])).toContain('INSERT INTO institution_checks');
     expect(queryMock.mock.calls[1]?.[1]).toEqual([session.userId,'Poste','12345']);
-    expect(queryMock.mock.calls.every(([sql])=>!/UPDATE buckets|operations/.test(String(sql)))).toBe(true);
+    // The only write to the buckets says when they were last confirmed.
+    expect(queryMock.mock.calls.every(([sql])=>!/SET balance_cents|operations/.test(String(sql)))).toBe(true);
+    expect(String(queryMock.mock.calls[2]?.[0])).toContain('SET balance_confirmed_at=now()');
     await app.close();
   });
 

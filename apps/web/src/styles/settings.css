@@ -24,11 +24,6 @@
 .sub-lead.center {
   text-align: center;
 }
-.sub-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 .foot-stack {
   display: flex;
   flex-direction: column;
@@ -301,7 +296,63 @@
   font-size: 24px;
 }
 
+.accounts-hero .cap {
+  color: var(--hero-mu);
+}
+.accounts-total {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.accounts-total b {
+  margin-right: 2px;
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.accounts-hero ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.accounts-hero li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.accounts-hero li i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.accounts-hero :is(i, .allocation span).active {
+  background: var(--aci);
+}
+.accounts-hero :is(i, .allocation span).waiting {
+  background: #d9601a;
+}
+.accounts-hero :is(i, .allocation span).disabled {
+  background: color-mix(in srgb, var(--aci) 30%, transparent);
+}
+.status-chip.waiting {
+  background: var(--ests);
+  color: var(--est);
+}
+.status-chip.expired {
+  background: var(--negs);
+  color: var(--neg);
+}
+
 /* ---------- Profile and password ---------- */
+/* "Salva profilo" and "Salvato" take the same room. */
+.drawer-foot .btn[form="profile-form"] {
+  min-width: 172px;
+}
 .profile-hero {
   display: flex;
   align-items: center;
@@ -363,7 +414,6 @@
 .link-tile strong,
 .option strong,
 .big-action strong,
-.danger-zone strong,
 .file-card strong {
   display: block;
   font-size: 15px;
@@ -371,7 +421,6 @@
 .link-tile small,
 .option small,
 .big-action small,
-.danger-zone small,
 .file-card small {
   display: block;
   margin-top: 2px;
@@ -590,8 +639,42 @@
   font-weight: 700;
   letter-spacing: -0.03em;
 }
+.align-lead {
+  margin: 0;
+  color: var(--mu);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.align-lead strong {
+  color: var(--ink);
+}
+.align-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.align-change {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--mu);
+  font-size: 15px;
+}
+.align-change strong {
+  color: var(--ink);
+  font-size: 18px;
+}
+.align-change svg {
+  width: 16px;
+  height: 16px;
+}
 .institution-actions {
   display: flex;
+  align-items: center;
   gap: 14px;
 }
 .institution-actions .text-btn,
@@ -924,6 +1007,11 @@
   border-radius: 18px;
   background: var(--bg);
 }
+/* On a page or in a drawer the background is already `--bg`. */
+.drawer-body .kv-list,
+.settings-sub .kv-list {
+  background: var(--sf);
+}
 .kv-list > div {
   display: flex;
   align-items: center;
@@ -1093,7 +1181,6 @@
   text-align: left;
 }
 .big-action > svg,
-.danger-zone > svg,
 .export-first > svg:last-child {
   width: 18px;
   height: 18px;
@@ -1153,40 +1240,6 @@
 .export-list .mono {
   flex: none;
   font-size: 12.5px;
-}
-.danger-cap {
-  margin: 0 4px;
-  color: var(--neg);
-}
-.danger-zone {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1.5px dashed var(--neg);
-  border-radius: 20px;
-  color: var(--neg);
-  text-decoration: none;
-}
-.danger-zone small {
-  color: var(--neg);
-  opacity: 0.85;
-}
-.danger-zone > svg {
-  opacity: 1;
-}
-.danger-zone-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 13px;
-  background: var(--negs);
-}
-.danger-zone-icon svg {
-  width: 18px;
-  height: 18px;
 }
 .file-card {
   display: flex;
@@ -1334,7 +1387,8 @@
   width: min(100%, 640px);
   max-height: none;
   padding: 0;
-  overflow: hidden;
+  /* `hidden` could still be scrolled by focusing a button: only the body scrolls. */
+  overflow: clip;
   border-radius: 28px;
   background: var(--bg);
   box-shadow: var(--shadow-lg);
@@ -1357,6 +1411,7 @@
   letter-spacing: -0.04em;
 }
 .drawer-body {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1405,6 +1460,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.modal.drawer .big-action.wide {
+  grid-column: 1 / -1;
+}
 .modal.drawer .big-action {
   flex-wrap: wrap;
   align-items: flex-start;
@@ -1417,4 +1475,30 @@
     opacity: 0.4;
     transform: translateX(32px);
   }
+}
+
+.notify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.notify-item {
+  padding: 14px 16px 12px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+.notify-item .switch-row {
+  gap: 12px;
+  margin-top: 0;
+  text-align: left;
+}
+.notify-item .switch-row i {
+  flex: none;
+}
+.notify-item .switch-row:disabled {
+  opacity: 0.5;
+}
+.notify-item .field-note {
+  display: block;
+  padding: 8px 0 0;
 }

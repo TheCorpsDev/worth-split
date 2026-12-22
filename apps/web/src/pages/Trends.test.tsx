@@ -58,4 +58,29 @@ describe('Trends',()=>{
     expect(await screen.findByText('Agosto 2026')).toBeInTheDocument();
     expect(within(screen.getByRole('group',{name:/^Patrimonio mensile/})).getAllByRole('button')).toHaveLength(3);
   });
+
+  it('regroups the composition by institution and by type',async()=>{
+    const base={color:'#B49CFF',includeInTotal:true};
+    apiMock.mockResolvedValue({months:[{month:'2026-08',totalCents:'40000',buckets:[
+      {...base,id:'a',name:'Conto',type:'spending',institution:'Fineco',balanceCents:'10000'},
+      {...base,id:'b',name:'ETF',type:'investment',institution:'Fineco',balanceCents:'20000'},
+      {...base,id:'c',name:'Portafoglio',type:'cash',institution:null,balanceCents:'10000'},
+    ]}]});
+    renderTrends();
+    const card=await screen.findByLabelText('Composizione del patrimonio');
+    expect(within(card).getByRole('button',{name:'Bucket'})).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(within(card).getByRole('button',{name:'Istituto'}));
+    expect(within(card).getByText('Fineco').parentElement).toHaveTextContent('75%');
+    expect(within(card).getByText('Senza istituto').parentElement).toHaveTextContent('25%');
+    expect(within(card).queryByText('Conto')).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button',{name:'Tipo'}));
+    expect(within(card).getByText('Investimento')).toBeInTheDocument();
+    expect(within(card).queryByText('Fineco')).not.toBeInTheDocument();
+  });
+
+  it('says where to set the institution when no bucket has one',async()=>{
+    renderTrends();
+    fireEvent.click(await screen.findByRole('button',{name:'Istituto'}));
+    expect(screen.getByText(/Nessun bucket ha un istituto/)).toBeInTheDocument();
+  });
 });

@@ -6,6 +6,8 @@ const shortMonthFormatter=new Intl.DateTimeFormat('it-IT',{month:'short'});
 const dateFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short'});
 
 export function todayMonth(){const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`}
+/** The month of an address ("?mese=2027-03"), or empty when it is not one. */
+export function asMonth(value:string|null|undefined){return value&&/^\d{4}-(0[1-9]|1[0-2])$/.test(value)?value:''}
 export function shiftMonth(value:string,direction:number){
   const [year,month]=value.split('-').map(Number);
   const date=new Date(year??0,(month??1)-1+direction,1);

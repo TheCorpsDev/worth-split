@@ -30,18 +30,69 @@
 ## Logo dei bucket
 
 - Il logo è opzionale (`logo`, `logo_mime`, `logo_updated_at` su `buckets`), solo raster, massimo 64 KB. Nei JSON compare solo `logoVersion`; l'immagine si legge da `GET /api/buckets/:id/logo`, riservato al proprietario (nessuna eccezione per l'amministratore).
-- `POST`/`PATCH /api/buckets` trattano `logo` assente come "invariato" e `null` come "rimuovi": non riscrivere mai il logo con un valore di default. Il logo è incluso in backup/import. Lo sfondo della tessera è una scelta dell'utente (`logo_background`: `auto`, `white`, `black`, `color`; assente nelle PATCH = invariato): con `auto` il client sceglie bianco, o scuro se il logo è bianco su trasparente. Creazione e modifica del bucket passano entrambe dall'editor completo in Impostazioni → Bucket (`/impostazioni/bucket/nuovo` o `/:id`, con `state.from` per tornare al punto di partenza).
+- `POST`/`PATCH /api/buckets` trattano `logo` assente come "invariato" e `null` come "rimuovi": non riscrivere mai il logo con un valore di default. Il logo è incluso in backup/import. Lo sfondo della tessera è una scelta dell'utente (`logo_background`: `auto`, `white`, `black`, `color`; assente nelle PATCH = invariato): con `auto` il client sceglie bianco, o scuro se il logo è bianco su trasparente. Creazione e modifica del bucket passano entrambe dall'editor completo in Impostazioni → Bucket (`/impostazioni/bucket/nuovo` o `/:id`).
+
+## Navigazione
+
+- «Indietro», la X, «Annulla» e l'uscita dopo un salvataggio tornano alla schermata da cui si è arrivati, mai a un percorso fisso: usare `BackLink`/`FlowHeader` o `useGoBack(fallback)`; il `fallback` serve solo a chi apre la pagina direttamente. Un passo interno alla stessa pagina passa `onBack`. Tornando indietro la pagina riprende dal punto in cui era (`useScrollMemory`); un filtro da ritrovare al ritorno va nell'indirizzo, con `replace`.
+
+## Obiettivi
+
+- I bucket di tipo `goal` possono avere `goal_target_cents` (> 0) e `goal_date` (facoltativa), entrambi su `buckets`. Sono solo informativi: non spostano denaro e non bloccano operazioni. Nelle PATCH un campo assente resta invariato, `null` lo cancella. Sono inclusi in backup/import.
+- Progresso e «quanto mettere da parte al mese» si calcolano nel client in `apps/web/src/lib/goal.ts`, con `bigint` e arrotondamento per eccesso al centesimo. La Home mostra la barra sottile al posto del residuo delle spese previste solo se il bucket non ha spese previste nel mese.
 
 ## Istituti e riconciliazione
 
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
-- La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
+- La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Il pulsante «Allinea» (foglio in `InstitutionsSection`) è un passo separato e confermato dall'utente: sceglie un bucket e registra una normale rettifica (`/api/buckets/:id/adjust`, add/subtract della differenza, nota «Allineamento con la banca»); i bucket che andrebbero sotto zero non sono selezionabili. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
+
+## Notifiche email
+
+- Per utente; i primi due avvisi sono spenti di default: colonne `notify_stale_reminder` e `stale_reminder_sent_at` su `user_settings` (migrazione 028); `GET`/`PUT /api/notifications` (`emailAvailable` dice se il server ha l'SMTP). Il flag è in backup/import (`notifyStaleReminder`); l'importazione riparte il conteggio dei 7 giorni.
+- Promemoria «nessun aggiornamento da 7 giorni»: un lavoro orario in `services/reminders.ts`, avviato solo da `server.ts` (`buildApp(config,{reminders:true})`), solo se l'SMTP è configurato e solo dalle 9 alle 21 ora italiana. «Aggiornamento» = qualsiasi operazione o verifica con la banca; si conta anche l'ultimo promemoria (e l'attivazione dell'interruttore), quindi al massimo una email a settimana. L'email non contiene mai importi e un invio fallito non viene segnato come inviato.
+- Scadenze delle spese previste: interruttore `notify_planned_due` (migrazione 029, in backup/import). Lo stesso lavoro orario (`services/reminderJob.ts`) cerca le spese aperte con scadenza da oggi a 3 giorni (calendario italiano), escluse archiviate, escluse dal totale stimato, completate o già coperte dai pagamenti; manda una sola email per utente con nomi e giorni (mai importi). `planned_expense_due_notices` ricorda cosa è già stato annunciato (stato di consegna, non dati utente: fuori dal backup, sparisce con la spesa). Le regole del calendario (`dueDateFor`, `isActiveInMonth`…) stanno in `services/plannedSchedule.ts`, condivise con le rotte.
+- Bucket da aggiornare (migrazione 032, `services/balanceReminders.ts`): ogni bucket può avere un calendario (`update_reminder_months` 1/2/3/6/12 e `update_reminder_start_on`, entrambi o nessuno). Le ricorrenze sono sempre `inizio + k × mesi`, calcolate in codice: un aggiornamento in ritardo non sposta la data e il 31 non scivola. Il bucket è «da controllare» se `balance_confirmed_at` è precedente all'ultima ricorrenza. Lo aggiornano solo la rettifica manuale (`/adjust`), la conferma (`POST /api/buckets/:id/confirm-balance`, nessuna operazione) e una verifica dell'istituto che quadra; non trasferimenti, distribuzioni, ribilanciamenti o pagamenti previsti (anche questi ultimi sono `adjustment`: non dedurre l'aggiornamento dallo storico). In `POST`/`PATCH` il campo è `updateReminder` (`{everyMonths,startOn}`; assente = invariato, `null` = togli). Calendario e `balance_confirmed_at` sono in backup/import; `update_reminder_notified_on` è stato di consegna e resta fuori. L'interruttore email `notify_balance_reminder` è acceso di default perché senza calendario non parte nulla; l'avviso nell'app c'è anche senza SMTP.
+- Le email nuove riusano `message()` di `passwordLinks.ts`, il mailer con i suoi limiti e la pagina Impostazioni → Notifiche.
+
+## Esportazione CSV dei movimenti
+
+- `GET /api/operations/export` restituisce un CSV con una riga per ogni bucket toccato da un movimento (data e ora in `Europe/Rome`, tipo, bucket, importo, saldo dopo, nota). Accetta gli stessi filtri dello Storico (`year`, `month`, `bucketId`) più `kind` e `q` (ricerca in nota e nome bucket); con `bucketId` restano solo le righe di quel bucket. Tutti i valori sono parametri legati; oltre 100.000 righe risponde `EXPORT_TOO_LARGE` (413).
+- Formato per Excel italiano: separatore `;`, virgola decimale, importi in centesimi convertiti con `bigint` (mai `number`), BOM UTF-8, righe CRLF. Le celle di testo che iniziano con `=`, `+`, `-`, `@`, tab o CR ricevono un apice iniziale contro la formula injection (`services/csvExport.ts`).
+- Non è un backup: non contiene bucket, template né spese previste e non si può importare. Pulsanti in Storico (esporta ciò che i filtri mostrano) e in Backup e dati (tutti i movimenti).
+
+## Distribuzione con percentuali
+
+- I template possono essere a importi fissi o in percentuale (`allocation_mode`, `percentage_basis_points`: centesimi di punto percentuale, somma obbligatoria 10000 = 100%, controllata da API, backup/import e interfaccia). In percentuale si inserisce solo la cifra: l'anteprima per bucket è modificabile e passando da % a € le quote diventano importi da ritoccare.
+- Ripartizione in `splitByPercentage` (`apps/web/src/lib/templates.ts`): ogni quota è arrotondata per difetto e i centesimi avanzati vanno al bucket dell'avanzo, così il totale distribuito è sempre uguale alla cifra inserita. Il bucket dell'avanzo è `template_items.receives_remainder` (al massimo uno per template, solo percentuali, indice univoco parziale; assente = primo bucket con una quota). Sotto o sopra il 100% non si aggiunge nulla. Calcoli sempre in `bigint`.
+- Il server non fida del calcolo del client: `POST /api/distributions` riceve gli importi in centesimi, verifica che sommino al totale, blocca i bucket e registra l'operazione. Un template può citare bucket poi archiviati: la loro quota non si applica e l'interfaccia lo segnala.
+
+## Grafici per istituto e tipo
+
+- In Andamento la composizione si raggruppa per bucket, istituto o tipo (`apps/web/src/lib/composition.ts`); contano solo i bucket inclusi nel totale. `GET /api/trends` restituisce anche `institution`. Istituto e tipo non hanno storico: i mesi passati usano quelli attuali.
+- I colori dei gruppi sono `--chart-1…7` e `--chart-rest` in `foundation.css`, scelti per ciascun tema: non sostituirli con i colori dei tipi di bucket (Pensione e Contanti affiancati sono quasi uguali). I colori da soli non distinguono ogni coppia per chi è daltonico: l'elenco deve restare nello stesso ordine della barra, con nome e percentuale. Il colore di un istituto segue l'ordine alfabetico, quindi non cambia con il mese o l'importo ma può spostarsi se si aggiunge un istituto.
+
+## PIN dell'app
+
+- Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account e per dispositivo: in `localStorage` c'è solo l'impronta PBKDF2 con sale (`apps/web/src/lib/pinLock.ts`), il server non lo conosce. Protegge dall'uso casuale di un telefono sbloccato, non cifra nulla e non resiste a un attacco al dispositivo: non presentarlo come tale.
+- Quando scatta (`usePinLock`, `lib/unlocked.ts`): aprendo l'app da zero con una sessione attiva; mai dopo l'accesso con la password, né ricaricando. Nel browser non scatta cambiando scheda né aprendone una seconda mentre un'altra è sbloccata (Web Locks); nell'app installata scatta anche dopo 5 minuti in secondo piano e le schede del browser non contano. Il segno di sblocco è in `sessionStorage`: va tolto prima di bloccare. Da bloccata, `LockScreen` sostituisce tutta l'app e svuota la cache delle query: non montare schermate con importi fuori da quel controllo in `App.tsx`. In secondo piano la pagina è coperta subito (`data-covered`).
+- Dopo ogni errore l'attesa cresce; al quinto si esce dall'account. Il PIN si toglie solo dopo che la sessione è stata chiusa davvero (`usePinExit`): senza connessione l'app resta bloccata.
+
+## Bucket protetto da prelievi
+
+- `withdrawal_protected` su `buckets` (default `false`) è solo un freno contro gli errori, **non una sicurezza**: il server non lo impone e non cambia saldi, totali o registro. `POST`/`PATCH /api/buckets` lo accettano (assente nelle PATCH = invariato); compare in elenco bucket e dashboard ed è incluso in backup/import (i backup vecchi lo importano come `false`).
+- Il client chiede una conferma in più (`components/WithdrawalConfirm`, regole in `lib/withdrawal.ts`) quando un bucket protetto perde denaro: sottrai o imposta un saldo più basso nel dettaglio, trasferimento (anche rapido in Home) dal bucket, ribilanciamento che lo riduce. Aggiunte, entrate e distribuzioni passano senza conferma. Ogni nuovo punto dell'interfaccia che toglie denaro da un bucket deve usarla. Lucchetto nella tessera e nel dettaglio; interruttore nella scheda Generale dell'editor.
 
 ## Operatività
 
+- Su telefono il pulsante finale di una pagina o di un foglio resta sempre visibile in basso: nelle pagine va dentro `.flow-foot` (o nel `footer` di `SettingsPanel`), nei fogli dentro `.edit-actions`, `.confirm-actions` o `.flow-foot`, sempre come ultimo elemento. Le regole sono in `components.css`.
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.
 - In locale: `npm run dev`; migrazioni e bootstrap: `npm run migrate -w @worth-split/api` e `npm run bootstrap -w @worth-split/api`.
 - La PWA memorizza soltanto la shell statica. Le API sono `NetworkOnly`: nessuna mutazione finanziaria offline o riconciliazione conflitti nell'MVP.
+
+## Animazioni
+
+- I passaggi sono centralizzati: `lib/motion.ts` (schermate, chiusura e scambio delle finestre, evidenziazione dei selettori) e i `@keyframes` in `components.css`. Le finestre restano semplici: si montano e si smontano, l'uscita è una copia inerte senza id, nome e ruolo. La copia non va mai mostrata mentre l'app è coperta o si blocca con il PIN.
+- Tutto deve restare fermo con «Riduci movimento». Durate tra 150 e 260 ms.
 
 # Contribution checks
 
