@@ -1,7 +1,13 @@
+import { useEffect } from 'react';
 import { BrandMark } from './BrandMark';
 
 /** Shown on opening when the server cannot say whether there is a session. */
 export function ConnectionError({busy,onRetry}:{busy:boolean;onRetry:()=>void}){
+  // React Query misses this when the app was opened offline: it had assumed a connection.
+  useEffect(()=>{
+    window.addEventListener('online',onRetry);
+    return ()=>window.removeEventListener('online',onRetry);
+  },[onRetry]);
   return <main className="lock-screen">
     <BrandMark className="brand-mark" label="WorthSplit"/>
     <h1>Impossibile collegarsi</h1>

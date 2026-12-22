@@ -264,6 +264,15 @@ describe('app lock',()=>{
     await waitFor(()=>expect(content()).toBeInTheDocument());
   });
 
+  it('tries again by itself when the connection comes back after opening offline',async()=>{
+    session='offline';
+    renderApp();
+    await screen.findByRole('button',{name:'Riprova'});
+    session='open';
+    act(()=>{window.dispatchEvent(new Event('online'))});
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+  });
+
   it('stays locked by the PIN when a check fails',async()=>{
     await savePin('u1','482913');
     renderApp();
