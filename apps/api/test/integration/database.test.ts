@@ -256,6 +256,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     )).rows[0]!.id;
     const buckets = [await newBucket(owner.id, 'Conto'), await newBucket(owner.id, 'Risparmi'), await newBucket(owner.id, 'Contanti')];
     const strangerBucket = await newBucket(stranger.id, 'Altrui');
+    await pool.query(`UPDATE buckets SET institution='Fineco' WHERE id=$1`, [buckets[0]]);
 
     // Instants just before and after midnight in Rome, around a month end, a year end and both daylight saving changes.
     type Move = { at: string; entries: Array<[number, number]> };
@@ -348,7 +349,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
        )
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
-                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total,
+                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'institution', b.institution,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                   WHERE e.bucket_id=b.id AND o.user_id=$1 AND o.occurred_at >= months.month_start + interval '1 month'
@@ -363,6 +364,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const months = trends.json().months as Array<{ month: string; buckets: unknown[]; totalCents: string }>;
     expect(months.length).toBeGreaterThan(30);
     expect(months.map(({ month, buckets: rows }) => ({ month, buckets: rows }))).toEqual(JSON.parse(JSON.stringify(legacyTrends)));
+    expect(months.at(-1)!.buckets).toMatchObject([{ institution: 'Fineco' }, { institution: null }, { institution: null }]);
     // The last month ends on today's balances.
     expect(months.at(-1)!.totalCents).toBe(String(running.reduce((sum, value) => sum + value, 0)));
     const noHistory = await app.inject({ method: 'GET', url: '/api/trends', cookies: (await account()).cookies, headers: { 'x-forwarded-for': '10.9.9.8' } });

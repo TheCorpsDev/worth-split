@@ -37,6 +37,11 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## Grafici per istituto e tipo
+
+- In Andamento la composizione si raggruppa per bucket, istituto o tipo (`apps/web/src/lib/composition.ts`); contano solo i bucket inclusi nel totale. `GET /api/trends` restituisce anche `institution`. Istituto e tipo non hanno storico: i mesi passati usano quelli attuali.
+- I colori dei gruppi sono `--chart-1…7` e `--chart-rest` in `foundation.css`, scelti per ciascun tema e verificati anche per il daltonismo: non sostituirli con i colori dei tipi di bucket (Pensione e Contanti affiancati sono quasi uguali). Il colore di un istituto dipende dal nome, non dall'importo o dal mese.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

@@ -148,7 +148,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
                 'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color,
-                'includeInTotal', b.include_in_total,
+                'includeInTotal', b.include_in_total, 'institution', b.institution,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(c.change_cents) FROM monthly_changes c
                   WHERE c.bucket_id=b.id AND c.change_month > months.month_start
