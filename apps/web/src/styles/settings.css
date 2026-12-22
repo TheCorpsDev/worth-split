@@ -1353,7 +1353,8 @@
   width: min(100%, 640px);
   max-height: none;
   padding: 0;
-  overflow: hidden;
+  /* `hidden` could still be scrolled by focusing a button: only the body scrolls. */
+  overflow: clip;
   border-radius: 28px;
   background: var(--bg);
   box-shadow: var(--shadow-lg);
@@ -1376,6 +1377,7 @@
   letter-spacing: -0.04em;
 }
 .drawer-body {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

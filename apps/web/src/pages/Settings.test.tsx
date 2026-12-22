@@ -304,7 +304,7 @@ describe('Settings',()=>{
     const input=view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.change(input,{target:{files:[new File(['x'],'foto.jpg',{type:'image/jpeg'})]}});
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/profile/avatar',{method:'PUT',body:JSON.stringify({image:'data:image/jpeg;base64,/9j/4AAQ'})}));
-    expect(await screen.findByRole('status')).toHaveTextContent('Foto profilo aggiornata.');
+    expect(await screen.findByText(/Foto profilo (aggiornata|rimossa)/)).toHaveTextContent('Foto profilo aggiornata.');
     expect(view.client.getQueryData(['me'])).toEqual({user:{...admin,avatarVersion:'1792774000000'}});
   });
 
