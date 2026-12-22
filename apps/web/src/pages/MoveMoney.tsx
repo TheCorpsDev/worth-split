@@ -150,7 +150,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   function touch(){key.current=newKey();setError('');setChoosing(false)}
   /** Adds what is left to the bucket, on top of what it already has. */
   function assignRest(row:(typeof rows)[number]){
-    const value=mode==='percentage'?basisPointsToInput(row.basisPoints+missingPoints):centsToInput((row.cents+remaining).toString());
+    const value=mode==='percentage'?normalizePercentageInput(basisPointsToInput(row.basisPoints+missingPoints)):centsToInput((row.cents+remaining).toString());
     setValues({...values,[row.bucket.id]:value});
     setTemplateId(null);
     touch();
