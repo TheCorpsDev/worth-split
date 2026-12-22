@@ -46,7 +46,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const balance=BigInt(bucket.balanceCents);
   const plannedCents=BigInt(bucket.plannedExpenseCents??'0');
   const cents=safeCents(amount);
-  const next=mode==='add'?balance+cents:mode==='subtract'?balance-cents:cents;
+  const next=mode==='add'?balance+cents:mode==='subtract'?balance-cents:amount===''?balance:cents;
   const unchanged=mode==='set'?(amount===''||next===balance):cents<=0n;
   const adjust=useMutation({
     mutationFn:()=>api(`/buckets/${bucket.id}/adjust`,{method:'POST',body:JSON.stringify({mode,amountCents:cents.toString(),note:note.trim(),idempotencyKey:key.current})}),

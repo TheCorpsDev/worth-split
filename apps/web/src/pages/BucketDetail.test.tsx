@@ -103,6 +103,8 @@ describe('BucketDetail',()=>{
     expect(await screen.findByText('Il saldo è ancora giusto?')).toBeInTheDocument();
     // The balance is about to be replaced, not increased.
     expect(screen.getByRole('button',{name:'Imposta'})).toHaveAttribute('aria-pressed','true');
+    // Nothing typed yet: the new balance is the current one, not zero.
+    expect(screen.getAllByText('€2.140,00').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button',{name:'Sì, confermo'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}/confirm-balance`,{method:'POST'}));
     await waitFor(()=>expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument());

@@ -8,8 +8,9 @@ describe('update reminder dates',()=>{
     expect(monthsFromNow(12,new Date(2028,1,29))).toBe('2029-02-28');
     expect(todayIso(new Date(2026,0,5,23,59))).toBe('2026-01-05');
   });
-  it('suggests a calendar only for pension buckets',()=>{
+  it('suggests a calendar only for pension buckets and pension funds',()=>{
     expect(defaultReminder('pension')).toBe(3);
-    expect(defaultReminder('spending')).toBeNull();
+    expect(defaultReminder('saving','pension_fund')).toBe(3);
+    expect(defaultReminder('spending','current_account')).toBeNull();
   });
 });

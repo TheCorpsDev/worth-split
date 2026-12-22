@@ -121,4 +121,28 @@ describe('bucket editor',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
     expect((await patched()).updateReminder).toBeNull();
   });
+
+  it('proposes the reminder for the pension fund product too, and says so there',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    fireEvent.click(screen.getByRole('tab',{name:'Posizione'}));
+    fireEvent.click(screen.getByRole('button',{name:/Tipo di prodotto/}));
+    fireEvent.click(screen.getByRole('option',{name:'Fondo pensione'}));
+    expect(screen.getByText(/Te lo ricordiamo ogni 3 mesi/)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab',{name:'Generale'}));
+    // The type does not undo what the product proposed.
+    fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Ogni 3 mesi');
+  });
+
+  it('shows a past date instead of failing on a hidden field',async()=>{
+    withCalendar();
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    fireEvent.change(await screen.findByLabelText('Data del prossimo promemoria'),{target:{value:'2020-01-01'}});
+    fireEvent.click(screen.getByRole('tab',{name:'Posizione'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    expect(await screen.findByText(/Scegli una data da oggi in poi/)).toBeVisible();
+    expect(screen.getByRole('tab',{name:'Generale'})).toHaveAttribute('aria-selected','true');
+    expect(apiMock).not.toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.anything());
+  });
 });

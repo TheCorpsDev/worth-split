@@ -124,6 +124,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [reminderDate,setReminderDate]=useState(bucket?.updateReminder?.nextOn??'');
   // Untouched, the calendar is not sent: saving a new name must not move it.
   const [reminderTouched,setReminderTouched]=useState(false);
+  const [reminderError,setReminderError]=useState(false);
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
   const [logoBusy,setLogoBusy]=useState(false);
@@ -158,16 +159,24 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     // A new bucket follows the type's default colour until one is picked.
     if(bucket)return;
     setColor(bucketTypeDefaults[next].color);
-    if(!reminderTouched)showReminder(defaultReminder(next));
+    if(!reminderTouched)showReminder(defaultReminder(next,productType));
+  }
+  function chooseProduct(next:ProductType|''){
+    setProductType(next);
+    if(!bucket&&!reminderTouched)showReminder(defaultReminder(type,next));
   }
   function showReminder(months:ReminderMonths|null){
     setReminder(months);
+    setReminderError(false);
     setReminderDate(months?monthsFromNow(months):'');
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     // The name lives on the first tab: a hidden required field could not be reported by the browser.
     if(!name.trim()){setTab('general');setNameError(true);return}
+    // Same for the date: validity also tells an incomplete one, which reads as empty.
+    const date=event.currentTarget.elements.namedItem('reminderDate');
+    if(date instanceof HTMLInputElement&&!date.validity.valid){setTab('general');setReminderError(true);return}
     const form=new FormData(event.currentTarget);
     save.mutate({
       name:name.trim(),
@@ -197,13 +206,13 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       {placement&&<div className="mono bucket-hero-meta"><span>{placement}</span></div>}
     </section>
     <div className="pills" role="tablist" aria-label="Sezioni del bucket">{tabs.map(item=><button type="button" role="tab" id={`bucket-tab-${item.id}`} aria-selected={tab===item.id} aria-controls={`bucket-panel-${item.id}`} key={item.id} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
-    <form id="bucket-form" className="sub-form" onSubmit={submit}>
+    <form id="bucket-form" className="sub-form" noValidate onSubmit={submit}>
       <div className="sub-form" role="tabpanel" id="bucket-panel-general" aria-labelledby="bucket-tab-general" hidden={tab!=='general'}>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>{setName(event.target.value);setNameError(false)}} aria-invalid={nameError||undefined} placeholder="Es. Fondo emergenza" maxLength={60} enterKeyHint="next"/></span></label>
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
-      <UpdateReminderField months={reminder} date={reminderDate} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date)}}/>
+      <UpdateReminderField months={reminder} date={reminderDate} error={reminderError} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date);setReminderError(false)}}/>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
@@ -233,7 +242,8 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         <legend className="cap">Dove sono i soldi · facoltativo</legend>
         <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
         <datalist id="bucket-institutions">{suggestions.map(name=><option value={name} key={name}/>)}</datalist>
-        <SelectControl value={productType} onChange={value=>setProductType(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        <SelectControl value={productType} onChange={value=>chooseProduct(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>
+        {!bucket&&!reminderTouched&&productType==='pension_fund'&&<small className="field-note">Te lo ricordiamo ogni 3 mesi: puoi cambiarlo in Generale.</small>}
         <span className="input on-surface"><input name="accountReference" defaultValue={bucket?.accountReference??''} placeholder="Riferimento, es. ultime 4 cifre" aria-label="Riferimento del conto" maxLength={40} autoComplete="off" enterKeyHint="done"/></span>
         <small className="field-note">Per riconoscere il conto. Non inserire numeri completi di conto o di carta.</small>
       </fieldset>
