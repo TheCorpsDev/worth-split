@@ -426,10 +426,19 @@
 .goal-tile .goal-bar > span {
   background: var(--goal-color);
 }
+.goal-tile {
+  container-type: inline-size;
+}
 .goal-tile .goal-line {
   justify-content: flex-start;
-  gap: 4px;
+  gap: 8px;
   font-size: 11.5px;
+  white-space: nowrap;
+}
+@container (max-width: 156px) {
+  .goal-cents {
+    display: none;
+  }
 }
 .bucket-hero-chip {
   flex: none;

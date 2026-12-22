@@ -30,7 +30,7 @@ describe('GoalProgress',()=>{
   it('flags a date that has passed and a goal that is reached',()=>{
     render(<GoalProgress bucket={{...bucket,goalDate:'2020-01-31'}} hidden={false} variant="hero"/>);
     fireEvent.click(screen.getByRole('button',{name:'Dettagli dell’obiettivo'}));
-    expect(within(screen.getByRole('dialog')).getByText(/31 gennaio 2020 · scaduto/)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText(/31 gennaio 2020, scaduto/)).toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).queryByText(/al mese/)).toBeNull();
     cleanup();
     render(<GoalProgress bucket={{...bucket,balanceCents:'300000'}} hidden={false} variant="hero"/>);
@@ -47,7 +47,7 @@ describe('GoalProgress',()=>{
   it('has a thin version for the Home tile',()=>{
     render(<GoalProgress bucket={bucket} hidden={false} variant="tile"/>);
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    expect(screen.getByText(/mancano €1\.800,00/)).toBeInTheDocument();
+    expect(document.querySelector('.goal-line')).toHaveTextContent('40% mancano €1.800,00');
   });
   it('counts a bucket as having a goal only when it is a goal with a target',()=>{
     expect(hasGoal({type:'goal',goalTargetCents:'1000'})).toBe(true);
