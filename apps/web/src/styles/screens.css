@@ -577,7 +577,43 @@
   font: inherit;
   text-align: right;
 }
+.dist-row.choosable {
+  width: 100%;
+  box-shadow: inset 0 0 0 2px var(--act);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: fade-in 0.18s ease;
+}
+.dist-row.choosable:active {
+  background: var(--sf2);
+}
+.dist-row.choosable :is(.dist-pct, .dist-field, .dist-value) {
+  color: var(--mu);
+}
+.dist-fixed {
+  flex: 1;
+  min-height: 34px;
+  overflow: hidden;
+  line-height: 34px;
+  text-align: right;
+}
+.dist-assign {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ac);
+  color: var(--aci);
+  font: inherit;
+  white-space: nowrap;
+}
+.dist-assign.cancel {
+  background: var(--sf2);
+  color: var(--ink);
+}
 .dist-foot {
+  align-items: center;
+  min-height: 40px;
   padding: 0 4px;
   font-size: 13px;
   font-weight: 700;

@@ -113,6 +113,9 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   const [note,setNote]=useState(initialTemplate?`Template: ${initialTemplate.name}`:'');
   const [naming,setNaming]=useState(false);
   const [remainderId,setRemainderId]=useState<string|null>(()=>initialTemplate?.items.find(item=>item.receivesRemainder)?.bucketId??null);
+  // Choosing which bucket takes everything still to be assigned.
+  const [choosing,setChoosing]=useState(false);
+  const submitButton=useRef<HTMLButtonElement>(null);
   const [missing,setMissing]=useState<string[]>(()=>initialTemplate?unavailableBuckets(initialTemplate,buckets):[]);
   const [error,setError]=useState('');
   const key=useRef(newKey());
@@ -134,13 +137,26 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   const assignedPoints=totalCents>0n?Number(distributed*1000n/totalCents)/10:0;
   const entries=rows.filter(row=>row.cents>0n).map(row=>({bucketId:row.bucket.id,amountCents:row.cents.toString()}));
   const complete=totalCents>0n&&remaining===0n;
+  const missingPoints=10000-percentagePoints;
+  const rest=mode==='percentage'
+    ?missingPoints>0&&(totalCents>0n||percentagePoints>0)?formatBasisPoints(missingPoints):null
+    :remaining>0n?formatEuro(remaining,hidden):null;
   const mutation=useMutation({
     mutationFn:()=>api('/distributions',{method:'POST',body:JSON.stringify({totalCents:totalCents.toString(),entries,note:note.trim(),idempotencyKey:key.current})}),
     onSuccess:finish,
     onError:()=>setError('Distribuzione non riuscita. Riprova.'),
   });
 
-  function touch(){key.current=newKey();setError('')}
+  function touch(){key.current=newKey();setError('');setChoosing(false)}
+  /** Adds what is left to the bucket, on top of what it already has. */
+  function assignRest(row:(typeof rows)[number]){
+    const value=mode==='percentage'?basisPointsToInput(row.basisPoints+missingPoints):centsToInput((row.cents+remaining).toString());
+    setValues({...values,[row.bucket.id]:value});
+    setTemplateId(null);
+    touch();
+    // The row pressed is no longer a button: the next step is to confirm.
+    requestAnimationFrame(()=>submitButton.current?.focus({preventScroll:true}));
+  }
   function changeMode(next:TemplateMode){
     if(next===mode)return;
     // From % to €, what the preview shows becomes the amounts, ready to be touched up.
@@ -180,7 +196,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   // A percentage template needs the shares to total 100%, as the server checks.
   const canSaveTemplate=mode==='fixed'?entries.length>0:percentagePoints===10000;
 
-  return <><form className="flow-body" onSubmit={submit}>
+  return <><form className="flow-body" onSubmit={submit} onKeyDown={event=>{if(event.key==='Escape')setChoosing(false)}}>
     <div className="dist-total">
       <label className="dist-total-amount"><span className="cap">Totale in entrata</span><span aria-hidden="true"><Money className="mono dist-total-value" cents={totalCents}/></span><input aria-label="Totale da distribuire" inputMode="decimal" autoComplete="off" value={total} onChange={event=>{setTotal(sanitizeDecimalInput(event.currentTarget.value));touch()}}/></label>
       <div className="pills mono-pills" role="group" aria-label="Modalità"><button type="button" aria-pressed={mode==='percentage'} onClick={()=>changeMode('percentage')}>%</button><button type="button" aria-pressed={mode==='fixed'} onClick={()=>changeMode('fixed')}>€</button></div>
@@ -192,17 +208,23 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     {missing.length>0&&<p className="notice est" role="status"><TriangleAlert aria-hidden="true"/>Il template include {missing.length===1?'un bucket non più attivo':'bucket non più attivi'} ({missing.join(', ')}): la sua quota non è stata applicata. Riparti la percentuale tra gli altri.</p>}
     <div className="stack-bar" role="img" aria-label={`Ripartizione: ${formatBasisPoints(Math.round(assignedPoints*100))} assegnato`}>{rows.filter(row=>row.cents>0n).map(row=><span key={row.bucket.id} style={{flex:Number(row.cents),background:row.bucket.color}}/>)}{remaining>0n&&<span className="rest" style={{flex:Number(remaining)}}/>}</div>
     {mode==='percentage'&&<RemainderPicker buckets={rows.filter(row=>row.basisPoints>0).map(row=>row.bucket)} value={remainderBucketId} onChange={id=>{setRemainderId(id);touch()}} remainderCents={remainderCents} hidden={hidden}/>}
-    <div className="dist-rows">{rows.map(row=><label key={row.bucket.id} className={`dist-row${row.cents>0n?'':' zero'}`}>
+    <div className="dist-rows">{rows.map(row=>choosing?<button type="button" key={row.bucket.id} className="dist-row choosable" onClick={()=>assignRest(row)} aria-label={`Metti ${rest} in ${row.bucket.name}`}>
+      <i className="dot" style={{background:row.bucket.color}}/>
+      <span className="dist-name">{row.bucket.name}</span>
+      {mode==='percentage'
+        ?<><span className="dist-field mono"><span className="dist-fixed">{values[row.bucket.id]||'0'}</span>%</span><span className="mono dist-value">{formatEuro(row.cents,hidden)}</span></>
+        :<><span className="mono dist-pct">{formatBasisPoints(row.basisPoints)}</span><span className="dist-field mono wide">€<span className="dist-fixed">{values[row.bucket.id]||'0,00'}</span></span></>}
+    </button>:<label key={row.bucket.id} className={`dist-row${row.cents>0n?'':' zero'}`}>
       <i className="dot" style={{background:row.bucket.color}}/>
       <span className="dist-name">{row.bucket.name}</span>
       {mode==='percentage'
         ?<><span className="dist-field mono"><input aria-label={`Percentuale per ${row.bucket.name}`} inputMode="decimal" placeholder="0" value={values[row.bucket.id]??''} onChange={event=>{setValues({...values,[row.bucket.id]:sanitizeDecimalInput(event.currentTarget.value)});setTemplateId(null);touch()}} onBlur={event=>setValues(current=>({...current,[row.bucket.id]:normalizePercentageInput(event.target.value)}))}/>%</span><span className="mono dist-value">{formatEuro(row.cents,hidden)}</span></>
         :<><span className="mono dist-pct">{formatBasisPoints(row.basisPoints)}</span><span className="dist-field mono wide">€<input aria-label={`Importo per ${row.bucket.name}`} inputMode="decimal" placeholder="0,00" value={values[row.bucket.id]??''} onChange={event=>{setValues({...values,[row.bucket.id]:sanitizeDecimalInput(event.currentTarget.value)});setTemplateId(null);touch()}}/></span></>}
     </label>)}</div>
-    <div className="row-between mono dist-foot"><span className="mu">Assegnato {assignedPoints.toLocaleString('it-IT',{maximumFractionDigits:1})}%</span><span className={remaining===0n&&totalCents>0n?'pos':remaining<0n?'neg':'mu'}>{remaining<0n?'Oltre':'Rimanente'} {formatEuro(remaining<0n?-remaining:remaining,hidden)}</span></div>
+    <div className="row-between mono dist-foot"><span className={choosing?undefined:'mu'} role={choosing?'status':undefined}>{choosing?'Tocca il bucket che li riceve':`Assegnato ${(mode==='percentage'?percentagePoints/100:assignedPoints).toLocaleString('it-IT',{maximumFractionDigits:1})}%`}</span>{rest?<button type="button" className={`dist-assign${choosing?' cancel':''}`} onClick={()=>setChoosing(value=>!value)}>{choosing?'Annulla':`Assegna ${rest}`}</button>:<span className={remaining===0n&&totalCents>0n?'pos':remaining<0n?'neg':'mu'}>{remaining<0n?'Oltre':'Rimanente'} {formatEuro(remaining<0n?-remaining:remaining,hidden)}</span>}</div>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button className="btn" disabled={!complete||mutation.isPending}>{mutation.isPending?'Distribuzione…':`Distribuisci ${formatEuro(totalCents,hidden)}`}</button>
+    <button ref={submitButton} className="btn" disabled={!complete||mutation.isPending}>{mutation.isPending?'Distribuzione…':`Distribuisci ${formatEuro(totalCents,hidden)}`}</button>
   </form>
   {naming&&<TextInputModal title="Salva template" label="Nome del template" submitLabel="Salva" onSubmit={saveTemplate} onClose={()=>setNaming(false)}/>}
   </>;

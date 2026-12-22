@@ -150,8 +150,58 @@ describe('MoveMoney',()=>{
 
     fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'50'}});
     fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20'}});
-    expect(screen.getByText(/Rimanente €30,00/)).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Assegna €30,00'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Distribuisci €50,00'})).toBeDisabled();
+  });
+
+  it('adds what is left to the bucket chosen, on top of its amount',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'50'}});
+    fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20,50'}});
+
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €29,50'}));
+    expect(screen.getByRole('status')).toHaveTextContent('Tocca il bucket che li riceve');
+    expect(screen.queryByLabelText('Importo per Spese')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Annulla'}));
+    expect(screen.getByLabelText('Importo per Spese')).toHaveValue('20,50');
+
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €29,50'}));
+    fireEvent.click(screen.getByRole('button',{name:'Metti €29,50 in Spese'}));
+    expect(screen.getByLabelText('Importo per Spese')).toHaveValue('50');
+    expect(screen.getByText('Rimanente €0,00')).toBeInTheDocument();
+    const submit=screen.getByRole('button',{name:'Distribuisci €50,00'});
+    expect(submit).toBeEnabled();
+    await waitFor(()=>expect(submit).toHaveFocus());
+    fireEvent.click(submit);
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/distributions',expect.objectContaining({method:'POST'})));
+    expect(JSON.parse(apiMock.mock.calls.find(([path])=>path==='/distributions')![1].body)).toMatchObject({totalCents:'5000',entries:[{bucketId:buckets[1]!.id,amountCents:'5000'}]});
+  });
+
+  it('assigns the missing percentage too, and stops choosing with Esc or when the total changes',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'100,01'}});
+    fireEvent.click(screen.getByRole('button',{name:'%'}));
+    fireEvent.change(screen.getByLabelText('Percentuale per Spese'),{target:{value:'92,6'}});
+
+    const start=()=>fireEvent.click(screen.getByRole('button',{name:/^Assegna 7,4/}));
+    start();
+    fireEvent.keyDown(screen.getByRole('button',{name:'Annulla'}),{key:'Escape'});
+    expect(screen.queryByRole('button',{name:'Annulla'})).toBeNull();
+    start();
+    fireEvent.change(screen.getByLabelText('Totale da distribuire'),{target:{value:'200'}});
+    expect(screen.queryByRole('button',{name:'Annulla'})).toBeNull();
+    start();
+    fireEvent.click(screen.getByRole('button',{name:/in Risparmi$/}));
+    expect(screen.getByLabelText('Percentuale per Risparmi')).toHaveValue('7,4');
+    expect(screen.getByRole('button',{name:'Distribuisci €200,00'})).toBeEnabled();
+  });
+
+  it('offers nothing to assign when the total is exceeded',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'10'}});
+    fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20'}});
+    expect(screen.queryByRole('button',{name:/^Assegna/})).toBeNull();
+    expect(screen.getByText('Oltre €10,00')).toBeInTheDocument();
   });
 
   it('numbers selected buckets in click order and renumbers them after removal',async()=>{
