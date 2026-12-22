@@ -32,7 +32,7 @@ export function SettingsPanel({cap,title,lead,back=SETTINGS_PATH,closeTo=SETTING
     <h1 className="sub-title">{title}</h1>
     {lead&&<p className="sub-lead">{lead}</p>}
     {children}
-    {footer&&<><div className="flow-spacer"/><div className="sub-foot">{footer}</div></>}
+    {footer&&<><div className="flow-spacer"/><div className="flow-foot">{footer}</div></>}
   </div>;
   const nested=back!==SETTINGS_PATH;
   return <Modal variant="drawer" title={title} eyebrow={`Impostazioni · ${cap}`} onClose={()=>navigate(closeTo)} footer={footer} actions={<>{action}{nested&&<Link className="ib" to={back} aria-label="Indietro" title="Indietro"><ChevronLeft aria-hidden="true"/></Link>}</>}>

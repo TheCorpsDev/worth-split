@@ -92,7 +92,9 @@ export function TransferPanel({buckets}:{buckets:Bucket[]}){
     <Keypad value={amount} onChange={change}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button className="btn" disabled={cents<=0n||mutation.isPending}>{mutation.isPending?'Trasferimento…':`Trasferisci ${formatEuro(cents,hidden)}`}</button>
+    <div className="flow-foot">
+      <button className="btn" disabled={cents<=0n||mutation.isPending}>{mutation.isPending?'Trasferimento…':`Trasferisci ${formatEuro(cents,hidden)}`}</button>
+    </div>
   </form>
   {picking&&<BucketPicker title={picking==='from'?'Da quale bucket':'Verso quale bucket'} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>{key.current=newKey();if(picking==='from')setFrom(id);else setTo(id)}} onClose={()=>setPicking(null)}/>}
   </>;
@@ -191,7 +193,9 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     <div className="row-between mono dist-foot"><span className="mu">Assegnato {assignedPoints.toLocaleString('it-IT',{maximumFractionDigits:1})}%</span><span className={remaining===0n&&totalCents>0n?'pos':remaining<0n?'neg':'mu'}>{remaining<0n?'Oltre':'Rimanente'} {formatEuro(remaining<0n?-remaining:remaining,hidden)}</span></div>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button className="btn" disabled={!complete||mutation.isPending}>{mutation.isPending?'Distribuzione…':`Distribuisci ${formatEuro(totalCents,hidden)}`}</button>
+    <div className="flow-foot">
+      <button className="btn" disabled={!complete||mutation.isPending}>{mutation.isPending?'Distribuzione…':`Distribuisci ${formatEuro(totalCents,hidden)}`}</button>
+    </div>
   </form>
   {naming&&<TextInputModal title="Salva template" label="Nome del template" submitLabel="Salva" onSubmit={saveTemplate} onClose={()=>setNaming(false)}/>}
   </>;
@@ -255,8 +259,10 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
     {selected.length>0&&hasReal&&<section className="tile rebalance-result" aria-label="Anteprima ribilanciamento"><span className="cap">Risultato</span>{changes.length===0?<p className="mono mu">Nessuna variazione</p>:changes.map(({bucket,change,next})=><div key={bucket.id} className="rebalance-result-row"><span className="rebalance-result-name"><span>{bucket.name}</span><small className={`mono ${change>0n?'pos':'neg'}`}>{formatEuro(change,hidden,{sign:true})}</small></span><span className="mono rebalance-result-values" aria-label={`Da ${formatEuro(bucket.balanceCents,hidden)} a ${formatEuro(next,hidden)}`}><span className="mu">{formatEuro(bucket.balanceCents,hidden)}</span><span className="mu" aria-hidden="true">→</span><span className={change>0n?'pos':'neg'}>{formatEuro(next,hidden)}</span></span></div>)}</section>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <p className="flow-note">Nessuna modifica finché non confermi</p>
-    <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?'Ribilanciamento…':aligned?'Totale già allineato':'Ribilancia'}</button>
+    <div className="flow-foot">
+      <p className="flow-note">Nessuna modifica finché non confermi</p>
+      <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?'Ribilanciamento…':aligned?'Totale già allineato':'Ribilancia'}</button>
+    </div>
   </form>;
 }
 
