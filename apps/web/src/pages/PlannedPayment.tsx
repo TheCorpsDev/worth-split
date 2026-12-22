@@ -84,7 +84,9 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
     <Keypad value={amount} onChange={change} disabled={busy}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button className="btn" disabled={busy}>{mutation.isPending?'Registrazione…':label}</button>
-    {!fixed&&alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?'Chiusura…':'Chiudi senza nuovo addebito'}</button>}
+    <div className="flow-foot">
+      <button className="btn" disabled={busy}>{mutation.isPending?'Registrazione…':label}</button>
+      {!fixed&&alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?'Chiusura…':'Chiudi senza nuovo addebito'}</button>}
+    </div>
   </form>;
 }

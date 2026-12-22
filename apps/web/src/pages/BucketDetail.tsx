@@ -82,7 +82,9 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
     <Keypad value={amount} onChange={change}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button className="btn" disabled={unchanged||adjust.isPending}>{adjust.isPending?'Salvataggio…':`${modeLabels[mode]} ${formatEuro(cents,hidden)}`}</button>
+    <div className="flow-foot">
+      <button className="btn" disabled={unchanged||adjust.isPending}>{adjust.isPending?'Salvataggio…':`${modeLabels[mode]} ${formatEuro(cents,hidden)}`}</button>
+    </div>
   </form>
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">

@@ -24,11 +24,6 @@
 .sub-lead.center {
   text-align: center;
 }
-.sub-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 .foot-stack {
   display: flex;
   flex-direction: column;
