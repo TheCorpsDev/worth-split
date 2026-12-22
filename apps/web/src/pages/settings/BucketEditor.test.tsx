@@ -5,6 +5,8 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Dashboard } from '../../types';
 import { renderPage } from '../../test/renderPage';
+import { shiftMonth } from '../../lib/planned';
+import { monthsFromNow } from '../../lib/updateReminder';
 import { BucketEditorPage } from './BucketsSection';
 
 const bucketId='00000000-0000-4000-8000-000000000001';
@@ -97,18 +99,21 @@ describe('bucket editor',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
     expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Nessun promemoria');
     fireEvent.click(screen.getByRole('button',{name:'Pensione'}));
-    fireEvent.change(screen.getByLabelText('Data del prossimo promemoria'),{target:{value:'2027-01-15'}});
+    // The default is three months ahead; the calendar moves it to the 15th of the following month.
+    fireEvent.click(screen.getByRole('button',{name:/^Prossimo promemoria:/}));
+    fireEvent.click(screen.getByRole('button',{name:'Mese successivo'}));
+    fireEvent.click(screen.getByRole('button',{name:/^\S+ 15 /}));
     fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Fondo Cometa'}});
     fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets',expect.objectContaining({method:'POST'})));
-    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'pension',updateReminder:{everyMonths:3,startOn:'2027-01-15'}});
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'pension',updateReminder:{everyMonths:3,startOn:`${shiftMonth(monthsFromNow(3).slice(0,7),1)}-15`}});
   });
 
   it('does not send the calendar when only something else changes',async()=>{
     withCalendar();
     renderEditor(`/impostazioni/bucket/${bucketId}`);
     fireEvent.change(await screen.findByLabelText('Nome'),{target:{value:'Conto nuovo'}});
-    expect(screen.getByLabelText('Data del prossimo promemoria')).toHaveValue('2027-01-10');
+    expect(screen.getByRole('button',{name:/^Prossimo promemoria:/})).toHaveTextContent('10 gen 2027');
     fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
     expect(await patched()).not.toHaveProperty('updateReminder');
   });
@@ -133,16 +138,5 @@ describe('bucket editor',()=>{
     // The type does not undo what the product proposed.
     fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
     expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Ogni 3 mesi');
-  });
-
-  it('shows a past date instead of failing on a hidden field',async()=>{
-    withCalendar();
-    renderEditor(`/impostazioni/bucket/${bucketId}`);
-    fireEvent.change(await screen.findByLabelText('Data del prossimo promemoria'),{target:{value:'2020-01-01'}});
-    fireEvent.click(screen.getByRole('tab',{name:'Posizione'}));
-    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
-    expect(await screen.findByText(/Scegli una data da oggi in poi/)).toBeVisible();
-    expect(screen.getByRole('tab',{name:'Generale'})).toHaveAttribute('aria-selected','true');
-    expect(apiMock).not.toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.anything());
   });
 });

@@ -124,7 +124,6 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [reminderDate,setReminderDate]=useState(bucket?.updateReminder?.nextOn??'');
   // Untouched, the calendar is not sent: saving a new name must not move it.
   const [reminderTouched,setReminderTouched]=useState(false);
-  const [reminderError,setReminderError]=useState(false);
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
   const [logoBusy,setLogoBusy]=useState(false);
@@ -167,16 +166,12 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   }
   function showReminder(months:ReminderMonths|null){
     setReminder(months);
-    setReminderError(false);
     setReminderDate(months?monthsFromNow(months):'');
   }
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     // The name lives on the first tab: a hidden required field could not be reported by the browser.
     if(!name.trim()){setTab('general');setNameError(true);return}
-    // Same for the date: validity also tells an incomplete one, which reads as empty.
-    const date=event.currentTarget.elements.namedItem('reminderDate');
-    if(date instanceof HTMLInputElement&&!date.validity.valid){setTab('general');setReminderError(true);return}
     const form=new FormData(event.currentTarget);
     save.mutate({
       name:name.trim(),
@@ -190,8 +185,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       accountReference:String(form.get('accountReference')??'').trim()||null,
       ...(logo!==undefined&&{logo}),
       logoBackground,
-      // A cleared date falls back to a full period from today.
-      ...((reminderTouched||!bucket)&&{updateReminder:reminder?{everyMonths:reminder,startOn:reminderDate||monthsFromNow(reminder)}:null}),
+      ...((reminderTouched||!bucket)&&{updateReminder:reminder?{everyMonths:reminder,startOn:reminderDate}:null}),
     });
   }
   const saveError=save.error instanceof ApiError
@@ -212,7 +206,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
-      <UpdateReminderField months={reminder} date={reminderDate} error={reminderError} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date);setReminderError(false)}}/>
+      <UpdateReminderField months={reminder} date={reminderDate} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date)}}/>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
