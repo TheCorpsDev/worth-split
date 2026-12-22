@@ -11,6 +11,7 @@ import { registerOperationRoutes } from './routes/operations.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerBackupRoutes } from './routes/backup.js';
+import { registerPinRoutes } from './routes/pin.js';
 import { registerProfileRoutes } from './routes/profile.js';
 import { registerAdminUserRoutes } from './routes/adminUsers.js';
 import { registerPlannedExpenseRoutes } from './routes/plannedExpenses.js';
@@ -64,6 +65,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
   }
   registerBackupRoutes(app);
   registerProfileRoutes(app, mailer);
+  registerPinRoutes(app, config);
   registerAdminUserRoutes(app, { mailer, appOrigin: config.APP_ORIGIN });
   registerPlannedExpenseRoutes(app);
   app.setErrorHandler((error, request, reply) => {

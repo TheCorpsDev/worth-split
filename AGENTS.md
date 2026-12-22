@@ -78,9 +78,11 @@
 
 ## PIN dell'app
 
-- Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account e per dispositivo: in `localStorage` c'è solo l'impronta PBKDF2 con sale (`apps/web/src/lib/pinLock.ts`), il server non lo conosce. Protegge dall'uso casuale di un telefono sbloccato, non cifra nulla e non resiste a un attacco al dispositivo: non presentarlo come tale.
+- Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account, su tutti i dispositivi: `users.pin_hash` (migrazione 033, Argon2id con `SESSION_SECRET` come chiave, `services/accountPin.ts`, `routes/pin.ts`). Protegge dall'uso casuale di un dispositivo sbloccato, non cifra nulla: i dati li protegge la sessione, e le API rispondono a una sessione valida anche senza PIN. Non presentarlo come una sicurezza in più. È una credenziale: fuori da backup/import e mai mostrato all'amministratore. `hasPin` deve stare in ogni risposta che finisce in `['me']` (`hasPinColumn`), altrimenti l'app crede che il PIN non ci sia.
+- Gli errori si contano per sessione (`sessions.pin_failures`, `pin_wait_until`): al quinto il server chiude solo quella e il PIN resta. Cambiarlo o toglierlo richiede quello attuale. Il PIN dimenticato si toglie solo con la password giusta (`forgetPinFor` nell'accesso), mai uscendo.
+- `lib/devicePin.ts` riconosce il vecchio PIN salvato sul dispositivo: al primo sblocco giusto passa all'account con `adopt`, che il server accetta solo se l'account non ha mai avuto un PIN (`pin_updated_at`). Si cancella dal dispositivo solo a passaggio riuscito o rifiutato, mai per un errore di rete.
 - Quando scatta (`usePinLock`, `lib/unlocked.ts`): aprendo l'app da zero con una sessione attiva; mai dopo l'accesso con la password, né ricaricando. Nel browser non scatta cambiando scheda né aprendone una seconda mentre un'altra è sbloccata (Web Locks); nell'app installata scatta anche dopo 5 minuti in secondo piano e le schede del browser non contano. Il segno di sblocco è in `sessionStorage`: va tolto prima di bloccare. Da bloccata, `LockScreen` sostituisce tutta l'app e svuota la cache delle query: non montare schermate con importi fuori da quel controllo in `App.tsx`. In secondo piano la pagina è coperta subito (`data-covered`).
-- Dopo ogni errore l'attesa cresce; al quinto si esce dall'account. Il PIN si toglie solo dopo che la sessione è stata chiusa davvero (`usePinExit`): senza connessione l'app resta bloccata.
+- Dopo ogni errore l'attesa cresce. Uscendo dalla schermata del PIN (`usePinExit`) l'app si apre all'accesso solo dopo che la sessione è stata chiusa davvero: senza connessione resta bloccata.
 
 ## Bucket protetto da prelievi
 

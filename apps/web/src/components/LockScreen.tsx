@@ -15,12 +15,12 @@ export function LockScreen({user,onUnlock}:{user:CurrentUser;onUnlock:()=>void})
     <BrandMark className="brand-mark" label="WorthSplit"/>
     {forgot?<>
       <h1>PIN dimenticato</h1>
-      <p className="sub-lead center">Esci e rientra con la password. Il PIN viene tolto da questo dispositivo.</p>
+      <p className="sub-lead center">Esci e rientra con la password. Il PIN viene tolto da tutti i tuoi dispositivi.</p>
       {exit.isError&&<p className="form-error" role="alert">Uscita non riuscita. Controlla la connessione.</p>}
-      <div className="lock-actions"><button type="button" className="btn" onClick={()=>exit.mutate()} disabled={exit.isPending}>{exit.isPending?'Uscita…':'Esci e usa la password'}</button><button type="button" className="btn outline" onClick={()=>setForgot(false)} disabled={exit.isPending}>Torna al PIN</button></div>
+      <div className="lock-actions"><button type="button" className="btn" onClick={()=>exit.mutate('forgotten')} disabled={exit.isPending}>{exit.isPending?'Uscita…':'Esci e usa la password'}</button><button type="button" className="btn outline" onClick={()=>setForgot(false)} disabled={exit.isPending}>Torna al PIN</button></div>
     </>:<>
       <h1>Inserisci il PIN</h1>
-      <PinCheck userId={user.id} onCorrect={onUnlock}/>
+      <PinCheck user={user} onCorrect={onUnlock}/>
       <button type="button" className="text-btn" onClick={()=>setForgot(true)}>PIN dimenticato?</button>
     </>}
   </main>;
