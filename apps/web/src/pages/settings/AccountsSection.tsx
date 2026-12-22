@@ -88,7 +88,7 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
 }
 
 function AccountActionsSheet({user,currentUser,onClose}:{user:ManagedUser;currentUser:CurrentUser;onClose:()=>void}){
-  const [title,setTitle]=useState(displayName(user));
+  const [title,setTitle]=useState('Account');
   return <Modal title={title} onClose={onClose}><AccountActions user={user} currentUser={currentUser} onDone={onClose} onTitle={setTitle}/></Modal>;
 }
 
@@ -117,7 +117,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
 
   function setView(next:ActionView){
     setViewState(next);
-    onTitle?.(next==='edit'?'Modifica dati':next==='role'?(user.role==='admin'?'Rendi utente':'Rendi amministratore'):next==='reset'?'Reimposta password':next==='link'||next==='link-done'?'Link via email':next==='status'?(user.isActive?'Disattiva account':'Riattiva account'):next==='delete'?'Elimina account':typeof next==='object'?'Password reimpostata':displayName(user));
+    onTitle?.(next==='edit'?'Modifica dati':next==='role'?(user.role==='admin'?'Rendi utente':'Rendi amministratore'):next==='reset'?'Password temporanea':next==='link'||next==='link-done'?(linkPurpose==='invite'?'Reinvia invito':'Reimposta password'):next==='status'?(user.isActive?'Disattiva account':'Riattiva account'):next==='delete'?'Elimina account':typeof next==='object'?'Password reimpostata':'Account');
   }
   const reset=useMutation({
     mutationFn:async()=>{const password=generatePassword();await api(`/admin/users/${user.id}/reset-password`,{method:'POST',body:JSON.stringify({temporaryPassword:password})});return password},
@@ -176,7 +176,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
     <span className="confirm-icon"><Mail aria-hidden="true"/></span>
     <p>Inviare a <strong>{user.email}</strong> {linkPurpose==='invite'?'un nuovo invito':'un link per reimpostare la password'}?</p>
     <small>{linkPurpose==='invite'?'Il link vale 7 giorni e sostituisce quelli inviati prima.':'Il link vale 1 ora. Finché non lo usa, la password attuale continua a funzionare.'}</small>
-    {sendLink.isError&&<p className="form-error" role="alert">{mailErrorMessage(sendLink.error)}</p>}
+    {sendLink.isError&&<><p className="form-error" role="alert">{mailErrorMessage(sendLink.error)}</p><button type="button" className="text-btn" onClick={()=>{reset.reset();setView('reset')}}>Genera una password temporanea</button></>}
     <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setView('menu')} disabled={sendLink.isPending}>Indietro</button><button type="button" className="btn" onClick={()=>sendLink.mutate()} disabled={sendLink.isPending}>{sendLink.isPending?'Invio…':'Invia'}</button></div>
   </div>;
   if(view==='link-done')return <div className="confirm-sheet">
@@ -218,8 +218,7 @@ function AccountActions({user,currentUser,onDone,onTitle}:{user:ManagedUser;curr
       <p className="sub-note with-icon"><ShieldCheck aria-hidden="true"/>Per modificare, disattivare o eliminare un amministratore rendilo prima utente.</p>
     </div>:<div className="option-list">
       <button type="button" className="option" onClick={()=>{edit.reset();setView('edit')}}><span className="option-icon"><Pencil aria-hidden="true"/></span><span className="grow"><strong>Modifica dati</strong><small>Nome, cognome ed email</small></span><ChevronRight aria-hidden="true"/></button>
-      {user.isActive&&<button type="button" className="option" onClick={()=>{sendLink.reset();setView('link')}}><span className="option-icon"><Mail aria-hidden="true"/></span><span className="grow"><strong>{user.mustChangePassword?'Reinvia invito':'Invia link per la password'}</strong><small>L’utente sceglie la password da un link via email</small></span><ChevronRight aria-hidden="true"/></button>}
-      <button type="button" className="option" onClick={()=>setView('reset')}><span className="option-icon"><KeyRound aria-hidden="true"/></span><span className="grow"><strong>Reimposta password</strong><small>Genera una nuova password temporanea</small></span><ChevronRight aria-hidden="true"/></button>
+      {user.isActive&&<button type="button" className="option" onClick={()=>{sendLink.reset();setView('link')}}><span className="option-icon">{linkPurpose==='invite'?<Mail aria-hidden="true"/>:<KeyRound aria-hidden="true"/>}</span><span className="grow"><strong>{linkPurpose==='invite'?'Reinvia invito':'Reimposta password'}</strong><small>Invia un’email con il link per sceglierla</small></span><ChevronRight aria-hidden="true"/></button>}
       {user.isActive&&<button type="button" className="option" onClick={()=>{changeRole.reset();setView('role')}}><span className="option-icon"><ShieldCheck aria-hidden="true"/></span><span className="grow"><strong>Rendi amministratore</strong><small>Potrà creare e gestire gli account</small></span><ChevronRight aria-hidden="true"/></button>}
       <button type="button" className={`option${user.isActive?' neg':''}`} onClick={()=>setView('status')}><span className="option-icon">{user.isActive?<UserX aria-hidden="true"/>:<UserCheck aria-hidden="true"/>}</span><span className="grow"><strong>{user.isActive?'Disattiva account':'Riattiva account'}</strong><small>{user.isActive?'Blocca l’accesso, conserva i dati':'Consente di nuovo l’accesso'}</small></span><ChevronRight aria-hidden="true"/></button>
       {canDelete&&<button type="button" className="option neg" onClick={()=>{remove.reset();setView('delete')}}><span className="option-icon"><Trash2 aria-hidden="true"/></span><span className="grow"><strong>Elimina definitivamente</strong><small>Cancella l’utente e tutti i suoi dati</small></span><ChevronRight aria-hidden="true"/></button>}

@@ -978,6 +978,11 @@
   border-radius: 18px;
   background: var(--bg);
 }
+/* On a page or in a drawer the background is already `--bg`. */
+.drawer-body .kv-list,
+.settings-sub .kv-list {
+  background: var(--sf);
+}
 .kv-list > div {
   display: flex;
   align-items: center;

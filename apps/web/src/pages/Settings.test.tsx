@@ -236,19 +236,31 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    const sheet=screen.getByRole('dialog',{name:'Martina Rossi'});
-    fireEvent.click(within(sheet).getByRole('button',{name:/Invia link per la password/}));
+    const sheet=screen.getByRole('dialog',{name:'Account'});
+    fireEvent.click(within(sheet).getByRole('button',{name:/Reimposta password/}));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Invia'}));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Email inviata a martina@example.it');
     expect(apiMock).toHaveBeenCalledWith(`/admin/users/${activeUser.id}/password-link`,{method:'POST',body:JSON.stringify({purpose:'reset'})});
   });
 
+  it('offers a temporary password only when the e-mail cannot be sent',async()=>{
+    apiMock.mockImplementation((path:string)=>path.endsWith('/password-link')?Promise.reject(new Error('mail')):defaultApi(path));
+    renderSettings({path:'/impostazioni/account'});
+    fireEvent.click(await screen.findByRole('button',{name:`Azioni per Martina Rossi`}));
+    expect(screen.queryByText(/password temporanea/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Reimposta password/}));
+    expect(screen.queryByRole('button',{name:/password temporanea/})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Invia'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Genera una password temporanea'}));
+    expect(screen.getByRole('dialog',{name:'Password temporanea'})).toBeInTheDocument();
+  });
+
   it('offers permanent deletion only for disabled accounts and asks for confirmation',async()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Sara Conti'}));
-    let sheet=screen.getByRole('dialog',{name:'Sara Conti'});
+    let sheet=screen.getByRole('dialog',{name:'Account'});
     fireEvent.click(within(sheet).getByRole('button',{name:/Elimina definitivamente/}));
     sheet=screen.getByRole('dialog',{name:'Elimina account'});
     expect(apiMock).not.toHaveBeenCalledWith(`/admin/users/${disabledUser.id}`,expect.anything());
@@ -262,7 +274,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    fireEvent.click(within(screen.getByRole('dialog',{name:'Martina Rossi'})).getByRole('button',{name:/Rendi amministratore/}));
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Account'})).getByRole('button',{name:/Rendi amministratore/}));
     fireEvent.click(within(screen.getByRole('dialog',{name:'Rendi amministratore'})).getByRole('button',{name:'Rendi amministratore'}));
 
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/admin/users/${activeUser.id}/role`,{method:'PATCH',body:JSON.stringify({role:'admin'})}));
@@ -272,7 +284,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per Martina Rossi'}));
-    fireEvent.click(within(screen.getByRole('dialog',{name:'Martina Rossi'})).getByRole('button',{name:/Modifica dati/}));
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Account'})).getByRole('button',{name:/Modifica dati/}));
     const sheet=screen.getByRole('dialog',{name:'Modifica dati'});
     fireEvent.change(within(sheet).getByLabelText('Email di accesso'),{target:{value:'martina.rossi@example.it'}});
     fireEvent.change(within(sheet).getByLabelText('Cognome'),{target:{value:''}});
@@ -320,7 +332,7 @@ describe('Settings',()=>{
     renderSettings({path:'/impostazioni/account'});
 
     fireEvent.click(await screen.findByRole('button',{name:'Azioni per utente@example.it'}));
-    const sheet=screen.getByRole('dialog',{name:'utente@example.it'});
+    const sheet=screen.getByRole('dialog',{name:'Account'});
     expect(within(sheet).getByText(/Questo è il tuo account/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button',{name:/Reimposta password/})).not.toBeInTheDocument();
   });
