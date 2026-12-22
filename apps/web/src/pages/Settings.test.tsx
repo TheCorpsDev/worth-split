@@ -82,6 +82,21 @@ describe('Settings',()=>{
     expect(screen.getByRole('button',{name:'Azioni per Anna Rossi'})).toHaveTextContent(/In attesa.*Invito valido fino al/);
   });
 
+  it('saves the profile only when something changed',async()=>{
+    const normal=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string,init?:RequestInit)=>path==='/profile'?Promise.resolve({user:admin}):normal(path,init));
+    renderSettings({path:'/impostazioni/profilo'});
+
+    const save=await screen.findByRole('button',{name:'Salva profilo'});
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Giulia'}});
+    fireEvent.click(save);
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/profile',{method:'PATCH',body:JSON.stringify({firstName:'Giulia',lastName:'',gender:null})}));
+    // Written back as it was: again nothing to save.
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:''}});
+    await waitFor(()=>expect(screen.getByRole('button',{name:/Salva/})).toBeDisabled());
+  });
+
   it('keeps the data reset out of the backup page',async()=>{
     renderSettings({path:'/impostazioni/backup'});
     expect(await screen.findByRole('heading',{name:'Backup e dati'})).toBeInTheDocument();

@@ -354,6 +354,10 @@
 }
 
 /* ---------- Profile and password ---------- */
+/* "Salva profilo" and "Salvato" take the same room. */
+.drawer-foot .btn[form="profile-form"] {
+  min-width: 172px;
+}
 .profile-hero {
   display: flex;
   align-items: center;
