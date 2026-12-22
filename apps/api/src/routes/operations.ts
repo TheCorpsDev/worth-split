@@ -160,7 +160,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
          JOIN buckets b ON b.id=e.bucket_id
         WHERE o.user_id=$1
           ${filters.map((filter) => `AND ${filter}`).join('\n          ')}
-        ORDER BY o.occurred_at DESC, o.id DESC, e.id
+        ORDER BY o.occurred_at DESC, o.id DESC, e.amount_cents, e.id
         LIMIT ${EXPORT_MAX_ROWS + 1}`, values,
     );
     if (result.rows.length > EXPORT_MAX_ROWS) return reply.code(413).send({ error: 'EXPORT_TOO_LARGE' });
