@@ -1,7 +1,8 @@
-import { useEffect,useLayoutEffect,useState } from 'react';
+import { useEffect,useLayoutEffect,useRef,useState } from 'react';
 import { CalendarClock,ChartNoAxesCombined,History as HistoryIcon,House,SlidersHorizontal,type LucideIcon } from 'lucide-react';
-import { Link,NavLink,Outlet,useLocation } from 'react-router-dom';
+import { Link,NavLink,Outlet,useLocation,useNavigationType } from 'react-router-dom';
 import { useScrollMemory } from '../lib/useScrollMemory';
+import { slidePills,slideScreen } from '../lib/motion';
 import { isEditableElement } from '../lib/viewport';
 import { displayName } from '../lib/user';
 import { Avatar } from './Avatar';
@@ -29,6 +30,22 @@ export function Layout({user}:{user:CurrentUser}){
   const location=useLocation();
   // The document owns scrolling so Chrome/Safari keep pull-to-refresh.
   useScrollMemory();
+  const main=useRef<HTMLElement>(null);
+  const shown=useRef(location.pathname);
+  const type=useNavigationType();
+
+  useEffect(()=>slidePills(),[]);
+  useLayoutEffect(()=>{
+    const from=shown.current;
+    const to=location.pathname;
+    shown.current=to;
+    if(from===to||!main.current)return;
+    const desktop=document.documentElement.dataset.mobileUi==='false';
+    // On desktop the settings pages are drawers over a screen that does not
+    // change; the ways to move money are tabs of one screen everywhere.
+    if((desktop&&from.startsWith('/impostazioni')&&to.startsWith('/impostazioni'))||(from.startsWith('/sposta/')&&to.startsWith('/sposta/')))return;
+    slideScreen(main.current,type==='POP'?'back':isFlowPath(to)?'forward':'none');
+  },[location.pathname,type]);
 
   useEffect(()=>{
     const on=()=>setOnline(true);
@@ -61,7 +78,7 @@ export function Layout({user}:{user:CurrentUser}){
       })}</div>
       <Link to="/impostazioni" className="nav-user" aria-label={`Profilo di ${displayName(user)}`} title={displayName(user)}><Avatar user={user} className="avatar-fill"/></Link>
     </nav>
-    <main><Outlet/></main>
+    <main ref={main}><Outlet/></main>
     {!online&&<div className="offline" aria-live="polite">Offline · modifiche non disponibili</div>}
   </div>;
 }

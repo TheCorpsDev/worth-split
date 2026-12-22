@@ -58,6 +58,11 @@ export function Home(){
     },
   });
 
+  // Same places as the page to come, so nothing moves when the data arrives.
+  if(dashboard.isLoading&&!mobile)return <div className="screen home home-desktop">
+    <header className="desk-head"><div><div className="cap">{capitalize(dateLong.format(new Date()))}</div><h1>{greetingName(me.data?.user)}</h1></div></header>
+    <div className="bento desk-loading"><div className="s6"><div className="skeleton"/></div><div className="s3"><div className="skeleton"/></div><div className="s3"><div className="skeleton"/></div></div>
+  </div>;
   if(dashboard.isLoading)return <div className="screen"><div className="skeleton hero"/><div className="skeleton card"/></div>;
   if(dashboard.isError||!dashboard.data)return <div className="screen"><div className="state"><WifiOff/><h2>Impossibile caricare i dati</h2><p>Controlla la connessione e riprova.</p></div></div>;
   const data=dashboard.data;

@@ -270,6 +270,7 @@
 
 /* ---------- Pills, chips, tabs ---------- */
 .pills {
+  isolation: isolate;
   display: flex;
   gap: 6px;
   padding: 4px;
@@ -278,6 +279,8 @@
 }
 .pills > a,
 .pills > button {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   align-items: center;
@@ -296,8 +299,21 @@
 .pills > [aria-selected="true"],
 .pills > [aria-checked="true"],
 .pills > [aria-pressed="true"] {
-  background: var(--ink);
+  z-index: 0;
   color: var(--bg);
+}
+/* The highlight is a layer of its own, so it can slide from one option to the other. */
+.pills > .on::before,
+.pills > [aria-selected="true"]::before,
+.pills > [aria-checked="true"]::before,
+.pills > [aria-pressed="true"]::before,
+.nav-link.active::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  content: "";
 }
 .pills.mono-pills > button {
   min-height: 34px;
@@ -676,6 +692,8 @@ input[type="radio"] {
 }
 .select-options {
   position: absolute;
+  transform-origin: top;
+  animation: menu-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 60;
   top: calc(100% + 7px);
   right: 0;
@@ -974,6 +992,7 @@ input[type="radio"] {
   display: none;
 }
 .nav-links {
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -984,6 +1003,8 @@ input[type="radio"] {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
 }
 .nav-link {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1004,14 +1025,19 @@ input[type="radio"] {
   display: none;
 }
 .nav-link.active {
+  z-index: 0;
   padding: 0 16px;
-  background: var(--ac);
   color: var(--aci);
+}
+.nav-link.active::before {
+  background: var(--ac);
 }
 .nav-link.active span {
   display: inline;
 }
 .app-shell main {
+  /* A screen sliding in must not make the page scroll sideways. */
+  overflow-x: clip;
   min-height: 100dvh;
   padding-bottom: calc(100px + env(safe-area-inset-bottom));
 }
@@ -1102,6 +1128,33 @@ input[type="radio"] {
 @keyframes fade-in {
   from {
     opacity: 0;
+  }
+}
+.modal-backdrop[data-leaving] {
+  pointer-events: none;
+}
+.modal-backdrop:is([data-leaving], [data-swap]),
+.modal-backdrop[data-leaving] .modal {
+  animation: none !important;
+}
+.modal-backdrop[data-swap] .modal {
+  animation: swap-in 0.18s ease !important;
+}
+@keyframes swap-in {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
   }
 }
 @keyframes sheet-in {
@@ -1207,7 +1260,10 @@ input[type="radio"] {
   border-radius: 24px;
   background: linear-gradient(90deg, var(--sf), var(--sf2), var(--sf));
   background-size: 200% 100%;
-  animation: skeleton 1.3s ease-in-out infinite;
+  /* Shown only when loading takes longer than a blink. */
+  animation:
+    skeleton 1.3s ease-in-out infinite,
+    fade-in 0.2s ease 0.12s backwards;
 }
 .skeleton.hero {
   height: 190px;
@@ -1438,4 +1494,15 @@ input[type="radio"] {
   width: 100%;
   height: 100%;
   border-radius: inherit;
+}
+
+/* Everything that can be pressed gives a little under the finger. */
+:where(.ib, .icon-button, .chip, .qa, .option, .option-tile, .sheet-option, .settings-tile-main, .month-chip, .small-action, .text-btn, .nav-link, .pick, .home-due) {
+  transition: scale 0.15s ease;
+}
+:where(.ib, .icon-button, .chip, .qa, .option-tile, .settings-tile-main, .month-chip, .small-action, .text-btn, .nav-link):active:not(:disabled) {
+  scale: 0.95;
+}
+:where(.option, .sheet-option, .pick, .home-due):active:not(:disabled) {
+  scale: 0.985;
 }

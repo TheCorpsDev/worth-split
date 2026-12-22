@@ -21,6 +21,11 @@ const PlannedWizard=lazy(()=>import('./pages/PlannedWizard').then(module=>({defa
 const RequiredPasswordChange=lazy(()=>import('./pages/RequiredPasswordChange').then(module=>({default:module.RequiredPasswordChange})));
 const ResetPassword=lazy(()=>import('./pages/ResetPassword').then(module=>({default:module.ResetPassword})));
 
+/** Fetched in the background once the app is open, so changing screen never waits for its code. */
+function preloadScreens(){
+  void Promise.allSettled([import('./pages/Home'),import('./pages/History'),import('./pages/Trends'),import('./pages/Settings'),import('./pages/PlannedExpenses'),import('./pages/BucketDetail'),import('./pages/MoveMoney'),import('./pages/PlannedPayment'),import('./pages/PlannedWizard')]);
+}
+
 function RouteFallback(){return <div className="screen"><div className="skeleton card"/></div>}
 function RouteLoadError(){return <div className="screen"><div className="state"><h2>Impossibile aprire questa schermata</h2><p>Riprova a caricare l’app.</p><button className="primary" onClick={reloadApplication}>Ricarica</button></div></div>}
 function withFallback(element:React.ReactNode){return <AsyncBoundary fallback={<RouteLoadError/>}><Suspense fallback={<RouteFallback/>}>{element}</Suspense></AsyncBoundary>}
@@ -33,6 +38,12 @@ export function App(){
     if(!me.isError)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
   },[me.isError,qc]);
+  const signedIn=me.data!==undefined&&!me.isError;
+  useEffect(()=>{
+    if(!signedIn)return;
+    const timer=window.setTimeout(preloadScreens,1200);
+    return()=>window.clearTimeout(timer);
+  },[signedIn]);
   // Links from invitation and reset e-mails work with or without a session.
   if(location.pathname==='/reimposta-password')return withFallback(<ResetPassword/>);
   if(me.isLoading)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;

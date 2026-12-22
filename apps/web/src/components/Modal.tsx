@@ -1,6 +1,7 @@
-import { useEffect,useId,useRef,type MouseEvent as ReactMouseEvent,type PointerEvent as ReactPointerEvent,type ReactNode } from 'react';
+import { useEffect,useId,useLayoutEffect,useRef,type MouseEvent as ReactMouseEvent,type PointerEvent as ReactPointerEvent,type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { enterModal,leaveModal } from '../lib/motion';
 import { isEditableElement } from '../lib/viewport';
 
 const focusableSelector='button:not([disabled]),a[href],input:not([type="hidden"]):not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -17,6 +18,12 @@ export function Modal({title,onClose,actions,children,variant='sheet',eyebrow,fo
   const keepOpenAfterKeyboardDismiss=useRef(false);
 
   useEffect(()=>{onCloseRef.current=onClose},[onClose]);
+  useLayoutEffect(()=>{
+    const backdrop=dialogRef.current?.parentElement;
+    if(!backdrop)return;
+    enterModal(backdrop);
+    return()=>leaveModal(backdrop);
+  },[]);
 
   useEffect(()=>{
     const dialog=dialogRef.current;
@@ -36,7 +43,7 @@ export function Modal({title,onClose,actions,children,variant='sheet',eyebrow,fo
 
     const handleKeyDown=(event:KeyboardEvent)=>{
       // Only the topmost dialog reacts when a sheet is open above a drawer.
-      const dialogs=document.querySelectorAll('.modal');
+      const dialogs=document.querySelectorAll('.modal-backdrop:not([data-leaving]) .modal');
       if(dialogs[dialogs.length-1]!==dialog)return;
       if(event.key==='Escape'){
         if(dialog.querySelector('.select-control.open'))return;
