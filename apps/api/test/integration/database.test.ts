@@ -241,6 +241,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
 
     // The administrator sees an invitation until it is used or revoked, never a plain password reset.
     const invitation = async () => (await app.inject({ method: 'GET', url: '/api/admin/users', cookies: admin.cookies })).json().users.find((user: { id: string }) => user.id === target.id).inviteExpiresAt;
+    const { issuePasswordToken } = await import('../../src/services/passwordLinks.js');
     await issuePasswordToken(pool, target.id, 'reset');
     expect(await invitation()).toBeNull();
     const invite = await issuePasswordToken(pool, target.id, 'invite');
