@@ -39,10 +39,11 @@ export function leaveModal(backdrop:HTMLElement):void{
     document.body.append(copy);
     [...copy.querySelectorAll<HTMLElement>('.modal, .drawer-body')].forEach((element,index)=>{element.scrollTop=scrolled[index]??0});
     const sheet=copy.querySelector<HTMLElement>('.modal')!;
-    const away=sheet.classList.contains('drawer')?{translate:'48px 0',opacity:0}:mobileUi()?{translate:'0 100%'}:{translate:'0 12px',opacity:0};
-    const timing={duration:mobileUi()?220:160,easing:'cubic-bezier(0.4, 0, 1, 1)',fill:'forwards'} as const;
+    // Panels slide off whole, only the background clears; a centred card fades.
+    const away=sheet.classList.contains('drawer')?{translate:'calc(100% + 24px) 0'}:mobileUi()?{translate:'0 100%'}:{translate:'0 12px',opacity:0};
+    const timing={duration:mobileUi()?220:180,easing:'cubic-bezier(0.4, 0, 1, 1)',fill:'forwards'} as const;
     sheet.animate([{},away],timing);
-    const fade=copy.animate([{opacity:1},{opacity:0}],timing);
+    const fade=copy.animate([{},{backgroundColor:'transparent',backdropFilter:'none'}],timing);
     fade.onfinish=fade.oncancel=()=>copy.remove();
   });
 }

@@ -48,6 +48,11 @@
 - In locale: `npm run dev`; migrazioni e bootstrap: `npm run migrate -w @worth-split/api` e `npm run bootstrap -w @worth-split/api`.
 - La PWA memorizza soltanto la shell statica. Le API sono `NetworkOnly`: nessuna mutazione finanziaria offline o riconciliazione conflitti nell'MVP.
 
+## Animazioni
+
+- I passaggi sono centralizzati: `lib/motion.ts` (schermate, chiusura e scambio delle finestre, evidenziazione dei selettori) e i `@keyframes` in `components.css`. Le finestre restano semplici: si montano e si smontano, l'uscita è una copia inerte senza id, nome e ruolo. La copia non va mai mostrata mentre l'app è coperta o si blocca con il PIN.
+- Tutto deve restare fermo con «Riduci movimento». Durate tra 150 e 260 ms.
+
 # Contribution checks
 
 Before considering a feature complete, run `npm run check` from the repository root. This runs linting, type checks, tests, and production builds for both workspaces. Fix every failure before handing the feature off.
