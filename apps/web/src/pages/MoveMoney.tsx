@@ -16,6 +16,8 @@ import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
 import { BucketPicker } from '../components/BucketPicker';
+import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
+import { protectedWithdrawals } from '../lib/withdrawal';
 import { TextInputModal } from '../components/TextInputModal';
 
 type Mode='trasferisci'|'distribuisci'|'ribilancia';
@@ -58,6 +60,7 @@ export function TransferPanel({buckets}:{buckets:Bucket[]}){
   const [amount,setAmount]=useState('');
   const [note,setNote]=useState('');
   const [picking,setPicking]=useState<'from'|'to'|null>(null);
+  const [confirming,setConfirming]=useState(false);
   const [error,setError]=useState('');
   const key=useRef(newKey());
   const fromBucket=buckets.find(bucket=>bucket.id===from);
@@ -77,6 +80,7 @@ export function TransferPanel({buckets}:{buckets:Bucket[]}){
     if(!fromBucket||!toBucket||from===to){setError('Scegli due bucket diversi per il trasferimento.');return}
     if(cents<=0n)return;
     if(cents>fromBalance){setError('L’importo supera il saldo del bucket di origine.');return}
+    if(protectedWithdrawals([{bucket:fromBucket,cents}]).length){setConfirming(true);return}
     mutation.mutate();
   }
   if(buckets.length<2)return <div className="empty"><h3>Serve un altro bucket</h3><p>Per trasferire denaro ti servono almeno due bucket.</p></div>;
@@ -94,6 +98,7 @@ export function TransferPanel({buckets}:{buckets:Bucket[]}){
     <div className="flow-spacer"/>
     <button className="btn" disabled={cents<=0n||mutation.isPending}>{mutation.isPending?'Trasferimento…':`Trasferisci ${formatEuro(cents,hidden)}`}</button>
   </form>
+  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} verb="trasferire" confirmLabel="Sì, trasferisci" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
   {picking&&<BucketPicker title={picking==='from'?'Da quale bucket':'Verso quale bucket'} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>{key.current=newKey();if(picking==='from')setFrom(id);else setTo(id)}} onClose={()=>setPicking(null)}/>}
   </>;
 }
@@ -203,6 +208,7 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
   const finish=useFinish();
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
   const [real,setReal]=useState('');
+  const [confirming,setConfirming]=useState(false);
   const [error,setError]=useState('');
   const key=useRef(newKey());
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}),useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}));
@@ -236,11 +242,12 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
     if(!selected.length){setError('Seleziona almeno un bucket.');return}
     if(!hasReal){setError('Inserisci il totale reale.');return}
     if(aligned)return;
+    if(protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change}))).length){setConfirming(true);return}
     mutation.mutate();
   }
   const changes=preview.filter(item=>item.change!==0n);
 
-  return <form className="flow-body" onSubmit={submit}>
+  return <><form className="flow-body" onSubmit={submit}>
     <div className="rebalance-totals">
       <div className="tile"><div className="cap">Nell’app</div><div className="mono rebalance-figure">{formatEuro(appTotal,hidden)}</div></div>
       <label className="tile rebalance-real"><span className="cap">Sul conto</span><span className="rebalance-input"><span className="mono">€</span><input className="mono" aria-label="Totale reale" inputMode="decimal" placeholder="0,00" value={real} onChange={event=>{setReal(sanitizeDecimalInput(event.currentTarget.value));key.current=newKey();setError('')}}/></span></label>
@@ -257,7 +264,9 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
     <div className="flow-spacer"/>
     <p className="flow-note">Nessuna modifica finché non confermi</p>
     <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?'Ribilanciamento…':aligned?'Totale già allineato':'Ribilancia'}</button>
-  </form>;
+  </form>
+  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change})))} confirmLabel="Sì, ribilancia" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
+  </>;
 }
 
 function RebalanceRow({bucket,order,hidden,onToggle,sortable}:{bucket:Bucket;order:number;hidden:boolean;onToggle:(id:string)=>void;sortable?:boolean}){

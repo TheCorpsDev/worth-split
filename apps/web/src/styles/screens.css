@@ -2181,3 +2181,73 @@
 .scroll-anchor {
   scroll-margin-top: 24px;
 }
+
+/* ---------- Bucket protetto da prelievi ---------- */
+.protected-lock {
+  display: inline-block;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 6px;
+  vertical-align: -0.1em;
+  opacity: 0.75;
+}
+.protect-row {
+  align-items: center;
+  gap: 12px;
+  margin-top: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--sf);
+  text-align: left;
+}
+.protect-row .protect-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.protect-row .protect-label > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.protect-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+}
+.protect-row > i {
+  flex: none;
+}
+.withdrawal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.withdrawal-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sf);
+  font-size: 14px;
+}
+
+.bucket-tile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bucket-tile-meta .protected-lock {
+  margin-left: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--mu);
+}

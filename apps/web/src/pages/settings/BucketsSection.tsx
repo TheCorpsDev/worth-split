@@ -1,6 +1,6 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Camera,Check,ImagePlus,Landmark,Pencil,Plus,Trash2,X } from 'lucide-react';
+import { Camera,Check,ImagePlus,Landmark,Lock,Pencil,Plus,Trash2,X } from 'lucide-react';
 import { Link,Navigate,useLocation,useNavigate,useParams } from 'react-router-dom';
 import { api,ApiError } from '../../lib/api';
 import { formatEuro } from '../../lib/money';
@@ -118,6 +118,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const [institution,setInstitution]=useState(bucket?.institution??'');
   const [productType,setProductType]=useState<ProductType|''>(bucket?.productType??'');
   const [logoBackground,setLogoBackground]=useState<LogoBackground>(bucket?.logoBackground??'auto');
+  const [withdrawalProtected,setWithdrawalProtected]=useState(bucket?.withdrawalProtected??false);
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
   const [logoBusy,setLogoBusy]=useState(false);
@@ -169,6 +170,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       accountReference:String(form.get('accountReference')??'').trim()||null,
       ...(logo!==undefined&&{logo}),
       logoBackground,
+      withdrawalProtected,
     });
   }
   const saveError=save.error instanceof ApiError
@@ -189,6 +191,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+      <div className="field"><button type="button" className="switch-row protect-row" role="switch" aria-checked={withdrawalProtected} onClick={()=>setWithdrawalProtected(value=>!value)}><span className="protect-label"><Lock aria-hidden="true"/><span>Proteggi da prelievi<small>Chiede una conferma in più prima di togliere soldi da questo bucket</small></span></span><i aria-hidden="true"/></button></div>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">

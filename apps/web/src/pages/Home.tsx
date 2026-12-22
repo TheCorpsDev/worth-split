@@ -3,7 +3,7 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { DndContext,DragOverlay,KeyboardSensor,PointerSensor,closestCenter,useSensor,useSensors,type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext,arrayMove,rectSortingStrategy,sortableKeyboardCoordinates,useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowRightLeft,Check,Eye,EyeOff,GitFork,GripVertical,Plus,Scale,TrendingDown,TrendingUp,WifiOff,X } from 'lucide-react';
+import { ArrowRightLeft,Check,Eye,EyeOff,GitFork,GripVertical,Lock,Plus,Scale,TrendingDown,TrendingUp,WifiOff,X } from 'lucide-react';
 import { Link,useNavigate } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents,sanitizeDecimalInput } from '../lib/money';
@@ -18,6 +18,8 @@ import { Money } from '../components/Money';
 import { BucketSquare } from '../components/BucketSquare';
 import { bucketLogo } from '../lib/bucketLogo';
 import { BucketPicker } from '../components/BucketPicker';
+import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
+import { protectedWithdrawals } from '../lib/withdrawal';
 import { Sparkline } from '../components/Sparkline';
 import { BrandMark } from '../components/BrandMark';
 
@@ -83,7 +85,7 @@ export function Home(){
       :<div className="bucket-grid">{buckets.map(bucket=>{
         const share=percent(bucket.balanceCents,data.totalCents);
         return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}`}>
-          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
+          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="bucket-tile-meta">{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}<span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
           <PlannedCommitment bucket={bucket} hidden={hidden}/>
         </Link>;
@@ -188,6 +190,7 @@ function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;
   const [to,setTo]=useState(buckets[1]?.id??'');
   const [amount,setAmount]=useState('');
   const [picking,setPicking]=useState<'from'|'to'|null>(null);
+  const [confirming,setConfirming]=useState(false);
   const [error,setError]=useState('');
   const fromBucket=buckets.find(bucket=>bucket.id===from);
   const toBucket=buckets.find(bucket=>bucket.id===to);
@@ -202,6 +205,7 @@ function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;
     setError('');
     if(!fromBucket||!toBucket||from===to){setError('Scegli due bucket diversi.');return}
     if(cents<=0n){setError('Inserisci un importo.');return}
+    if(protectedWithdrawals([{bucket:fromBucket,cents}]).length){setConfirming(true);return}
     mutation.mutate();
   }
   if(buckets.length<2)return <section className="tile s4"><span className="cap">Trasferimento rapido</span><p className="tile-empty">Servono almeno due bucket.</p></section>;
@@ -211,6 +215,7 @@ function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;
     <button type="button" className="pick" onClick={()=>setPicking('to')} aria-label={`A: ${toBucket?.name??'scegli'}`}><i className="dot" style={{background:toBucket?.color}}/><span>{toBucket?.name}</span><span className="mono mu">{toBucket&&formatEuro(toBucket.balanceCents,hidden)}</span></button>
     <div className="quick-row"><label className="pick mono quick-amount"><span>€</span><input aria-label="Importo da trasferire" inputMode="decimal" placeholder="0,00" value={amount} onChange={event=>setAmount(sanitizeDecimalInput(event.currentTarget.value))}/></label><button className="btn sm" disabled={mutation.isPending}>{mutation.isPending?'Invio…':'Invia'}</button></div>
     {error&&<p className="form-error">{error}</p>}
+    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} verb="trasferire" confirmLabel="Sì, trasferisci" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
     {picking&&<BucketPicker title={picking==='from'?'Da quale bucket':'Verso quale bucket'} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>picking==='from'?setFrom(id):setTo(id)} onClose={()=>setPicking(null)}/>}
   </form>;
 }

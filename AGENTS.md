@@ -37,6 +37,11 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## Bucket protetto da prelievi
+
+- `withdrawal_protected` su `buckets` (default `false`) è solo un freno contro gli errori, **non una sicurezza**: il server non lo impone e non cambia saldi, totali o registro. `POST`/`PATCH /api/buckets` lo accettano (assente nelle PATCH = invariato); compare in elenco bucket e dashboard ed è incluso in backup/import (i backup vecchi lo importano come `false`).
+- Il client chiede una conferma in più (`components/WithdrawalConfirm`, regole in `lib/withdrawal.ts`) quando un bucket protetto perde denaro: sottrai o imposta un saldo più basso nel dettaglio, trasferimento (anche rapido in Home) dal bucket, ribilanciamento che lo riduce. Aggiunte, entrate e distribuzioni passano senza conferma. Ogni nuovo punto dell'interfaccia che toglie denaro da un bucket deve usarla. Lucchetto nella tessera e nel dettaglio; interruttore nella scheda Generale dell'editor.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

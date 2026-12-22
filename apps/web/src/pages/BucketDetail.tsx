@@ -1,6 +1,6 @@
 import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { EyeOff,History as HistoryIcon,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
+import { EyeOff,History as HistoryIcon,Lock,MoreHorizontal,PencilLine,Power,Trash2 } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents } from '../lib/money';
@@ -16,6 +16,8 @@ import { Keypad } from '../components/Keypad';
 import { BucketSquare } from '../components/BucketSquare';
 import { Modal } from '../components/Modal';
 import { AdjustForm } from '../components/AdjustForm';
+import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
+import { protectedWithdrawals } from '../lib/withdrawal';
 
 type Mode='add'|'subtract'|'set';
 const modeLabels:Record<Mode,string>={add:'Aggiungi',subtract:'Sottrai',set:'Imposta'};
@@ -39,6 +41,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
   const [sheet,setSheet]=useState<'actions'|'delete'|null>(null);
+  const [confirming,setConfirming]=useState(false);
   const key=useRef(newKey());
   const logo=bucketLogo(bucket);
   const balance=BigInt(bucket.balanceCents);
@@ -60,6 +63,9 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
     event.preventDefault();
     if(unchanged)return;
     if(next<0n){setError('Il saldo non può diventare negativo.');return}
+    // Money leaving a protected bucket needs one more yes.
+    const loss=mode==='subtract'?cents:mode==='set'?balance-next:0n;
+    if(protectedWithdrawals([{bucket,cents:loss}]).length){setConfirming(true);return}
     adjust.mutate();
   }
   const prefix=mode==='add'?'+':mode==='subtract'?'−':'';
@@ -68,7 +74,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   return <><form className="flow bucket-detail" onSubmit={submit}>
     <FlowHeader to="/" title={<span className="cap">Bucket · {typeLabels[bucket.type]}</span>} trailing={<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni: modifica, escludi dal totale, elimina"><MoreHorizontal aria-hidden="true"/></button>}/>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${bucket.color} 74%, #000)`}}>
-      <div className="row-between"><div className="bucket-hero-title">{logo&&<BucketSquare type={bucket.type} color={bucket.color} size={36} logo={logo}/>}<h1>{bucket.name}</h1></div><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
+      <div className="row-between"><div className="bucket-hero-title">{logo&&<BucketSquare type={bucket.type} color={bucket.color} size={36} logo={logo}/>}<h1>{bucket.name}</h1>{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}</div><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
       <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
       {placementLabel(bucket)&&<div className="mono bucket-hero-meta"><span>{placementLabel(bucket)}</span></div>}
@@ -81,6 +87,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
     <div className="flow-spacer"/>
     <button className="btn" disabled={unchanged||adjust.isPending}>{adjust.isPending?'Salvataggio…':`${modeLabels[mode]} ${formatEuro(cents,hidden)}`}</button>
   </form>
+    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket,cents:mode==='subtract'?cents:balance-next}])} confirmLabel={mode==='set'?'Sì, imposta':'Sì, togli'} onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);adjust.mutate()}}/>}
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
       <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`} state={{from:`/bucket/${bucket.id}`}}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
