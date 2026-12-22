@@ -69,7 +69,10 @@ describe('app lock',()=>{
     await waitFor(()=>expect(content()).toBeInTheDocument());
   });
 
-  it('hides the page in the background and locks only after 30 seconds, dropping the data',async()=>{
+  const installed=()=>vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('standalone')}));
+
+  it('locks the installed app after five minutes in the background, dropping the data',async()=>{
+    installed();
     renderApp();
     await waitFor(()=>expect(content()).toBeInTheDocument());
     await savePin('u1','482913');
@@ -78,17 +81,50 @@ describe('app lock',()=>{
 
     show('hidden');
     expect(document.documentElement).toHaveAttribute('data-covered');
-    vi.setSystemTime(Date.now()+29_000);
+    vi.setSystemTime(Date.now()+299_000);
     show('visible');
     expect(document.documentElement).not.toHaveAttribute('data-covered');
     expect(content()).toBeInTheDocument();
 
     show('hidden');
-    vi.setSystemTime(Date.now()+30_000);
+    vi.setSystemTime(Date.now()+300_000);
     show('visible');
     expect(content()).not.toBeInTheDocument();
     expect(screen.getByText('Inserisci il PIN')).toBeInTheDocument();
     expect(client.getQueryData(['dashboard'])).toBeUndefined();
+
+    // Reloading does not get around it.
+    cleanup();
+    renderApp();
+    expect(await screen.findByText('Inserisci il PIN')).toBeInTheDocument();
+  });
+
+  it('never locks a browser tab left in the background, nor on a reload',async()=>{
+    await savePin('u1','482913');
+    renderApp();
+    await screen.findByText('Inserisci il PIN');
+    type('482913');
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+    vi.useFakeTimers({toFake:['Date']});
+    show('hidden');
+    vi.setSystemTime(Date.now()+3_600_000);
+    show('visible');
+    expect(content()).toBeInTheDocument();
+    cleanup();
+    renderApp();
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+  });
+
+  it('opens a second browser tab without the PIN, but not the installed app',async()=>{
+    await savePin('u1','482913');
+    vi.stubGlobal('navigator',Object.assign(Object.create(navigator) as Navigator,{locks:{query:async()=>({held:[{name:'worth-split-unlocked:u1'}]}),request:async()=>undefined}}));
+    renderApp();
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+    cleanup();
+    sessionStorage.clear();
+    installed();
+    renderApp();
+    expect(await screen.findByText('Inserisci il PIN')).toBeInTheDocument();
   });
 
   it('signs out and removes the PIN when it is forgotten; the password then opens the app',async()=>{
@@ -129,6 +165,16 @@ describe('app lock',()=>{
     await act(()=>client.refetchQueries({queryKey:['me']}));
     expect(await screen.findByText('Inserisci il PIN')).toBeInTheDocument();
     expect(content()).not.toBeInTheDocument();
+  });
+
+  it('does not ask the PIN after the password when the app had started offline',async()=>{
+    await savePin('u1','482913');
+    session='offline';
+    renderApp();
+    fireEvent.change(await screen.findByLabelText('Email'),{target:{value:'anna@example.it'}});
+    fireEvent.change(document.querySelector('input[name=password]')!,{target:{value:'una-password'}});
+    fireEvent.click(screen.getByRole('button',{name:'Accedi'}));
+    await waitFor(()=>expect(content()).toBeInTheDocument());
   });
 
   it('does not ask the PIN right after signing in with the password',async()=>{

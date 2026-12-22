@@ -5,7 +5,6 @@
  * in this browser, separately for each account.
  */
 export const PIN_LENGTH=6;
-export const LOCK_AFTER_MS=30_000;
 export const MAX_FAILURES=5;
 /** Pause after the first, second, third and fourth wrong PIN. */
 const WAITS_MS=[2_000,5_000,15_000,30_000];

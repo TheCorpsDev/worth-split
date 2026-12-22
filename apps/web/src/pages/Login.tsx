@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { api,ApiError } from '../lib/api';
 import { clearPinRemoved,pinWasRemoved } from '../lib/pinLock';
+import { markUnlocked } from '../lib/unlocked';
 import { PasswordInput } from '../components/PasswordInput';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { CurrentUser } from '../types';
@@ -33,6 +34,8 @@ export function Login(){
       qc.removeQueries({predicate:query=>query.queryKey[0]!=='me'});
       qc.getMutationCache().clear();
       clearPinRemoved();
+      // The password was just typed: the PIN would ask the same question twice.
+      markUnlocked(result.user.id);
       qc.setQueryData(['me'],result);
     }catch(caught){
       setError(loginErrorMessage(caught));

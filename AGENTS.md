@@ -40,7 +40,7 @@
 ## PIN dell'app
 
 - Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account e per dispositivo: in `localStorage` c'è solo l'impronta PBKDF2 con sale (`apps/web/src/lib/pinLock.ts`), il server non lo conosce. Protegge dall'uso casuale di un telefono sbloccato, non cifra nulla e non resiste a un attacco al dispositivo: non presentarlo come tale.
-- Si chiede quando l'app trova una sessione già aperta e dopo 30 secondi in secondo piano; subito dopo l'accesso con la password no. Da bloccata, `LockScreen` sostituisce tutta l'app e svuota la cache delle query: non montare schermate con importi fuori da quel controllo in `App.tsx`. In secondo piano la pagina è coperta subito (`data-covered`).
+- Quando scatta (`usePinLock`, `lib/unlocked.ts`): aprendo l'app da zero con una sessione attiva; mai dopo l'accesso con la password, né ricaricando. Nel browser non scatta cambiando scheda né aprendone una seconda mentre un'altra è sbloccata (Web Locks); nell'app installata scatta anche dopo 5 minuti in secondo piano e le schede del browser non contano. Il segno di sblocco è in `sessionStorage`: va tolto prima di bloccare. Da bloccata, `LockScreen` sostituisce tutta l'app e svuota la cache delle query: non montare schermate con importi fuori da quel controllo in `App.tsx`. In secondo piano la pagina è coperta subito (`data-covered`).
 - Dopo ogni errore l'attesa cresce; al quinto si esce dall'account. Il PIN si toglie solo dopo che la sessione è stata chiusa davvero (`usePinExit`): senza connessione l'app resta bloccata.
 
 ## Operatività

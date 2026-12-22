@@ -43,7 +43,9 @@ export function SecurityPage({user}:{user:CurrentUser}){
     <div className="sheet-card pin-card">{active?<ShieldCheck aria-hidden="true"/>:<ShieldOff aria-hidden="true"/>}<strong className="grow">{active?'Attivo su questo dispositivo':'Non attivo su questo dispositivo'}</strong></div>
     {done&&<p className="status-message" role="status">{done}</p>}
     <ul className="pin-rules">
-      <li>Si chiede all’apertura e dopo 30 secondi fuori dall’app. Quello che stavi scrivendo e non hai salvato si perde.</li>
+      <li>Si chiede quando apri l’app, non dopo l’accesso con la password.</li>
+      <li>Nell’app installata si chiede anche dopo 5 minuti in secondo piano. Quello che stavi scrivendo e non hai salvato si perde.</li>
+      <li>Nel browser non si chiede passando da una scheda all’altra.</li>
       <li>Dopo 5 errori, o se lo dimentichi, rientri con la password.</li>
       <li>Vale solo su questo dispositivo: gli altri hanno il loro.</li>
     </ul>

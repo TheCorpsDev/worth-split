@@ -35,10 +35,10 @@ export function App(){
     if(!me.isError)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
   },[me.isError,qc]);
-  const {locked,unlock}=usePinLock(me.data?.user.id,me.error instanceof ApiError&&me.error.status===401);
+  const {locked,checking,unlock}=usePinLock(me.data?.user.id,me.error instanceof ApiError&&me.error.status===401);
   // Links from invitation and reset e-mails work with or without a session.
   if(location.pathname==='/reimposta-password')return withFallback(<ResetPassword/>);
-  if(me.isLoading)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;
+  if(me.isLoading||checking)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;
   if(me.isError)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;
   if(me.data!.user.mustChangePassword)return withFallback(<RequiredPasswordChange user={me.data!.user}/>);
   if(locked)return <LockScreen user={me.data!.user} onUnlock={unlock}/>;
