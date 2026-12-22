@@ -18,7 +18,12 @@ export function ProfilePage({user}:{user:CurrentUser}){
   const qc=useQueryClient();
   const mobile=useMobileLayout();
   const [gender,setGender]=useState<CurrentUser['gender']>(user.gender);
+  const [firstName,setFirstName]=useState(user.firstName??'');
+  const [lastName,setLastName]=useState(user.lastName??'');
   const [busy,setBusy]=useState(false);
+  const [saved,setSaved]=useState(false);
+  // Nothing to save, nothing to press: the button also says when it is done, so the page never moves.
+  const changed=firstName.trim()!==(user.firstName??'')||lastName.trim()!==(user.lastName??'')||gender!==user.gender;
   const [message,setMessage]=useState<{text:string;error?:boolean}|null>(null);
   const [photoBusy,setPhotoBusy]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
@@ -45,20 +50,18 @@ export function ProfilePage({user}:{user:CurrentUser}){
 
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    const data=new FormData(event.currentTarget);
-    setBusy(true);setMessage(null);
+    if(!changed)return;
+    setBusy(true);
     try{
       const result=await api<{user:CurrentUser}>('/profile',{method:'PATCH',body:JSON.stringify({
-        firstName:String(data.get('firstName')??''),
-        lastName:String(data.get('lastName')??''),
-        gender,
+        firstName,lastName,gender,
       })});
       qc.setQueryData(['me'],result);
-      setMessage({text:'Profilo aggiornato.'});
+      setMessage(null);setSaved(true);
     }catch{setMessage({text:'Aggiornamento del profilo non riuscito.',error:true})}finally{setBusy(false)}
   }
 
-  return <SettingsPanel cap="Profilo" title={mobile?'Profilo':'Profilo e sicurezza'} footer={<button type="submit" form="profile-form" className="btn" disabled={busy}>{busy?'Salvataggio…':'Salva profilo'}</button>}>
+  return <SettingsPanel title={mobile?'Profilo':'Profilo e sicurezza'} footer={<button type="submit" form="profile-form" className="btn" disabled={busy||!changed} aria-busy={busy}>{saved&&!changed?<><Check aria-hidden="true"/>Salvato</>:'Salva profilo'}</button>}>
     <section className="hero-tile profile-hero">
       <button type="button" className="avatar-button" onClick={()=>fileInput.current?.click()} disabled={photoBusy} aria-label={user.avatarVersion?'Cambia foto profilo':'Aggiungi foto profilo'}>
         <Avatar user={user} className="settings-avatar big"/>
@@ -72,11 +75,12 @@ export function ProfilePage({user}:{user:CurrentUser}){
     </section>
     <form id="profile-form" className="sub-form" onSubmit={save}>
       <div className="grid-2">
-        <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="firstName" defaultValue={user.firstName??''} maxLength={60} autoComplete="given-name"/></span></label>
-        <label className="field"><span className="cap">Cognome</span><span className="input on-surface"><input name="lastName" defaultValue={user.lastName??''} maxLength={60} autoComplete="family-name"/></span></label>
+        <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="firstName" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={60} autoComplete="given-name"/></span></label>
+        <label className="field"><span className="cap">Cognome</span><span className="input on-surface"><input name="lastName" value={lastName} onChange={event=>setLastName(event.target.value)} maxLength={60} autoComplete="family-name"/></span></label>
       </div>
       <div className="field"><label className="cap" htmlFor="profile-email">Email di accesso</label><span className="input locked"><LockKeyhole aria-hidden="true"/><input id="profile-email" value={user.email} disabled aria-describedby="profile-email-note"/></span><small id="profile-email-note" className="field-note">L’email identifica il tuo account: può cambiarla solo un amministratore.</small></div>
       <div className="field"><span className="cap" id="profile-gender">Sesso · facoltativo</span><div className="pills" role="radiogroup" aria-labelledby="profile-gender">{genders.map(option=><button key={option.label} type="button" role="radio" aria-checked={gender===option.value} onClick={()=>setGender(option.value)}>{option.label}</button>)}</div></div>
+      <span className="sr-only" role="status">{saved&&!changed?'Profilo aggiornato.':''}</span>
       {message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>}
     </form>
     {mobile
@@ -86,7 +90,7 @@ export function ProfilePage({user}:{user:CurrentUser}){
 }
 
 export function PasswordPage(){
-  return <SettingsPanel cap="Password" title="Cambia password" back="/impostazioni/profilo" lead="Dopo il cambio verranno chiuse le sessioni aperte sugli altri dispositivi.">
+  return <SettingsPanel title="Cambia password" back="/impostazioni/profilo" lead="Dopo il cambio verranno chiuse le sessioni aperte sugli altri dispositivi.">
     <PasswordForm/>
   </SettingsPanel>;
 }
@@ -120,6 +124,7 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
     }finally{setBusy(false)}
   }
 
+  const button=<button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?'Aggiornamento…':'Aggiorna password'}</button>;
   return <form className={`sub-form${embedded?' tile':' fill'}`} onSubmit={submit} aria-busy={busy}>
     <label className="field"><span className="cap">Password attuale</span><PasswordInput name="currentPassword" autoComplete="current-password" required value={current} onChange={event=>{setCurrent(event.target.value);setError('')}}/></label>
     <label className="field"><span className="cap">Nuova password</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={next} onChange={event=>{setNext(event.target.value);setError('')}}/></label>
@@ -129,6 +134,6 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
     {error&&<p className="form-error" role="alert">{error}</p>}
     {message&&<p className="status-message" role="status">{message}</p>}
     {!embedded&&<div className="flow-spacer"/>}
-    <button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?'Aggiornamento…':'Aggiorna password'}</button>
+    {embedded?button:<div className="flow-foot">{button}</div>}
   </form>;
 }

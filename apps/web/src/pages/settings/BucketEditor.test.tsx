@@ -5,6 +5,8 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Dashboard } from '../../types';
 import { renderPage } from '../../test/renderPage';
+import { shiftMonth } from '../../lib/planned';
+import { monthsFromNow } from '../../lib/updateReminder';
 import { BucketEditorPage } from './BucketsSection';
 
 const bucketId='00000000-0000-4000-8000-000000000001';
@@ -59,7 +61,7 @@ describe('bucket editor',()=>{
   it('offers every bucket type and starts a new bucket in the colour of its type',async()=>{
     renderEditor('/impostazioni/bucket/nuovo');
     const preview=await screen.findByRole('region',{name:'Anteprima del bucket'});
-    for(const label of ['Spese','Risparmio','Obiettivo','Investimento','Pensione','Contanti','Altro'])expect(screen.getByRole('button',{name:label})).toBeVisible();
+    for(const label of ['Spese','Risparmio','Obiettivo','Investimento','Fondo pensione','Contanti','Altro'])expect(screen.getByRole('button',{name:label})).toBeVisible();
 
     fireEvent.click(screen.getByRole('button',{name:'Contanti'}));
     expect(preview.style.background).toContain('rgb(70, 201, 135)');
@@ -68,6 +70,42 @@ describe('bucket editor',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets',expect.objectContaining({method:'POST'})));
     expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'cash',icon:'💶',color:'#46C987'});
+  });
+
+  it('asks for the amount and date of a goal only on a goal bucket, and saves them',async()=>{
+    apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,type:'goal',goalTargetCents:'300050',goalDate:'2027-09-30'}]}):Promise.resolve({}));
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+
+    expect(screen.getByLabelText(/Importo da raggiungere/)).toHaveValue('3000,50');
+    expect(screen.getByRole('button',{name:'Entro il: giovedì 30 settembre 2027'})).toHaveTextContent('30 set 2027');
+    fireEvent.change(screen.getByLabelText(/Importo da raggiungere/),{target:{value:'4000,25'}});
+    fireEvent.click(screen.getByRole('button',{name:/^Entro il:/}));
+    fireEvent.click(screen.getByRole('button',{name:'Togli la data'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body)).toMatchObject({type:'goal',goalTargetCents:'400025',goalDate:null});
+  });
+
+  it('does not show or send goal fields for other types',async()=>{
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    expect(screen.queryByLabelText(/Importo da raggiungere/)).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body)).not.toHaveProperty('goalTargetCents');
+  });
+
+  it('refuses a goal amount of zero on the first tab',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    fireEvent.click(screen.getByRole('button',{name:'Obiettivo'}));
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Vacanze'}});
+    fireEvent.change(screen.getByLabelText(/Importo da raggiungere/),{target:{value:'0'}});
+    fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
+    expect(await screen.findByText(/maggiore di zero/)).toBeVisible();
+    expect(apiMock).not.toHaveBeenCalledWith('/buckets',expect.anything());
   });
 
   it('asks for a name on the first tab instead of failing on a hidden field',async()=>{
@@ -79,5 +117,62 @@ describe('bucket editor',()=>{
     expect(await screen.findByText('Dai un nome al bucket.')).toBeVisible();
     expect(screen.getByRole('tab',{name:'Generale'})).toHaveAttribute('aria-selected','true');
     expect(apiMock).not.toHaveBeenCalledWith('/buckets',expect.anything());
+  });
+
+  const patched=async()=>{
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    return JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body);
+  };
+  const withCalendar=()=>apiMock.mockImplementation((path:string)=>Promise.resolve(path==='/dashboard'
+    ?{...dashboard,buckets:[{...dashboard.buckets[0]!,updateReminder:{everyMonths:3,nextOn:'2027-01-10',dueOn:null}}]}:{}));
+
+  it('proposes a quarterly reminder for a new pension bucket, and drops it if the type changes back',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Nessun promemoria');
+    fireEvent.click(screen.getByRole('button',{name:'Fondo pensione'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Ogni 3 mesi');
+    fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Nessun promemoria');
+    fireEvent.click(screen.getByRole('button',{name:'Fondo pensione'}));
+    // The default is three months ahead; the calendar moves it to the 15th of the following month.
+    fireEvent.click(screen.getByRole('button',{name:/^Prossimo promemoria:/}));
+    fireEvent.click(screen.getByRole('button',{name:'Mese successivo'}));
+    fireEvent.click(screen.getByRole('button',{name:/^\S+ 15 /}));
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Fondo Cometa'}});
+    fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets',expect.objectContaining({method:'POST'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'pension',updateReminder:{everyMonths:3,startOn:`${shiftMonth(monthsFromNow(3).slice(0,7),1)}-15`}});
+  });
+
+  it('does not send the calendar when only something else changes',async()=>{
+    withCalendar();
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    fireEvent.change(await screen.findByLabelText('Nome'),{target:{value:'Conto nuovo'}});
+    expect(screen.getByRole('button',{name:/^Prossimo promemoria:/})).toHaveTextContent('10 gen 2027');
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    expect(await patched()).not.toHaveProperty('updateReminder');
+  });
+
+  it('removes the calendar with null',async()=>{
+    withCalendar();
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    fireEvent.click(await screen.findByRole('button',{name:/Ogni quanto ricordartelo/}));
+    fireEvent.click(screen.getByRole('option',{name:'Nessun promemoria'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    expect((await patched()).updateReminder).toBeNull();
+  });
+
+  it('proposes the reminder for the pension fund product too, and says so there',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    fireEvent.click(screen.getByRole('tab',{name:'Posizione'}));
+    fireEvent.click(screen.getByRole('button',{name:/Tipo di prodotto/}));
+    fireEvent.click(screen.getByRole('option',{name:'Fondo pensione'}));
+    expect(screen.getByText(/Te lo ricordiamo ogni 3 mesi/)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab',{name:'Generale'}));
+    // The type does not undo what the product proposed.
+    fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Ogni 3 mesi');
   });
 });

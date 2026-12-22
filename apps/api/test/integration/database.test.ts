@@ -36,14 +36,15 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
 
   const backup = (operations = 1) => {
     const bucket = (legacyId: string, name: string) => ({
-      legacyId, name, description: null, logoBackground: 'auto', type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
+      legacyId, name, description: null, logoBackground: 'auto', withdrawalProtected: false, goalTargetCents: null, goalDate: null, type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
       color: '#8B5CF6', monthlyTargetCents: null, sortOrder: 0, includeInTotal: true, archivedAt: null, createdAt: timestamp, updatedAt: timestamp,
     });
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
-      buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black',
-        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'pension', archivedAt: timestamp }],
+      buckets: [{ ...bucket(first!, 'Spese'), type: 'goal', goalTargetCents: '300000', goalDate: '2027-09-30', logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black', withdrawalProtected: true,
+        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234',
+        updateReminder: { everyMonths: 3, startOn: '2026-01-31' }, balanceConfirmedAt: timestamp }, { ...bucket(second!, 'Risparmi'), type: 'pension', productType: 'pension_fund', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
@@ -53,7 +54,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
         ],
       })),
       templates: [{ legacyId: randomUUID(), name: 'Mensile', mode: 'percentage', createdAt: timestamp, updatedAt: timestamp,
-        items: [{ bucketLegacyId: first, percentageBasisPoints: 6000, sortOrder: 0 }, { bucketLegacyId: second, percentageBasisPoints: 4000, sortOrder: 1 }] }],
+        items: [{ bucketLegacyId: first, percentageBasisPoints: 6000, receivesRemainder: false, sortOrder: 0 }, { bucketLegacyId: second, percentageBasisPoints: 4000, receivesRemainder: true, sortOrder: 1 }] }],
       plannedExpenses: [{ legacyId: expense, bucketLegacyId: first, name: 'Carburante', description: null, category: 'other', amountCents: '10000',
         amountMode: 'estimated', frequency: 'monthly', dueRule: 'end', dueDay: null, dueDate: null, startMonth: '2026-08-01',
         durationMonths: null, archivedAt: null, createdAt: timestamp, updatedAt: timestamp }],
@@ -64,7 +65,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       plannedExpenseEstimatedTotalVisibility: [{ legacyId: randomUUID(), plannedExpenseLegacyId: expense, effectiveMonth: '2026-08-01',
         includedInEstimatedTotal: false, createdAt: timestamp, updatedAt: timestamp }],
       institutionChecks: [{ institution: 'Poste Italiane', actualBalanceCents: '4800', checkedAt: timestamp }],
-      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], updatedAt: timestamp },
+      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
   };
 
@@ -239,6 +240,16 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await app.inject({ method: 'POST', url: '/api/profile/password', cookies: { worth_session: session }, payload: { currentPassword: 'current-password-1', newPassword: 'personal-password-2' } })).statusCode).toBe(204);
     expect((await redeem(link)).statusCode).toBe(400);
 
+    // The administrator sees an invitation until it is used or revoked, never a plain password reset.
+    const invitation = async () => (await app.inject({ method: 'GET', url: '/api/admin/users', cookies: admin.cookies })).json().users.find((user: { id: string }) => user.id === target.id).inviteExpiresAt;
+    const { issuePasswordToken } = await import('../../src/services/passwordLinks.js');
+    await issuePasswordToken(pool, target.id, 'reset');
+    expect(await invitation()).toBeNull();
+    const invite = await issuePasswordToken(pool, target.id, 'invite');
+    expect(Date.parse(await invitation())).toBeGreaterThan(Date.now());
+    expect((await redeem(invite)).statusCode).toBe(204);
+    expect(await invitation()).toBeNull();
+
     // A link nobody revoked still works: the checks above are not vacuous.
     link = await pendingLink(target.id);
     expect((await redeem(link)).statusCode).toBe(204);
@@ -256,6 +267,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     )).rows[0]!.id;
     const buckets = [await newBucket(owner.id, 'Conto'), await newBucket(owner.id, 'Risparmi'), await newBucket(owner.id, 'Contanti')];
     const strangerBucket = await newBucket(stranger.id, 'Altrui');
+    await pool.query(`UPDATE buckets SET institution='Fineco' WHERE id=$1`, [buckets[0]]);
 
     // Instants just before and after midnight in Rome, around a month end, a year end and both daylight saving changes.
     type Move = { at: string; entries: Array<[number, number]> };
@@ -348,7 +360,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
        )
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
-                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total,
+                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'institution', b.institution,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                   WHERE e.bucket_id=b.id AND o.user_id=$1 AND o.occurred_at >= months.month_start + interval '1 month'
@@ -363,6 +375,9 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const months = trends.json().months as Array<{ month: string; buckets: unknown[]; totalCents: string }>;
     expect(months.length).toBeGreaterThan(30);
     expect(months.map(({ month, buckets: rows }) => ({ month, buckets: rows }))).toEqual(JSON.parse(JSON.stringify(legacyTrends)));
+    // By id: the three buckets share the same position, so their order is not fixed.
+    const institutions = Object.fromEntries((months.at(-1)!.buckets as Array<{ id: string; institution: string | null }>).map((bucket) => [bucket.id, bucket.institution]));
+    expect(institutions).toEqual({ [buckets[0]!]: 'Fineco', [buckets[1]!]: null, [buckets[2]!]: null });
     // The last month ends on today's balances.
     expect(months.at(-1)!.totalCents).toBe(String(running.reduce((sum, value) => sum + value, 0)));
     const noHistory = await app.inject({ method: 'GET', url: '/api/trends', cookies: (await account()).cookies, headers: { 'x-forwarded-for': '10.9.9.8' } });

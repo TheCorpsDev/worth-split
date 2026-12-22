@@ -1,12 +1,12 @@
 import { useMemo,useState,type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check,ChevronLeft,ChevronRight,PencilLine,Plus,WifiOff } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { formatEuro } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { useMobileLayout } from '../lib/useMobileLayout';
-import { byPendingDescending,daysInMonth,dueDayOf,dueDescription,formatMonth,monthName,pendingAmount,plannedSummary,shiftMonth,shortMonth,todayMonth } from '../lib/planned';
+import { asMonth,byPendingDescending,daysInMonth,dueDayOf,dueDescription,formatMonth,monthName,pendingAmount,plannedSummary,shiftMonth,shortMonth,todayMonth } from '../lib/planned';
 import type { Dashboard,PlannedExpense,PlannedExpensesResponse } from '../types';
 import { Money } from '../components/Money';
 import { PlannedExpenseDetails,PlannedExpenseSummary } from '../components/PlannedExpenseDialogs';
@@ -18,7 +18,10 @@ const weekdays=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
 export function PlannedExpenses(){
   const {hidden}=useAmountPrivacy();
   const mobile=useMobileLayout();
-  const [month,setMonth]=useState(todayMonth);
+  // In the address, so coming back from a payment finds the same month.
+  const [searchParams,setSearchParams]=useSearchParams();
+  const month=asMonth(searchParams.get('mese'))||todayMonth();
+  const setMonth=(next:string)=>setSearchParams(next===todayMonth()?{}:{mese:next},{replace:true});
   const [dialog,setDialog]=useState<Dialog>(null);
   const [showPaid,setShowPaid]=useState(false);
   const planned=useQuery({queryKey:['planned-expenses',month],queryFn:({signal})=>api<PlannedExpensesResponse>(`/planned-expenses?${new URLSearchParams({month})}`,{signal})});
@@ -39,7 +42,7 @@ export function PlannedExpenses(){
     {!mobile&&dashboard.data&&<div className="row-between mono planned-hero-foot"><button type="button" onClick={()=>setDialog({kind:'summary',summary:'actual'})} aria-label={`Registrato ${formatEuro(summary.actual,hidden)}`}>Registrato {formatEuro(summary.actual,hidden)}</button><span>Dopo {formatEuro(BigInt(dashboard.data.totalCents)-summary.pending,hidden)}</span></div>}
   </section>;
   const openList=open.length===0
-    ?<div className="empty"><h3>Nessuna spesa da pagare</h3><p>Aggiungi abbonamenti, rate o stime per vedere qui cosa resta da pagare.</p><Link className="btn sm" to="/previsioni/nuova">Nuova spesa</Link></div>
+    ?<div className="empty"><h3>Nessuna spesa da pagare</h3><p>Aggiungi abbonamenti, rate o stime per vedere qui cosa resta da pagare.</p><Link className="btn sm" to={`/previsioni/nuova?mese=${month}`}>Nuova spesa</Link></div>
     :<div className="ex-list">{open.map(expense=><ExpenseRow key={expense.id} expense={expense} hidden={hidden} onDetails={()=>setDialog({kind:'details',expense})} payTo={payLink(expense)}/>)}</div>;
   const paidList=summary.completed.length>0&&(showPaid||!mobile)&&<section aria-label="Spese pagate"><div className="row-between section-row"><span className="cap">Pagate · {summary.completed.length}</span></div><div className="ex-list">{summary.completed.map(expense=><ExpenseRow key={expense.id} expense={expense} hidden={hidden} onDetails={()=>setDialog({kind:'details',expense})}/>)}</div></section>;
   const loading=planned.isLoading?<div className="skeleton card"/>:planned.isError?<div className="state"><WifiOff/><h2>Impossibile caricare le previsioni</h2><p>Controlla la connessione e riprova.</p><button className="primary" onClick={()=>void planned.refetch()}>Riprova</button></div>:null;
@@ -72,7 +75,7 @@ export function PlannedExpenses(){
 
   return <div className="screen planned planned-desktop">
     <header className="desk-head">
-      <div className="desk-head-title"><h1>Previsioni</h1><div className="month-pill mono"><button type="button" onClick={()=>setMonth(value=>shiftMonth(value,-1))} aria-label="Mese precedente"><ChevronLeft aria-hidden="true"/></button><span>{formatMonth(month)}</span><button type="button" onClick={()=>setMonth(value=>shiftMonth(value,1))} aria-label="Mese successivo"><ChevronRight aria-hidden="true"/></button></div>{month!==currentMonth&&<button type="button" className="chip" onClick={()=>setMonth(currentMonth)}>Oggi</button>}</div>
+      <div className="desk-head-title"><h1>Previsioni</h1><div className="month-pill mono"><button type="button" onClick={()=>setMonth(shiftMonth(month,-1))} aria-label="Mese precedente"><ChevronLeft aria-hidden="true"/></button><span>{formatMonth(month)}</span><button type="button" onClick={()=>setMonth(shiftMonth(month,1))} aria-label="Mese successivo"><ChevronRight aria-hidden="true"/></button></div>{month!==currentMonth&&<button type="button" className="chip" onClick={()=>setMonth(currentMonth)}>Oggi</button>}</div>
       <Link className="btn sm" to={`/previsioni/nuova?mese=${month}`}><Plus aria-hidden="true"/>Nuova spesa</Link>
     </header>
     {loading??<div className="planned-layout">

@@ -35,7 +35,11 @@ export type AdminMailOptions = { mailer: Mailer; appOrigin: string };
 
 export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOptions = { mailer: disabledMailer, appOrigin: '' }): void {
   app.get('/api/admin/users', { preHandler: requireAdmin }, async () => ({
-    users: (await pool.query(`SELECT ${userFields} FROM users ORDER BY created_at,id`)).rows,
+    // The pending invitation tells who has not activated the account yet; it is deleted when used.
+    users: (await pool.query(
+      `SELECT ${userFields},(SELECT max(t.expires_at) FROM password_tokens t WHERE t.user_id=users.id AND t.purpose='invite') AS "inviteExpiresAt"
+         FROM users ORDER BY created_at,id`,
+    )).rows,
   }));
 
   app.post('/api/admin/users', {

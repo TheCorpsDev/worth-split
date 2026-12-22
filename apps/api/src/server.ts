@@ -3,7 +3,7 @@ import { loadConfig } from './config.js';
 import { pool } from './db/pool.js';
 
 const config = loadConfig();
-const app = await buildApp(config);
+const app = await buildApp(config, { reminders: true });
 const shutdown = async () => { await app.close(); await pool.end(); process.exit(0); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

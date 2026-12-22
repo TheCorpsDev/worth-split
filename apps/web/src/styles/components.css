@@ -270,6 +270,7 @@
 
 /* ---------- Pills, chips, tabs ---------- */
 .pills {
+  isolation: isolate;
   display: flex;
   gap: 6px;
   padding: 4px;
@@ -278,6 +279,8 @@
 }
 .pills > a,
 .pills > button {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   align-items: center;
@@ -296,8 +299,21 @@
 .pills > [aria-selected="true"],
 .pills > [aria-checked="true"],
 .pills > [aria-pressed="true"] {
-  background: var(--ink);
+  z-index: 0;
   color: var(--bg);
+}
+/* The highlight is a layer of its own, so it can slide from one option to the other. */
+.pills > .on::before,
+.pills > [aria-selected="true"]::before,
+.pills > [aria-checked="true"]::before,
+.pills > [aria-pressed="true"]::before,
+.nav-link.active::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  content: "";
 }
 .pills.mono-pills > button {
   min-height: 34px;
@@ -676,6 +692,8 @@ input[type="radio"] {
 }
 .select-options {
   position: absolute;
+  transform-origin: top;
+  animation: menu-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 60;
   top: calc(100% + 7px);
   right: 0;
@@ -719,6 +737,108 @@ input[type="radio"] {
 }
 .select-options button.disabled {
   opacity: 0.4;
+}
+
+/* ---------- Calendar ---------- */
+.date-trigger {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+.date-trigger > span:last-of-type {
+  flex: 1;
+}
+.date-trigger .date-caption + span {
+  text-align: right;
+}
+.date-trigger svg {
+  color: var(--mu);
+}
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.calendar-head {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  font-size: 17px;
+  text-align: center;
+}
+.calendar-head .ib,
+.calendar-title {
+  background: var(--bg);
+}
+.calendar-title {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.calendar-title svg {
+  width: 16px;
+  height: 16px;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+.calendar-grid.days {
+  grid-auto-rows: 42px;
+}
+.calendar-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 56px;
+  gap: 6px;
+}
+.calendar-grid button,
+.calendar-months button {
+  border: 2px solid transparent;
+  border-radius: 14px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-months button {
+  background: var(--bg);
+}
+.calendar button.today {
+  border-color: var(--ln2);
+}
+.calendar button[aria-pressed="true"] {
+  border-color: var(--ac);
+  background: var(--ac);
+  color: var(--aci);
+}
+.calendar button:disabled {
+  opacity: 0.3;
+}
+.calendar-actions {
+  display: flex;
+  justify-content: space-between;
+  min-height: 36px;
+  margin-top: 6px;
+}
+.calendar-actions > :last-child {
+  margin-left: auto;
+}
+@media (hover: hover) {
+  .calendar-grid button:not(:disabled, [aria-pressed="true"]):hover {
+    background: var(--bg);
+  }
 }
 
 /* ---------- Amount entry ---------- */
@@ -809,6 +929,55 @@ input[type="radio"] {
 .flow-spacer {
   flex: 1;
 }
+.flow-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/*
+ * On phones the final buttons of a page or a sheet stay at the bottom of the
+ * screen while the content scrolls under them. They take over the bottom
+ * padding of their container, so at the end of the scroll nothing moves. With
+ * the keyboard open they go back to the end of the content, or they would cover
+ * the field being typed in; fields driven by our own keypad open no keyboard.
+ */
+:root[data-mobile-ui="true"] .flow-foot,
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
+  --foot-pad: max(24px, env(safe-area-inset-bottom));
+  --foot-bg: var(--bg);
+  position: sticky;
+  z-index: 4;
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--foot-pad));
+  padding-bottom: var(--foot-pad);
+  background: var(--foot-bg);
+  /* Covers the side gutters too, without touching the layout. */
+  box-shadow: -16px 0 var(--foot-bg), 16px 0 var(--foot-bg);
+}
+/* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
+:root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions, .flow-foot) {
+  padding-bottom: 0;
+}
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
+  --foot-pad: max(18px, env(safe-area-inset-bottom));
+  --foot-bg: var(--sf);
+  margin-bottom: 0;
+}
+:root[data-mobile-ui="true"] .flow-foot::before,
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot)::before {
+  content: "";
+  position: absolute;
+  right: -16px;
+  bottom: 100%;
+  left: -16px;
+  height: 12px;
+  background: linear-gradient(transparent, var(--foot-bg));
+  pointer-events: none;
+}
+:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .flow-foot,
+:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
+  position: relative;
+}
 
 /* ---------- Navigation ---------- */
 .app-nav {
@@ -823,6 +992,7 @@ input[type="radio"] {
   display: none;
 }
 .nav-links {
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -833,6 +1003,8 @@ input[type="radio"] {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
 }
 .nav-link {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -853,14 +1025,19 @@ input[type="radio"] {
   display: none;
 }
 .nav-link.active {
+  z-index: 0;
   padding: 0 16px;
-  background: var(--ac);
   color: var(--aci);
+}
+.nav-link.active::before {
+  background: var(--ac);
 }
 .nav-link.active span {
   display: inline;
 }
 .app-shell main {
+  /* A screen sliding in must not make the page scroll sideways. */
+  overflow-x: clip;
   min-height: 100dvh;
   padding-bottom: calc(100px + env(safe-area-inset-bottom));
 }
@@ -951,6 +1128,33 @@ input[type="radio"] {
 @keyframes fade-in {
   from {
     opacity: 0;
+  }
+}
+.modal-backdrop[data-leaving] {
+  pointer-events: none;
+}
+.modal-backdrop:is([data-leaving], [data-swap]),
+.modal-backdrop[data-leaving] .modal {
+  animation: none !important;
+}
+.modal-backdrop[data-swap] .modal {
+  animation: swap-in 0.18s ease !important;
+}
+@keyframes swap-in {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
   }
 }
 @keyframes sheet-in {
@@ -1056,7 +1260,10 @@ input[type="radio"] {
   border-radius: 24px;
   background: linear-gradient(90deg, var(--sf), var(--sf2), var(--sf));
   background-size: 200% 100%;
-  animation: skeleton 1.3s ease-in-out infinite;
+  /* Shown only when loading takes longer than a blink. */
+  animation:
+    skeleton 1.3s ease-in-out infinite,
+    fade-in 0.2s ease 0.12s backwards;
 }
 .skeleton.hero {
   height: 190px;
@@ -1135,6 +1342,8 @@ input[type="radio"] {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* Centred with left: 50%, it would otherwise get only half of the screen. */
+  width: max-content;
   max-width: calc(100vw - 24px);
   padding: 6px 6px 6px 14px;
   border-radius: 999px;
@@ -1285,4 +1494,15 @@ input[type="radio"] {
   width: 100%;
   height: 100%;
   border-radius: inherit;
+}
+
+/* Everything that can be pressed gives a little under the finger. */
+:where(.ib, .icon-button, .chip, .qa, .option, .option-tile, .sheet-option, .settings-tile-main, .month-chip, .small-action, .text-btn, .nav-link, .pick, .home-due) {
+  transition: scale 0.15s ease;
+}
+:where(.ib, .icon-button, .chip, .qa, .option-tile, .settings-tile-main, .month-chip, .small-action, .text-btn, .nav-link):active:not(:disabled) {
+  scale: 0.95;
+}
+:where(.option, .sheet-option, .pick, .home-due):active:not(:disabled) {
+  scale: 0.985;
 }

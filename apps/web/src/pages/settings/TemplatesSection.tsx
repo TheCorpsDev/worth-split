@@ -1,18 +1,20 @@
 import { useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { LayoutTemplate,Pencil,Plus,Split,Trash2 } from 'lucide-react';
-import { Link,Navigate,useNavigate,useParams } from 'react-router-dom';
+import { LayoutTemplate,Pencil,Plus,Split,Trash2,TriangleAlert } from 'lucide-react';
+import { Link,Navigate,useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { formatEuro,normalizePercentageInput,safeCents,sanitizeDecimalInput } from '../../lib/money';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
-import { formatPercentage,percentageToBasisPoints,templateInputs,templateShares,templateTotalCents,type DistributionTemplate,type TemplateMode } from '../../lib/templates';
+import { formatPercentage,percentageToBasisPoints,remainderTarget,templateInputs,templateShares,templateTotalCents,unavailableBuckets,type DistributionTemplate,type TemplateMode } from '../../lib/templates';
 import { Modal } from '../../components/Modal';
+import { RemainderPicker } from '../../components/RemainderPicker';
 import type { Bucket,Dashboard } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
 
 const LIST_PATH='/impostazioni/template';
-type TemplateItemInput={bucketId:string;amountCents?:string;percentageBasisPoints?:number};
+type TemplateItemInput={bucketId:string;amountCents?:string;percentageBasisPoints?:number;receivesRemainder?:boolean};
 
 function useTemplates(){
   return useQuery({queryKey:['templates'],queryFn:({signal})=>api<{templates:DistributionTemplate[]}>('/templates',{signal})});
@@ -31,7 +33,7 @@ export function TemplatesPage(){
   const list=templates.data?.templates??[];
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo template':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuovo template'}</Link>;
 
-  return <SettingsPanel cap="Template" title="Template" lead="Ripartizioni salvate da applicare in un tocco quando distribuisci un’entrata." action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">I template non modificano le distribuzioni già registrate.</span>{newLink}</>}>
+  return <SettingsPanel title="Template" lead="Ripartizioni salvate da applicare in un tocco quando distribuisci un’entrata." action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">I template non modificano le distribuzioni già registrate.</span>{newLink}</>}>
     {templates.isLoading?<div className="skeleton card"/>:templates.isError?<p className="form-error">Impossibile caricare i template.</p>:list.length===0?<div className="empty"><span className="empty-icon"><LayoutTemplate/></span><h3>Nessun template</h3><p>Salva una ripartizione ricorrente per riutilizzarla velocemente.</p><Link className="btn sm" to={`${LIST_PATH}/nuovo`}>Crea template</Link></div>
       :<div className="template-list">{list.map(template=>{
         const shares=templateShares(template,buckets);
@@ -76,7 +78,7 @@ export function TemplateEditorPage(){
   const templates=useTemplates();
   const dashboard=useDashboard();
   const title=id?'Modifica template':'Nuovo template';
-  if(dashboard.isLoading||(id&&templates.isLoading))return <SettingsPanel cap={id?'Template · Modifica':'Template · Nuovo'} title={title} back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
+  if(dashboard.isLoading||(id&&templates.isLoading))return <SettingsPanel section="Template" title={title} back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
   const template=id?templates.data?.templates.find(item=>item.id===id):undefined;
   if(id&&!template)return <Navigate to={LIST_PATH} replace/>;
   return <TemplateEditor key={id??'new'} template={template} buckets={dashboard.data?.buckets??[]}/>;
@@ -85,11 +87,13 @@ export function TemplateEditorPage(){
 function TemplateEditor({template,buckets}:{template?:DistributionTemplate;buckets:Bucket[]}){
   const {hidden}=useAmountPrivacy();
   const qc=useQueryClient();
-  const navigate=useNavigate();
+  const goBack=useGoBack(LIST_PATH);
   const [name,setName]=useState(template?.name??'');
   const [mode,setMode]=useState<TemplateMode>(template?.mode??'percentage');
   const [values,setValues]=useState<Record<string,string>>(()=>template?templateInputs(template):{});
+  const [remainderId,setRemainderId]=useState<string|null>(()=>template?.items.find(item=>item.receivesRemainder)?.bucketId??null);
   const [error,setError]=useState('');
+  const missing=template?unavailableBuckets(template,buckets):[];
   const items=buckets.flatMap<TemplateItemInput>(bucket=>{
     const value=values[bucket.id]??'';
     if(mode==='fixed'){const amount=safeCents(value);return amount>0n?[{bucketId:bucket.id,amountCents:amount.toString()}]:[]}
@@ -97,20 +101,21 @@ function TemplateEditor({template,buckets}:{template?:DistributionTemplate;bucke
     return percentageBasisPoints>0?[{bucketId:bucket.id,percentageBasisPoints}]:[];
   });
   const percentageTotal=items.reduce((sum,item)=>sum+(item.percentageBasisPoints??0),0);
+  const remainderBucketId=mode==='percentage'?remainderTarget(items.map(item=>({id:item.bucketId,basisPoints:item.percentageBasisPoints??0})),remainderId):null;
   const fixedTotal=items.reduce((sum,item)=>sum+BigInt(item.amountCents??'0'),0n);
   const weightOf=(item:TemplateItemInput)=>mode==='percentage'?item.percentageBasisPoints??0:Number(BigInt(item.amountCents??'0'));
   const colors=new Map(buckets.map(bucket=>[bucket.id,bucket.color]));
   const filled=new Set(items.map(item=>item.bucketId));
   const save=useMutation({
     mutationFn:()=>{
-      const body=JSON.stringify({name:name.trim(),mode,items});
+      const body=JSON.stringify({name:name.trim(),mode,items:items.map(item=>item.bucketId===remainderBucketId?{...item,receivesRemainder:true}:item)});
       return template?api(`/templates/${template.id}`,{method:'PUT',body}):api('/templates',{method:'POST',body});
     },
-    onSuccess:()=>{void qc.invalidateQueries({queryKey:['templates']});navigate(LIST_PATH)},
+    onSuccess:()=>{void qc.invalidateQueries({queryKey:['templates']});goBack()},
   });
 
   function change(bucketId:string,value:string){setValues(current=>({...current,[bucketId]:sanitizeDecimalInput(value)}));setError('')}
-  function changeMode(next:TemplateMode){if(next===mode)return;setMode(next);setValues({});setError('')}
+  function changeMode(next:TemplateMode){if(next===mode)return;setMode(next);setValues({});setRemainderId(null);setError('')}
   function submit(event:FormEvent){
     event.preventDefault();
     if(!name.trim()){setError('Inserisci un nome per il template.');return}
@@ -120,11 +125,13 @@ function TemplateEditor({template,buckets}:{template?:DistributionTemplate;bucke
   }
 
   const complete=mode==='percentage'?percentageTotal===10000:fixedTotal>0n;
-  return <SettingsPanel cap={template?'Template · Modifica':'Template · Nuovo'} title={template?'Modifica template':'Nuovo template'} back={LIST_PATH} closeIcon footer={<button type="submit" form="template-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':'Salva template'}</button>}>
+  return <SettingsPanel section="Template" title={template?'Modifica template':'Nuovo template'} back={LIST_PATH} closeIcon footer={<button type="submit" form="template-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':'Salva template'}</button>}>
     <form id="template-form" className="sub-form" onSubmit={submit}>
       <label className="field"><span className="cap">Nome template</span><span className="input on-surface"><input value={name} onChange={event=>{setName(event.target.value);setError('')}} placeholder="Es. Stipendio" maxLength={60} required enterKeyHint="next"/></span></label>
       <div className="field"><span className="cap" id="template-mode">Tipo di ripartizione</span><div className="pills" role="radiogroup" aria-labelledby="template-mode"><button type="button" role="radio" aria-checked={mode==='fixed'} onClick={()=>changeMode('fixed')}>Importi fissi</button><button type="button" role="radio" aria-checked={mode==='percentage'} onClick={()=>changeMode('percentage')}>Percentuali</button></div></div>
+      {missing.length>0&&<p className="notice est" role="status"><TriangleAlert aria-hidden="true"/>Questo template include {missing.length===1?'un bucket non più attivo':'bucket non più attivi'} ({missing.join(', ')}): la quota non è più applicata. Riparti la percentuale tra i bucket attivi e salva.</p>}
       <span className="share-bar tall" aria-hidden="true">{items.map(item=><i key={item.bucketId} style={{flex:weightOf(item),background:colors.get(item.bucketId)}}/>)}</span>
+      {mode==='percentage'&&<RemainderPicker buckets={buckets.filter(bucket=>filled.has(bucket.id))} value={remainderBucketId} onChange={setRemainderId}/>}
       {buckets.length===0?<p className="sub-note">Crea prima almeno un bucket.</p>:<div className="template-rows">{buckets.map((bucket,index)=>{
         const value=values[bucket.id]??'';
         return <label key={bucket.id} className={`template-row${filled.has(bucket.id)?'':' zero'}`}>

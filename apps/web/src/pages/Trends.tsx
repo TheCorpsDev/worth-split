@@ -6,6 +6,7 @@ import { formatEuro } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import { formatMonth,shortMonth } from '../lib/planned';
+import { composition as splitMonth,groupings,institutionColors,type Grouping } from '../lib/composition';
 import type { TrendMonth } from '../types';
 import { Money } from '../components/Money';
 
@@ -18,6 +19,7 @@ function percentChange(from:bigint,to:bigint){
   return Number((to-from)*1000n/from)/10;
 }
 function formatPercent(value:number){return `${value>=0?'+':'−'}${Math.abs(value).toLocaleString('it-IT',{maximumFractionDigits:1})}%`}
+const formatShare=(share:number)=>`${share.toLocaleString('it-IT',{maximumFractionDigits:1})}%`;
 function compactThousands(cents:bigint){return `${(Number(cents/100n)/1000).toLocaleString('it-IT',{maximumFractionDigits:1})}k`}
 
 export function Trends(){
@@ -27,6 +29,7 @@ export function Trends(){
   const months=data?.months??emptyMonths;
   const [range,setRange]=useState<Range>('12');
   const [selected,setSelected]=useState('');
+  const [grouping,setGrouping]=useState<Grouping>('bucket');
   // The visible window always ends on the latest month: picking a bar only moves the detail,
   // it never hides the months around it.
   const start=Math.max(0,months.length-(range==='all'?months.length:Number(range)));
@@ -53,17 +56,12 @@ export function Trends(){
     const floor=min>0n?min-(max-min)/3n:0n;
     const span=max-floor>0n?max-floor:1n;
     const bars=visibleMonths.map((month,index)=>({month,height:Math.max(3,Number((values[index]!-floor)*1000n/span)/10)}));
-    const previousBalances=new Map(previous?.buckets.map(bucket=>[bucket.id,BigInt(bucket.balanceCents)])??[]);
-    const included=active.buckets.filter(bucket=>bucket.includeInTotal);
-    const includedTotal=included.reduce((sum,bucket)=>sum+BigInt(bucket.balanceCents),0n);
-    const composition=included.map(bucket=>{
-      const balance=BigInt(bucket.balanceCents);
-      const before=previousBalances.get(bucket.id);
-      return {bucket,balance,share:includedTotal>0n?Number(balance*1000n/includedTotal)/10:0,delta:before===undefined?null:balance-before};
-    }).sort((a,b)=>b.balance>a.balance?1:b.balance<a.balance?-1:0);
     const spanMonths=periodMonths.length;
-    return {visibleMonths,previous,monthChange,periodChange,periodPercent:percentChange(BigInt(first.totalCents),activeTotal),best,bars,composition,spanMonths,averageChange:spanMonths>1?periodChange/BigInt(spanMonths-1):null};
+    return {visibleMonths,previous,monthChange,periodChange,periodPercent:percentChange(BigInt(first.totalCents),activeTotal),best,bars,spanMonths,averageChange:spanMonths>1?periodChange/BigInt(spanMonths-1):null};
   },[active,activeIndex,months,start]);
+  // Every active bucket is in the latest month, so the colours hold for all of them.
+  const colors=useMemo(()=>institutionColors(months[months.length-1]?.buckets??[]),[months]);
+  const parts=useMemo(()=>active?splitMonth(active,months[activeIndex-1],grouping,colors):[],[active,activeIndex,months,grouping,colors]);
 
   const header=<header className={mobile?'screen-head':'desk-head'}><h1>Andamento</h1><div className="pills mono-pills" role="group" aria-label="Periodo">{ranges.map(item=><button key={item.value} type="button" aria-pressed={range===item.value} onClick={()=>setRange(item.value)}>{item.label}</button>)}</div></header>;
   if(isLoading)return <div className="screen">{header}<div className="skeleton card"/></div>;
@@ -80,15 +78,18 @@ export function Trends(){
     </div>
     <div className="trend-labels mono">{view.visibleMonths.map(month=><span key={month.month}>{mobile?shortMonth(month.month).charAt(0):shortMonth(month.month)}</span>)}</div>
   </>;
+  const stackBar=<div className={mobile?'stack-bar':'stack-bar comp-stack'} aria-hidden="true">{parts.map(item=><span key={item.key} style={{flex:item.share,background:item.color}} title={`${item.name}: ${formatShare(item.share)}`}/>)}</div>;
   const composition=<section className={mobile?'tile':'tile s12'} aria-label="Composizione del patrimonio">
-    <div className={mobile?'':'row-between'}><span className="cap">{mobile?'Composizione · variazione mese':'Bucket · composizione e variazione'}</span>{!mobile&&<div className="stack-bar narrow">{view.composition.map(item=><span key={item.bucket.id} style={{flex:item.share,background:item.bucket.color}}/>)}</div>}</div>
-    {mobile&&<div className="stack-bar">{view.composition.map(item=><span key={item.bucket.id} style={{flex:item.share,background:item.bucket.color}}/>)}</div>}
-    <div className="comp-rows">{view.composition.map(item=><div key={item.bucket.id} className="comp-row">
-      <span className="comp-name"><i className="dot" style={{background:item.bucket.color}}/>{item.bucket.name}</span>
-      {!mobile&&<span className="comp-bar"><span style={{width:`${item.share}%`,background:item.bucket.color}}/></span>}
-      {mobile?<span className="mono mu">{item.share.toLocaleString('it-IT',{maximumFractionDigits:1})}%</span>:<span className="mono comp-value">{formatEuro(item.balance,hidden)}</span>}
+    <div className="comp-head"><span className="cap">{mobile?'Composizione · variazione mese':'Composizione e variazione'}</span><div className="pills mono-pills" role="group" aria-label="Raggruppa per">{groupings.map(item=><button key={item.value} type="button" aria-pressed={grouping===item.value} onClick={()=>setGrouping(item.value)}>{item.label}</button>)}</div></div>
+    {stackBar}
+    <div className="comp-rows">{parts.map(item=><div key={item.key} className="comp-row">
+      <span className="comp-name"><i className="dot" style={{background:item.color}}/>{item.name}</span>
+      {!mobile&&<span className="comp-bar" aria-hidden="true"><span style={{width:`${item.share}%`,background:item.color}}/></span>}
+      <span className="mono mu comp-share">{formatShare(item.share)}</span>
+      {!mobile&&<span className="mono comp-value">{formatEuro(item.balance,hidden)}</span>}
       <span className={`mono comp-delta ${changeTone(item.delta)}`}>{item.delta===null?'—':formatEuro(item.delta,hidden,{sign:true})}</span>
     </div>)}</div>
+    {grouping==='institution'&&colors.size===0&&<p className="comp-note">Nessun bucket ha un istituto. Puoi sceglierlo in Modifica bucket, scheda Posizione.</p>}
   </section>;
   const prevLabel=view.previous?`vs ${shortMonth(view.previous.month).toLowerCase()}`:'vs mese prima';
 

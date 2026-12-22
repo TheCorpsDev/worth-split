@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 
 export const PRODUCT_TYPES = [
-  'current_account', 'savings_account', 'deposit_account', 'postal_savings', 'investment_account', 'prepaid_card', 'cash', 'other',
+  'current_account', 'savings_account', 'deposit_account', 'postal_savings', 'investment_account', 'pension_fund', 'prepaid_card', 'cash', 'other',
 ] as const;
 export type ProductType = (typeof PRODUCT_TYPES)[number];
 

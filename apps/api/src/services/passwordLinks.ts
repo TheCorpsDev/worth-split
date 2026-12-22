@@ -24,29 +24,41 @@ export async function issuePasswordToken(client: Pick<PoolClient, 'query'>, user
 // it cannot end up in proxy access logs or in a Referer header.
 export const passwordLink = (appOrigin: string, token: string) => `${appOrigin.replace(/\/+$/, '')}/reimposta-password#token=${token}`;
 
-type Recipient = { email: string; firstName: string | null };
+export type Recipient = { email: string; firstName: string | null };
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${recipient.firstName},` : 'Ciao,';
+export const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${recipient.firstName},` : 'Ciao,';
 
-function layout(title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string): string {
+// The logo is fetched from the application itself, so it only shows when the
+// public address is known (set once at start-up).
+let brandOrigin: string | undefined;
+export function setEmailBrandOrigin(origin: string | undefined): void { brandOrigin = origin?.replace(/\/+$/, ''); }
+
+// The app icon, with no lettering. Without a known public address there is nothing to fetch it from.
+const brandHeader = () => brandOrigin
+  ? `<p style="margin:0 0 24px"><img src="${escapeHtml(brandOrigin)}/branding/logo-192.png" width="48" height="48" alt="WorthSplit" style="display:block;border:0;border-radius:12px"></p>`
+  : '';
+
+type MessageOptions = { /** Show the link as text under the button; useless when the link is just the app address. */ fallbackLink?: boolean };
+
+function layout(title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options: MessageOptions = {}): string {
   const body = paragraphs.map((text) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155">${escapeHtml(text)}</p>`).join('');
+  const fallback = options.fallbackLink === false ? '' : `
+       <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#64748b">Se il pulsante non funziona, copia questo link nel browser:<br><span style="word-break:break-all">${escapeHtml(action?.url ?? '')}</span></p>`;
   const button = action
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px">${escapeHtml(action.label)}</a></p>
-       <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#64748b">Se il pulsante non funziona, copia questo link nel browser:<br><span style="word-break:break-all">${escapeHtml(action.url)}</span></p>`
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px">${escapeHtml(action.label)}</a></p>${fallback}`
     : '';
   const note = footer ? `<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#94a3b8">${escapeHtml(footer)}</p>` : '';
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:32px 16px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
 <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
-<p style="margin:0 0 24px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b">Worth Split</p>
-<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escapeHtml(title)}</h1>${body}${button}${note}
+${brandHeader()}<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escapeHtml(title)}</h1>${body}${button}${note}
 </div></body></html>`;
 }
 
-function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string): MailMessage {
+export function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
   const text = [...paragraphs, ...(action ? [`${action.label}: ${action.url}`] : []), ...(footer ? [footer] : [])].join('\n\n');
-  return { to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer) };
+  return { to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer, options) };
 }
 
 export const inviteEmail = (recipient: Recipient, url: string) => message(

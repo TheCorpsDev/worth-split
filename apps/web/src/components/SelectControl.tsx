@@ -40,7 +40,8 @@ export function SelectControl({name,options,value,defaultValue,placeholder='Sele
   useEffect(()=>{
     function close(){setOpen(false);setMenuLayout(null)}
     function outside(event:PointerEvent){if(!root.current?.contains(event.target as Node))close()}
-    function escape(event:KeyboardEvent){if(event.key==='Escape')close()}
+    // Marked as handled, so the dialog around it stays open.
+    function escape(event:KeyboardEvent){if(event.key!=='Escape')return;if(root.current?.classList.contains('open'))event.preventDefault();close()}
     document.addEventListener('pointerdown',outside);
     document.addEventListener('keydown',escape);
     return()=>{

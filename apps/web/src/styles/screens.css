@@ -13,6 +13,18 @@
   gap: 12px;
   padding: 0 4px;
 }
+.head-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+/* With the back button next to it, the title leaves room for the actions. */
+.screen-head .head-title .ib + h1 {
+  overflow: hidden;
+  font-size: 24px;
+  text-overflow: ellipsis;
+}
 .screen-head h1,
 .screen-title {
   font-size: 32px;
@@ -68,6 +80,7 @@
 }
 .progress > span {
   display: block;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   height: 100%;
   background: var(--ink);
 }
@@ -104,11 +117,6 @@
 }
 .stack-bar .rest {
   background: transparent;
-}
-.stack-bar.narrow {
-  width: 40%;
-  height: 12px;
-  border-radius: 4px;
 }
 .chip-center {
   display: flex;
@@ -241,6 +249,7 @@
   gap: 8px;
 }
 .bucket-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -263,6 +272,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+/* Sits on the corner of the logo, like the badge of an app with something to check. */
+.bucket-due-dot {
+  position: absolute;
+  top: 10px;
+  left: 35px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--sf);
+  border-radius: 50%;
+  background: var(--est);
+}
+.notice.reminder-notice {
+  align-items: center;
+  padding-block: 4px;
+}
+.reminder-notice span {
+  flex: 1;
+}
+.reminder-notice .text-btn {
+  min-height: 44px;
+  padding-block: 0;
+  color: inherit;
+  font-size: inherit;
 }
 .bucket-share {
   font-size: 12px;
@@ -310,45 +343,51 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bucket-grid.is-reordering {
-  grid-template-columns: 1fr;
+/* Reordering happens on the tiles themselves. */
+.bucket-grid {
+  /* Same height for every row, so nothing jumps when tiles change place. */
+  grid-auto-rows: 1fr;
+  /* Or the browser scrolls the page to follow the tile that changed place. */
+  overflow-anchor: none;
 }
-.reorder-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 8px 16px 8px 6px;
-  border-radius: 20px;
-  background: var(--sf);
+.bucket-grid .bucket-tile {
+  /* dnd-kit moves the tiles with `transform`: at the drop it must stop at once,
+     so the press effect uses `scale` and has a transition of its own. */
+  transition: scale 0.15s ease;
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
 }
-.reorder-row h3,
-.reorder-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reorder-row .mono {
-  font-weight: 700;
-}
-.reorder-row.is-dragging {
-  opacity: 0.35;
-}
-.reorder-row.overlay {
-  box-shadow: var(--shadow-lg);
-}
-.reorder-grip {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 44px;
-  color: var(--mu);
+.bucket-grid.is-arranging .bucket-tile {
   cursor: grab;
+}
+.bucket-grid .bucket-tile:active {
+  scale: 0.98;
+  transform: none;
+}
+.bucket-grid.is-moving .bucket-tile {
+  scale: none;
+}
+.bucket-tile.is-lifted {
+  opacity: 0;
+}
+.bucket-tile.lifted {
+  height: 100%;
+  opacity: 1;
+  box-shadow: var(--shadow-lg);
+  cursor: grabbing;
+  animation: tile-lift 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tile-lift {
+  to {
+    transform: scale(1.05);
+  }
+}
+.arrange-hint {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--mu);
+  font-size: 13px;
 }
 
 /* ---------- Bucket detail ---------- */
@@ -370,6 +409,75 @@
   letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.goal-hero {
+  margin-top: 12px;
+}
+.goal-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.goal-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fff;
+}
+.goal-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.goal-percent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.goal-info {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.85);
+}
+.goal-info svg {
+  width: 16px;
+  height: 16px;
+}
+.goal-note {
+  margin: 0;
+  font-size: 13px;
+}
+.goal-tile .goal-bar {
+  background: var(--sf2);
+}
+.goal-tile .goal-bar > span {
+  background: var(--goal-color);
+}
+.goal-tile {
+  container-type: inline-size;
+}
+.goal-tile .goal-line {
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+@container (max-width: 156px) {
+  .goal-cents {
+    display: none;
+  }
 }
 .bucket-hero-chip {
   flex: none;
@@ -577,7 +685,43 @@
   font: inherit;
   text-align: right;
 }
+.dist-row.choosable {
+  width: 100%;
+  box-shadow: inset 0 0 0 2px var(--act);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: fade-in 0.18s ease;
+}
+.dist-row.choosable:active {
+  background: var(--sf2);
+}
+.dist-row.choosable :is(.dist-pct, .dist-field, .dist-value) {
+  color: var(--mu);
+}
+.dist-fixed {
+  flex: 1;
+  min-height: 34px;
+  overflow: hidden;
+  line-height: 34px;
+  text-align: right;
+}
+.dist-assign {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ac);
+  color: var(--aci);
+  font: inherit;
+  white-space: nowrap;
+}
+.dist-assign.cancel {
+  background: var(--sf2);
+  color: var(--ink);
+}
 .dist-foot {
+  align-items: center;
+  min-height: 40px;
   padding: 0 4px;
   font-size: 13px;
   font-weight: 700;
@@ -807,6 +951,7 @@
   transform: rotate(180deg);
 }
 .op-detail {
+  animation: reveal 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   flex-basis: 100%;
   padding-top: 10px;
   border-top: 1px solid var(--ln);
@@ -918,6 +1063,24 @@
   display: flex;
   flex-direction: column;
   margin-top: 10px;
+}
+.comp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.comp-head .pills {
+  background: var(--bg);
+}
+.trends:not(.trends-desktop) .comp-head .pills {
+  width: 100%;
+}
+.comp-note {
+  margin: 10px 0 0;
+  color: var(--mu);
+  font-size: 13px;
 }
 .comp-row {
   display: flex;
@@ -1376,6 +1539,106 @@
   background: var(--aci);
 }
 
+/* ---------- App PIN ---------- */
+/* In the background the page is blank, so the app switcher shows no amounts. */
+:root[data-covered] body {
+  visibility: hidden;
+}
+.lock-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.lock-screen .brand-mark {
+  width: 56px;
+  height: 56px;
+}
+.lock-screen h1 {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+.lock-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 320px);
+}
+.pin-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: min(100%, 320px);
+  margin: 0 auto;
+}
+.pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.pin-dots i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--mu);
+  border-radius: 50%;
+}
+.pin-dots i.on {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.pin-pad .keypad button {
+  height: 64px;
+}
+/* The zero sits in the middle of the last row, erase on its right. */
+.pin-pad .keypad button:nth-child(10) {
+  grid-column: 2;
+}
+.keypad button:disabled {
+  opacity: 0.4;
+}
+.modal .pin-pad .keypad button {
+  background: var(--sf2);
+}
+/* Keeps its height when empty, so the keypad does not jump. */
+.pin-message {
+  min-height: 20px;
+  margin: 0;
+  color: var(--est);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.pin-status {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+/* Two classes: the generic card styles come later in the sheet. */
+.sheet-card.pin-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--sf);
+}
+.pin-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 12px 22px;
+  color: var(--mu);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
 /* ---------- Login ---------- */
 .login {
   min-height: 100dvh;
@@ -1575,7 +1838,6 @@
 .desk-stat {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 12px;
   color: inherit;
   text-decoration: none;
@@ -1585,10 +1847,35 @@
   font-size: 30px;
   font-weight: 700;
 }
-.desk-stat-sub {
-  color: var(--mu);
-  font-size: 13px;
+.desk-stat .progress > .act {
+  background: var(--act);
+}
+.desk-stat-rows {
+  margin: auto 0 0;
+}
+.desk-stat-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--ln);
+  font-size: 14px;
   font-weight: 600;
+}
+.desk-stat-rows > div:last-child {
+  padding-bottom: 0;
+}
+.desk-stat-rows dt {
+  flex: none;
+  color: var(--mu);
+}
+.desk-stat-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :root[data-mobile-ui="false"] .bucket-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1599,17 +1886,23 @@
   padding: 18px;
   border-radius: 24px;
 }
+:root[data-mobile-ui="false"] .bucket-due-dot {
+  top: 14px;
+  left: 41px;
+}
 :root[data-mobile-ui="false"] .bucket-amount {
   font-size: 19px;
-}
-:root[data-mobile-ui="false"] .bucket-grid.is-reordering {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .home-desktop .section-row {
   margin-bottom: 8px;
 }
 .tile-head {
   margin-bottom: 6px;
+}
+.desk-loading .skeleton {
+  height: 100%;
+  min-height: 285px;
+  margin: 0;
 }
 .tile-empty {
   padding: 12px 0;
@@ -1653,6 +1946,9 @@
   gap: 10px;
 }
 .quick-links {
+  display: flex;
+  flex: none;
+  gap: 12px;
   color: var(--mu);
   font-size: 13px;
 }
@@ -1985,7 +2281,7 @@
 }
 .trends-desktop .comp-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1.2fr) minmax(0, 2fr) 120px 110px;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(0, 2fr) 60px 120px 110px;
   gap: 16px;
   padding: 12px 0;
   border-top: 1px solid var(--ln);
@@ -2000,6 +2296,13 @@
 .comp-bar span {
   display: block;
   height: 100%;
+}
+.comp-stack {
+  height: 12px;
+  margin-top: 14px;
+}
+.trends-desktop .comp-share {
+  text-align: right;
 }
 .comp-value {
   text-align: right;
@@ -2043,23 +2346,14 @@
   font-size: 17px;
 }
 .settings-tile-row {
-  /* Five tiles on one row; narrower windows wrap them instead of squeezing. */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .settings-desktop .settings-tile-row .settings-tile-main {
   min-height: 108px;
   padding: 16px;
   gap: 16px;
-}
-.settings-tile .text-btn {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-}
-.text-btn.neg {
-  color: var(--neg);
 }
 .users-tile {
   padding: 20px;
@@ -2180,4 +2474,100 @@
 }
 .scroll-anchor {
   scroll-margin-top: 24px;
+}
+
+/* ---------- Avanzo di centesimi di una ripartizione in percentuale ---------- */
+.remainder-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--sf);
+}
+.remainder-pick .remainder-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+.remainder-pick small {
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Bucket protetto da prelievi ---------- */
+.protected-lock {
+  display: inline-block;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 6px;
+  vertical-align: -0.1em;
+  opacity: 0.75;
+}
+.protect-row {
+  align-items: center;
+  gap: 12px;
+  margin-top: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--sf);
+  text-align: left;
+}
+.protect-row .protect-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.protect-row .protect-label > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.protect-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+}
+.protect-row > i {
+  flex: none;
+}
+.withdrawal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.withdrawal-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sf);
+  font-size: 14px;
+}
+
+.bucket-tile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* Same colour and height as the percentage; the lock glyph is bottom-heavy, so it is lifted to line up with the digits. */
+.bucket-tile-meta .protected-lock {
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  color: var(--mu);
+  opacity: 1;
+  stroke-width: 2.4;
+  transform: translateY(-1.4px);
 }

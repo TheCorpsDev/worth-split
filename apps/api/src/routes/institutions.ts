@@ -50,6 +50,13 @@ export function registerInstitutionRoutes(app: FastifyInstance): void {
          ON CONFLICT (user_id, institution) DO UPDATE SET actual_balance_cents=EXCLUDED.actual_balance_cents, checked_at=now()`,
         [request.userId, input.institution, input.actualBalanceCents],
       );
+      // When the sums match, the balances of its buckets are confirmed: their update reminders are answered.
+      await pool.query(
+        `UPDATE buckets SET balance_confirmed_at=now()
+         WHERE user_id=$1 AND institution=$2 AND archived_at IS NULL
+           AND (SELECT SUM(b.balance_cents) FROM buckets b WHERE b.user_id=$1 AND b.institution=$2 AND b.archived_at IS NULL)=$3::bigint`,
+        [request.userId, input.institution, input.actualBalanceCents],
+      );
     }
     return reply.code(204).send();
   });

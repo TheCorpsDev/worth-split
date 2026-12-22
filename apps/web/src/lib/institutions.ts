@@ -6,6 +6,7 @@ export const productTypeLabels:Record<ProductType,string>={
   deposit_account:'Conto deposito',
   postal_savings:'Libretto postale',
   investment_account:'Conto titoli',
+  pension_fund:'Fondo pensione',
   prepaid_card:'Carta prepagata',
   cash:'Contanti',
   other:'Altro',

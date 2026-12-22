@@ -70,13 +70,138 @@ describe('MoveMoney',()=>{
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/distributions',{method:'POST',body:JSON.stringify({totalCents:'10000',entries:[{bucketId:buckets[0]!.id,amountCents:'3333'},{bucketId:buckets[1]!.id,amountCents:'6667'}],note:'Template: Stipendio',idempotencyKey:key})}));
   });
 
+  describe('percentage split',()=>{
+    const [risparmi,spese,fondo]=buckets;
+    const withTemplates=(templates:unknown[])=>apiMock.mockImplementation((path:string)=>{
+      if(path==='/dashboard')return Promise.resolve(dashboard);
+      if(path==='/templates')return Promise.resolve({templates});
+      return Promise.resolve({operationId:'00000000-0000-4000-8000-000000000005'});
+    });
+    const distribution=(entries:{bucketId:string;amountCents:string}[],total:string,note='')=>['/distributions',{method:'POST',body:JSON.stringify({totalCents:total,entries,note,idempotencyKey:key})}] as const;
+    async function typeShares(total:string,shares:Record<string,string>){
+      fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:total}});
+      fireEvent.click(screen.getByRole('button',{name:'%'}));
+      for(const [name,value] of Object.entries(shares))fireEvent.change(screen.getByLabelText(`Percentuale per ${name}`),{target:{value}});
+    }
+
+    it('gives the cents left over by rounding to the first bucket, so the total is exact',async()=>{
+      renderMove('distribuisci');
+      await typeShares('0,10',{Risparmi:'33,33',Spese:'33,33','Fondo accantonamenti':'33,34'});
+      fireEvent.click(screen.getByRole('button',{name:'Distribuisci €0,10'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(...distribution([{bucketId:risparmi!.id,amountCents:'4'},{bucketId:spese!.id,amountCents:'3'},{bucketId:fondo!.id,amountCents:'3'}],'10')));
+    });
+
+    it('gives the leftover to the bucket the template marks',async()=>{
+      withTemplates([{id:'t2',name:'Tre parti',mode:'percentage',items:[
+        {bucketId:risparmi!.id,amountCents:null,percentageBasisPoints:3333},
+        {bucketId:spese!.id,amountCents:null,percentageBasisPoints:3333},
+        {bucketId:fondo!.id,amountCents:null,percentageBasisPoints:3334,receivesRemainder:true},
+      ]}]);
+      renderMove('distribuisci');
+      fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'0,10'}});
+      fireEvent.click(await screen.findByRole('button',{name:'Tre parti'}));
+      expect(screen.getByText(/€0,01 da arrotondamento vanno qui/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button',{name:'Distribuisci €0,10'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(...distribution([{bucketId:risparmi!.id,amountCents:'3'},{bucketId:spese!.id,amountCents:'3'},{bucketId:fondo!.id,amountCents:'4'}],'10','Template: Tre parti')));
+    });
+
+    it('keeps the preview as editable amounts when switching from % to €',async()=>{
+      renderMove('distribuisci');
+      await typeShares('100',{Risparmi:'50',Spese:'30','Fondo accantonamenti':'20'});
+      fireEvent.click(screen.getByRole('button',{name:'€'}));
+      expect(screen.getByLabelText('Importo per Risparmi')).toHaveValue('50');
+      expect(screen.getByLabelText('Importo per Spese')).toHaveValue('30');
+      fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'35'}});
+      fireEvent.change(screen.getByLabelText('Importo per Fondo accantonamenti'),{target:{value:'15'}});
+      fireEvent.click(screen.getByRole('button',{name:'Distribuisci €100,00'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(...distribution([{bucketId:risparmi!.id,amountCents:'5000'},{bucketId:spese!.id,amountCents:'3500'},{bucketId:fondo!.id,amountCents:'1500'}],'10000')));
+    });
+
+    it('lets a percentage template be saved only when it totals 100%, with the remainder bucket marked',async()=>{
+      renderMove('distribuisci');
+      await typeShares('100',{Risparmi:'50',Spese:'30'});
+      expect(screen.getByRole('button',{name:'+ Template'})).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Percentuale per Fondo accantonamenti'),{target:{value:'20'}});
+      fireEvent.click(screen.getByRole('button',{name:'+ Template'}));
+      fireEvent.change(await screen.findByLabelText('Nome del template'),{target:{value:'50/30/20'}});
+      fireEvent.click(screen.getByRole('button',{name:'Salva'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/templates',{method:'POST',body:JSON.stringify({name:'50/30/20',mode:'percentage',items:[
+        {bucketId:risparmi!.id,percentageBasisPoints:5000,receivesRemainder:true},
+        {bucketId:spese!.id,percentageBasisPoints:3000},
+        {bucketId:fondo!.id,percentageBasisPoints:2000},
+      ]})}));
+    });
+
+    it('warns when a template uses a bucket that is no longer active',async()=>{
+      withTemplates([{id:'t3',name:'Vecchio',mode:'percentage',items:[
+        {bucketId:risparmi!.id,amountCents:null,percentageBasisPoints:6000},
+        {bucketId:'00000000-0000-4000-8000-0000000000ff',bucketName:'Libretto chiuso',amountCents:null,percentageBasisPoints:4000},
+      ]}]);
+      renderMove('distribuisci');
+      fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'100'}});
+      fireEvent.click(await screen.findByRole('button',{name:'Vecchio'}));
+      expect(screen.getByRole('status')).toHaveTextContent('Libretto chiuso');
+      expect(screen.getByRole('button',{name:'Distribuisci €100,00'})).toBeDisabled();
+    });
+  });
+
   it('keeps the distribution disabled until every euro is assigned',async()=>{
     renderMove('distribuisci');
 
     fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'50'}});
     fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20'}});
-    expect(screen.getByText(/Rimanente €30,00/)).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Assegna €30,00'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Distribuisci €50,00'})).toBeDisabled();
+  });
+
+  it('adds what is left to the bucket chosen, on top of its amount',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'50'}});
+    fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20,50'}});
+
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €29,50'}));
+    expect(screen.getByRole('status')).toHaveTextContent('Scegli il bucket');
+    expect(screen.queryByLabelText('Importo per Spese')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Annulla'}));
+    expect(screen.getByLabelText('Importo per Spese')).toHaveValue('20,50');
+
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €29,50'}));
+    fireEvent.click(screen.getByRole('button',{name:'Metti €29,50 in Spese'}));
+    expect(screen.getByLabelText('Importo per Spese')).toHaveValue('50');
+    expect(screen.getByText('Rimanente €0,00')).toBeInTheDocument();
+    const submit=screen.getByRole('button',{name:'Distribuisci €50,00'});
+    expect(submit).toBeEnabled();
+    await waitFor(()=>expect(submit).toHaveFocus());
+    fireEvent.click(submit);
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/distributions',expect.objectContaining({method:'POST'})));
+    expect(JSON.parse(apiMock.mock.calls.find(([path])=>path==='/distributions')![1].body)).toMatchObject({totalCents:'5000',entries:[{bucketId:buckets[1]!.id,amountCents:'5000'}]});
+  });
+
+  it('assigns the missing percentage too, and stops choosing with Esc or when the total changes',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'100,01'}});
+    fireEvent.click(screen.getByRole('button',{name:'%'}));
+    fireEvent.change(screen.getByLabelText('Percentuale per Spese'),{target:{value:'92,6'}});
+
+    const start=()=>fireEvent.click(screen.getByRole('button',{name:/^Assegna 7,4/}));
+    start();
+    fireEvent.keyDown(screen.getByRole('button',{name:'Annulla'}),{key:'Escape'});
+    expect(screen.queryByRole('button',{name:'Annulla'})).toBeNull();
+    start();
+    fireEvent.change(screen.getByLabelText('Totale da distribuire'),{target:{value:'200'}});
+    expect(screen.queryByRole('button',{name:'Annulla'})).toBeNull();
+    start();
+    fireEvent.click(screen.getByRole('button',{name:/in Risparmi$/}));
+    expect(screen.getByLabelText('Percentuale per Risparmi')).toHaveValue('7,4');
+    expect(screen.getByRole('button',{name:'Distribuisci €200,00'})).toBeEnabled();
+  });
+
+  it('offers nothing to assign when the total is exceeded',async()=>{
+    renderMove('distribuisci');
+    fireEvent.change(await screen.findByLabelText('Totale da distribuire'),{target:{value:'10'}});
+    fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20'}});
+    expect(screen.queryByRole('button',{name:/^Assegna/})).toBeNull();
+    expect(screen.getByText('Oltre €10,00')).toBeInTheDocument();
   });
 
   it('numbers selected buckets in click order and renumbers them after removal',async()=>{
@@ -105,6 +230,66 @@ describe('MoveMoney',()=>{
     expect(within(preview).getByText('€20,00')).toBeInTheDocument();
     expect(within(preview).getByText('−€30,00')).toBeInTheDocument();
     expect(within(preview).queryByText('Risparmi')).not.toBeInTheDocument();
+  });
+
+  describe('protected buckets',()=>{
+    const protect=(...names:string[])=>apiMock.mockImplementation((path:string)=>{
+      if(path==='/dashboard')return Promise.resolve({...dashboard,buckets:buckets.map(bucket=>names.includes(bucket.name)?{...bucket,withdrawalProtected:true}:bucket)});
+      return Promise.resolve({operationId:'00000000-0000-4000-8000-000000000005'});
+    });
+
+    it('asks before a transfer leaves a protected bucket and sends it only after the yes',async()=>{
+      protect('Risparmi');
+      renderMove('trasferisci');
+      expect(await screen.findByRole('button',{name:'Da: Risparmi'})).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button',{name:'25%'}));
+      fireEvent.click(screen.getByRole('button',{name:'Trasferisci €25,00'}));
+
+      const dialog=await screen.findByRole('dialog',{name:'Bucket protetto'});
+      expect(dialog).toHaveTextContent('Il bucket «Risparmi» è protetto. Vuoi davvero trasferire €25,00?');
+      expect(apiMock).not.toHaveBeenCalledWith('/transfers',expect.anything());
+      fireEvent.click(within(dialog).getByRole('button',{name:'Annulla'}));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalledWith('/transfers',expect.anything());
+
+      fireEvent.click(screen.getByRole('button',{name:'Trasferisci €25,00'}));
+      fireEvent.click(within(await screen.findByRole('dialog',{name:'Bucket protetto'})).getByRole('button',{name:'Sì, trasferisci'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/transfers',{method:'POST',body:JSON.stringify({fromBucketId:buckets[0]!.id,toBucketId:buckets[1]!.id,amountCents:'2500',note:'',idempotencyKey:key})}));
+    });
+
+    it('does not ask when money goes into the protected bucket',async()=>{
+      protect('Spese');
+      renderMove('trasferisci');
+      fireEvent.click(await screen.findByRole('button',{name:'25%'}));
+      fireEvent.click(screen.getByRole('button',{name:'Trasferisci €25,00'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/transfers',expect.anything()));
+      expect(screen.queryByRole('dialog',{name:'Bucket protetto'})).not.toBeInTheDocument();
+    });
+
+    it('asks before a rebalance lowers a protected bucket',async()=>{
+      protect('Spese');
+      renderMove('ribilancia');
+      fireEvent.click(await screen.findByRole('button',{name:'Seleziona Spese'}));
+      fireEvent.click(screen.getByRole('button',{name:'Seleziona Risparmi'}));
+      fireEvent.change(screen.getByLabelText('Totale reale'),{target:{value:'120'}});
+      fireEvent.click(screen.getByRole('button',{name:'Ribilancia'}));
+      const dialog=await screen.findByRole('dialog',{name:'Bucket protetto'});
+      expect(dialog).toHaveTextContent('Il bucket «Spese» è protetto. Vuoi davvero togliere €30,00?');
+      expect(apiMock).not.toHaveBeenCalledWith('/rebalances',expect.anything());
+      fireEvent.click(within(dialog).getByRole('button',{name:'Sì, ribilancia'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/rebalances',expect.anything()));
+    });
+
+    it('does not ask when a rebalance only credits',async()=>{
+      protect('Spese');
+      renderMove('ribilancia');
+      fireEvent.click(await screen.findByRole('button',{name:'Seleziona Spese'}));
+      fireEvent.click(screen.getByRole('button',{name:'Seleziona Risparmi'}));
+      fireEvent.change(screen.getByLabelText('Totale reale'),{target:{value:'200'}});
+      fireEvent.click(screen.getByRole('button',{name:'Ribilancia'}));
+      await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/rebalances',expect.anything()));
+      expect(screen.queryByRole('dialog',{name:'Bucket protetto'})).not.toBeInTheDocument();
+    });
   });
 
   it('credits the first bucket and submits the real total in the chosen order',async()=>{

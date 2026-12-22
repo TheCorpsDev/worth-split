@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
+import { updateReminderInput } from './balanceReminders.js';
+import { goalDateSchema } from './goals.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
@@ -19,6 +21,8 @@ const templateItemSchema=z.object({
   bucketLegacyId:uuid,
   amountCents:positiveCents.nullish(),
   percentageBasisPoints:z.number().int().min(1).max(10000).nullish(),
+  // Backups made before the remainder bucket existed have no such field.
+  receivesRemainder:z.boolean().default(false),
   sortOrder:z.number().int(),
 });
 const templateSchema=z.object({
@@ -33,6 +37,8 @@ const templateSchema=z.object({
   if(template.items.some(item=>fixed?!item.amountCents||item.percentageBasisPoints!=null:!item.percentageBasisPoints||item.amountCents!=null)){
     context.addIssue({code:'custom',message:'Invalid template items'});
   }
+  const remainders=template.items.filter(item=>item.receivesRemainder).length;
+  if(remainders>1||(fixed&&remainders>0))context.addIssue({code:'custom',message:'Invalid remainder bucket'});
   if(!fixed&&template.items.reduce((sum,item)=>sum+(item.percentageBasisPoints??0),0)!==10000){
     context.addIssue({code:'custom',message:'Percentages must total 100%'});
   }
@@ -66,9 +72,15 @@ const bucketSchema=z.object({
   // Backups created before bucket logos and institutions have none of these fields.
   logo:logoSchema.nullable().default(null),
   logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
+  // Backups made before the withdrawal brake existed have no such field.
+  withdrawalProtected:z.boolean().default(false),
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),
+  updateReminder:updateReminderInput.transform(value=>value??null),
+  balanceConfirmedAt:timestamp.nullable().default(null),
+  goalTargetCents:positiveCentsSchema.nullable().default(null),
+  goalDate:goalDateSchema.nullable().default(null),
   archivedAt:timestamp.nullable(),
   createdAt:timestamp,
   updatedAt:timestamp,
@@ -94,6 +106,9 @@ const settingsSchema=z.object({
   theme:z.enum(['light','dark','system']),
   hideAmounts:z.boolean(),
   quickAmountsCents:z.array(positiveCents).min(1).max(8),
+  notifyStaleReminder:z.boolean().default(false),
+  notifyPlannedDue:z.boolean().default(false),
+  notifyBalanceReminder:z.boolean().default(true),
   updatedAt:timestamp,
 });
 

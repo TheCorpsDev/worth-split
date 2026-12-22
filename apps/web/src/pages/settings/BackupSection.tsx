@@ -1,9 +1,10 @@
 import { useRef,useState } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Check,ChevronRight,Download,FileText,LockKeyhole,RotateCcw,Trash2,TriangleAlert,Upload,UserRound } from 'lucide-react';
+import { Check,ChevronRight,Download,FileSpreadsheet,FileText,LockKeyhole,RotateCcw,Trash2,TriangleAlert,Upload,UserRound } from 'lucide-react';
 import { Link,useNavigate } from 'react-router-dom';
 import { ApiError,api } from '../../lib/api';
 import { decryptBackup,encryptBackup,isEncryptedBackup } from '../../lib/backupCrypto';
+import { downloadMovementsCsv,exportErrorMessage } from '../../lib/downloadCsv';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import type { DistributionTemplate } from '../../lib/templates';
@@ -73,6 +74,11 @@ export function BackupPage(){
       setSheet(null);
     }catch(error){setMessage({text:busy(error)?BUSY_MESSAGE:(error as Error).message||'Esportazione non riuscita.',error:true});setSheet(null)}
   }
+  async function exportMovements(){
+    setMessage(null);
+    try{await downloadMovementsCsv();setMessage({text:'File dei movimenti scaricato. Si apre con Excel, Numbers o Fogli Google.'})}
+    catch(error){setMessage({text:exportErrorMessage(error),error:true})}
+  }
   async function validate(data:unknown){
     const result=await api<{summary:Summary}>('/backup/validate',{method:'POST',body:JSON.stringify(data)});
     setPending(data);
@@ -99,7 +105,7 @@ export function BackupPage(){
     try{
       await api('/backup/import',{method:'POST',body:JSON.stringify(pending)});
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{state:{message:'Backup importato correttamente.'}});
+      navigate(SETTINGS_PATH,{replace:true,state:{message:'Backup importato correttamente.'}});
     }catch(error){
       setSheet(null);
       setMessage({text:busy(error)?BUSY_MESSAGE:'Importazione non riuscita. I dati attuali non sono stati modificati.',error:true});
@@ -109,7 +115,7 @@ export function BackupPage(){
   const fileInput=<input ref={input} hidden type="file" accept=".wsbackup,.json,application/json" onChange={event=>{const selected=event.target.files?.[0];event.target.value='';if(selected)void readFile(selected)}}/>;
   const status=message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>;
 
-  if(file&&summary)return <SettingsPanel cap="Backup · Importa" title="Importa backup" back="/impostazioni/backup" closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
+  if(file&&summary)return <SettingsPanel section="Backup" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
     {fileInput}
     <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono">{fileSize(file.size)}{file.encrypted?' · cifrato':''}</small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
     <span className="cap sub-section">Verifica del file</span>
@@ -136,7 +142,7 @@ export function BackupPage(){
     <button type="button" className="text-btn center" onClick={cancelImport}>Annulla importazione</button>
   </SettingsPanel>;
 
-  return <SettingsPanel cap="Backup" title="Backup e dati">
+  return <SettingsPanel title="Backup e dati">
     {fileInput}
     <section className="hero-tile stat-hero four">
       <div className="wide row-between"><span className="cap">Ultimo backup</span><span className="mono hero-meta">{history.isLoading?'…':lastExport?exportDate.format(new Date(lastExport.createdAt)):'Mai'}</span></div>
@@ -148,6 +154,7 @@ export function BackupPage(){
     <div className="action-grid">
       <button type="button" className="big-action" onClick={()=>setSheet('export')}><span className="big-action-icon lime"><Download aria-hidden="true"/></span><span className="grow"><strong>Esporta backup</strong><small>Scarica un file con tutti i tuoi dati</small></span><ChevronRight aria-hidden="true"/></button>
       <button type="button" className="big-action" onClick={()=>input.current?.click()}><span className="big-action-icon"><Upload aria-hidden="true"/></span><span className="grow"><strong>Importa backup</strong><small>Ripristina da un file esportato in precedenza</small></span><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="big-action wide" onClick={()=>void exportMovements()}><span className="big-action-icon"><FileSpreadsheet aria-hidden="true"/></span><span className="grow"><strong>Esporta movimenti (CSV)</strong><small>Tutti i movimenti in un file per Excel o Numbers (non serve per ripristinare)</small></span><ChevronRight aria-hidden="true"/></button>
     </div>
     <span className="cap sub-section">Esportazioni recenti</span>
     {history.isError?<p className="sub-note">Impossibile caricare lo storico delle esportazioni.</p>:history.data&&history.data.exports.length===0?<p className="sub-note">Non hai ancora esportato un backup.</p>:<ul className="export-list">{(history.data?.exports??[]).slice(0,5).map(entry=><li key={entry.id}>
@@ -155,9 +162,6 @@ export function BackupPage(){
       <span className="grow"><strong>{exportFileName(entry)}</strong><small>{exportDate.format(new Date(entry.createdAt))} · {entry.bucketCount} bucket · {entry.operationCount.toLocaleString('it-IT')} operazioni</small></span>
       <span className="mono mu">{fileSize(entry.sizeBytes)}</span>
     </li>)}</ul>}
-    <div className="flow-spacer"/>
-    <span className="cap danger-cap">Zona pericolosa</span>
-    <Link className="danger-zone" to="/impostazioni/azzera"><span className="danger-zone-icon"><RotateCcw aria-hidden="true"/></span><span className="grow"><strong>Azzera dati</strong><small>Movimenti, saldi e, se vuoi, anche bucket e template</small></span><ChevronRight aria-hidden="true"/></Link>
     {sheet==='export'&&<Modal title="Esporta backup" onClose={()=>setSheet(null)}><div className="sheet-list">
       <div className="file-card flat"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>worth-split-{today()}.wsbackup</strong><small className="mono">Bucket, operazioni, spese previste, pagamenti, template e preferenze</small></span></div>
       <p className="note">Il file non contiene la tua password. Scegli come salvarlo.</p>
@@ -181,7 +185,7 @@ export function ResetPage(){
     mutationFn:()=>api('/backup/reset',{method:'POST',body:JSON.stringify({mode,confirmation:mode==='partial'?'RESET_PARTIAL':'RESET_TOTAL'})}),
     onSuccess:()=>{
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{state:{message:mode==='partial'
+      navigate(SETTINGS_PATH,{replace:true,state:{message:mode==='partial'
         ?'Reset parziale completato: movimenti e pagamenti pianificati eliminati, bucket azzerati.'
         :'Reset totale completato: bucket, template, spese previste e movimenti eliminati.'}});
     },
@@ -192,7 +196,7 @@ export function ResetPage(){
     :[{label:'Bucket e saldi',value:show(counts.buckets)},{label:'Movimenti',value:'storico completo'},{label:'Spese previste',value:show(counts.planned)},{label:'Template',value:show(counts.templates)}];
   const kept=mode==='partial'?'Restano bucket, template, spese previste, il tuo account e le preferenze.':'Restano il tuo account, la password e le preferenze.';
 
-  return <SettingsPanel cap="Azzera" title="Azzera dati" back="/impostazioni/backup" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
+  return <SettingsPanel title="Azzera dati" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
     <div className="reset-modes" role="radiogroup" aria-label="Tipo di reset">
       <button type="button" role="radio" aria-checked={mode==='partial'} className="reset-mode" onClick={()=>setMode('partial')}><RotateCcw aria-hidden="true"/><strong>Reset parziale</strong><small>Elimina i movimenti e azzera i saldi</small></button>
       <button type="button" role="radio" aria-checked={mode==='total'} className="reset-mode" onClick={()=>setMode('total')}><Trash2 aria-hidden="true"/><strong>Reset totale</strong><small>Elimina bucket, template e tutto lo storico</small></button>

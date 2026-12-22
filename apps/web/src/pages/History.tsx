@@ -1,14 +1,16 @@
 import { memo,useEffect,useId,useMemo,useRef,useState } from 'react';
 import { useInfiniteQuery,useQuery } from '@tanstack/react-query';
-import { ChevronDown,ChevronLeft,ChevronRight,Clock3,GitFork,PencilLine,Scale,Search,SlidersHorizontal,ArrowRightLeft,X } from 'lucide-react';
+import { ChevronDown,ChevronLeft,ChevronRight,Clock3,Download,GitFork,PencilLine,Scale,Search,SlidersHorizontal,ArrowRightLeft,X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { formatEuro } from '../lib/money';
+import { downloadMovementsCsv,exportErrorMessage } from '../lib/downloadCsv';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { formatOperationAmount,operationDay,operationTime,summarizeOperation } from '../lib/operations';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Dashboard,Operation,OperationEntry } from '../types';
 import { SelectControl } from '../components/SelectControl';
+import { BackLink } from '../components/BackLink';
 import { Modal } from '../components/Modal';
 
 const PAGE_SIZE=30;
@@ -25,12 +27,16 @@ export function History(){
   const [searchParams]=useSearchParams();
   const [year,setYear]=useState('');
   const [month,setMonth]=useState('');
-  const [bucketId,setBucketId]=useState(()=>searchParams.get('bucket')??'');
+  // Opened from a bucket: the only case with a way back in the header.
+  const fromBucket=searchParams.get('bucket');
+  const [bucketId,setBucketId]=useState(fromBucket??'');
   const [kind,setKind]=useState<Kind>('all');
   const [query,setQuery]=useState('');
   const [searching,setSearching]=useState(false);
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [pageState,setPageState]=useState({key:'',page:0});
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState('');
   const loadMoreRef=useRef<HTMLDivElement>(null);
   const resultsTopRef=useRef<HTMLDivElement>(null);
   const nextPageRequested=useRef(false);
@@ -81,8 +87,16 @@ export function History(){
   // Operations carry no colour; the dashboard provides it for the recipient bar.
   const colors=useMemo(()=>new Map(buckets.map(bucket=>[bucket.id,bucket.color])),[buckets]);
   const filtered=Boolean(year||month||bucketId||kind!=='all'||query.trim());
-  const period=month&&year?`${monthNames[Number(month)-1]} ${year}`:month?monthNames[Number(month)-1]:year?year:'Tutti i movimenti';
   function resetFilters(){setYear('');setMonth('');setBucketId('');setKind('all');setQuery('')}
+  // Exports what is being looked at: the server applies the same filters, search included.
+  async function exportCsv(){
+    setExporting(true);setExportError('');
+    try{await downloadMovementsCsv({year,month,bucketId,kind,query})}
+    catch(error){setExportError(exportErrorMessage(error))}
+    finally{setExporting(false)}
+  }
+  const exportLabel=filtered?'Esporta in CSV i movimenti filtrati':'Esporta in CSV tutti i movimenti';
+  const exportStatus=exportError&&<p className="form-error" role="alert">{exportError}</p>;
 
   const pager=!mobile&&(page>0||hasNextDesktopPage||hasNextPage)&&<nav className="pager" aria-label="Pagine dei movimenti">
     <button type="button" className="ib" onClick={()=>goToPage(page-1)} disabled={page===0} aria-label="Pagina precedente"><ChevronLeft aria-hidden="true"/></button>
@@ -103,15 +117,15 @@ export function History(){
       <div className="op-list">{visible.map(operation=><OperationRow key={operation.id} operation={operation} hidden={hidden} desktop={false} colors={colors}/>)}</div>
       {hasNextPage?<div className="load-more" ref={loadMoreRef}>{isFetchNextPageError?<button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>Riprova a caricare</button>:isFetchingNextPage?'Caricamento movimenti…':'Scorri per caricare altri movimenti'}</div>:<div className="load-more">Tutti i movimenti sono stati caricati</div>}
     </>;
-  const subtitle=`${period} · ${visible.length} ${visible.length===1?'operazione':'operazioni'}`;
 
   if(mobile)return <div className="screen history">
     <header className="screen-head">
-      <div><div className="cap">{subtitle}</div><h1>Movimenti</h1></div>
-      <div className="head-actions"><button className="ib" onClick={()=>setSearching(value=>!value)} aria-label="Cerca" aria-expanded={searching}><Search aria-hidden="true"/></button><button className={`ib${year||month||bucketId?' lime':''}`} onClick={()=>setFiltersOpen(true)} aria-label="Filtri: mese, anno, bucket"><SlidersHorizontal aria-hidden="true"/></button></div>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
+      <div className="head-actions"><button className="ib" onClick={()=>setSearching(value=>!value)} aria-label="Cerca" aria-expanded={searching}><Search aria-hidden="true"/></button><button className={`ib${year||month||bucketId?' lime':''}`} onClick={()=>setFiltersOpen(true)} aria-label="Filtri: mese, anno, bucket"><SlidersHorizontal aria-hidden="true"/></button><button className="ib" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/></button></div>
     </header>
     {searching&&<label className="pill-input"><Search aria-hidden="true"/><input autoFocus placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/>{query&&<button type="button" className="text-btn" onClick={()=>setQuery('')} aria-label="Cancella ricerca"><X aria-hidden="true"/></button>}</label>}
     <div className="chip-row" role="group" aria-label="Tipo di operazione">{kinds.map(item=><button key={item.value} type="button" className="chip" aria-pressed={kind===item.value} onClick={()=>setKind(item.value)}>{item.label}</button>)}</div>
+    {exportStatus}
     {list}
     {filtersOpen&&<Modal title="Filtri" onClose={()=>setFiltersOpen(false)}><div className="stack">
       <label>Mese<SelectControl value={month} onChange={setMonth} options={[{value:'',label:'Tutti'},...monthNames.map((label,index)=>({value:String(index+1),label}))]}/></label>
@@ -126,9 +140,11 @@ export function History(){
   const yearIndex=availableYears.indexOf(shownYear);
   return <div className="screen history history-desktop">
     <header className="desk-head">
-      <div><div className="cap">{subtitle}</div><h1>Movimenti</h1></div>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
       <label className="pill-input desk-search"><Search aria-hidden="true"/><input placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/></label>
+      <button type="button" className="btn outline sm" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/>{exporting?'Preparo il file…':'Esporta CSV'}</button>
     </header>
+    {exportStatus}
     <div className="history-layout">
       <aside className="tile history-filters" aria-label="Filtri">
         <div className="chip-row wrap" role="group" aria-label="Tipo di operazione">{kinds.map(item=><button key={item.value} type="button" className="chip" aria-pressed={kind===item.value} onClick={()=>setKind(item.value)}>{item.label}</button>)}</div>

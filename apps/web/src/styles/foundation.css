@@ -34,6 +34,15 @@
   --scr: rgba(10, 10, 10, 0.5);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.22);
   --focus: rgba(63, 107, 0, 0.35);
+  /* Groups in charts, one step per theme. Always next to a name: not every pair is distinct for colour-blind readers. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-rest: #8a8a90;
   --frame: #dededb;
   --frame-ink: #3f3f44;
 
@@ -74,6 +83,14 @@
   --scr: rgba(0, 0, 0, 0.66);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
   --focus: rgba(198, 242, 78, 0.35);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-rest: #77777d;
   color-scheme: dark;
 }
 
@@ -240,6 +257,26 @@ svg {
   height: 22px;
 }
 
+/* Scroll bars of boxes with round corners: thin, detached from the edge and
+ * shorter than the box, so they never stick out of the curve. */
+:is(.select-options, .modal, .drawer-body)::-webkit-scrollbar {
+  width: 12px;
+}
+:is(.select-options, .modal, .drawer-body)::-webkit-scrollbar-track {
+  margin-block: 14px;
+  background: transparent;
+}
+:is(.select-options, .modal, .drawer-body)::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--ln2) content-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :is(.select-options, .modal, .drawer-body) {
+    scrollbar-color: var(--ln2) transparent;
+    scrollbar-width: thin;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

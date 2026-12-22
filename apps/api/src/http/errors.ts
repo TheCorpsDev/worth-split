@@ -11,6 +11,7 @@ const statuses: Record<string, number> = {
   INVALID_REBALANCE_TOTAL: 400,
   EMAIL_OR_PASSWORD_INVALID: 401,
   INVALID_INPUT: 400,
+  MAIL_NOT_CONFIGURED: 409,
 };
 
 // PostgreSQL reports values it cannot store (out-of-range numbers or dates,

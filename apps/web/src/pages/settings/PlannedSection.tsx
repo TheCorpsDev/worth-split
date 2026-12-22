@@ -31,7 +31,7 @@ export function PlannedPage(){
   const visible=filter==='all'?active:active.filter(expense=>expense.category===filter);
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={NEW_PATH} aria-label={mobile?'Nuova spesa prevista':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuova spesa'}</Link>;
 
-  return <SettingsPanel cap="Spese previste" title="Spese previste" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note mono">{active.length} {active.length===1?'attiva':'attive'} · {archived.length} {archived.length===1?'archiviata':'archiviate'}</span>{newLink}</>}>
+  return <SettingsPanel title="Spese previste" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note mono">{active.length} {active.length===1?'attiva':'attive'} · {archived.length} {archived.length===1?'archiviata':'archiviate'}</span>{newLink}</>}>
     {mobile&&expenses.length>0&&<span className="cap sub-count">{active.length} {active.length===1?'attiva':'attive'}</span>}
     {plans.isLoading?<div className="skeleton card"/>:plans.isError?<p className="form-error">Impossibile caricare le spese previste.</p>:expenses.length===0?<div className="empty"><span className="empty-icon"><CalendarClock/></span><h3>Nessuna spesa prevista</h3><p>Crea abbonamenti, rate o stime mensili da tenere sotto controllo.</p><Link className="btn sm" to={NEW_PATH}>Crea spesa</Link></div>:<>
       <div className="chip-row" role="group" aria-label="Filtra per categoria">{filters.map(item=><button key={item.value} type="button" className="chip" aria-pressed={filter===item.value} onClick={()=>setFilter(item.value)}>{item.label}</button>)}</div>
