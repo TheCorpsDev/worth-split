@@ -146,7 +146,7 @@ export function Home(){
           ['Spese aperte',String(summary.pendingIncluded.length)],
           ['Già pagati',formatEuro(summary.actual,hidden)],
           ['Totale del mese',formatEuro(summary.actual+summary.pending,hidden)],
-          ['Prossima',nextDue?<>{nextDue.name}{nextDay&&<span className="mu"> il {nextDay}</span>}</>:'Nessuna'],
+          [nextDay?`Prossima, il ${nextDay}`:'Prossima',nextDue?.name??'Nessuna'],
         ]}/>
       </Link>
       <section className="tile s3 desk-stat">
@@ -226,7 +226,7 @@ function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;
   }
   if(buckets.length<2)return <section className="tile s4"><span className="cap">Trasferimento rapido</span><p className="tile-empty">Servono almeno due bucket.</p></section>;
   return <form className="tile s4 quick-transfer" onSubmit={submit}>
-    <div className="row-between"><span className="cap">Trasferimento rapido</span><span className="quick-links"><button type="button" className="text-btn" onClick={()=>onMore('distribuisci')}>Distribuisci</button> · <button type="button" className="text-btn" onClick={()=>onMore('ribilancia')}>Ribilancia</button></span></div>
+    <div className="row-between"><span className="cap">Trasferimento rapido</span><span className="quick-links"><button type="button" className="text-btn" onClick={()=>onMore('distribuisci')}>Distribuisci</button><button type="button" className="text-btn" onClick={()=>onMore('ribilancia')}>Ribilancia</button></span></div>
     <button type="button" className="pick" onClick={()=>setPicking('from')} aria-label={`Da: ${fromBucket?.name??'scegli'}`}><i className="dot" style={{background:fromBucket?.color}}/><span>{fromBucket?.name}</span><span className="mono mu">{fromBucket&&formatEuro(fromBucket.balanceCents,hidden)}</span></button>
     <button type="button" className="pick" onClick={()=>setPicking('to')} aria-label={`A: ${toBucket?.name??'scegli'}`}><i className="dot" style={{background:toBucket?.color}}/><span>{toBucket?.name}</span><span className="mono mu">{toBucket&&formatEuro(toBucket.balanceCents,hidden)}</span></button>
     <div className="quick-row"><label className="pick mono quick-amount"><span>€</span><input aria-label="Importo da trasferire" inputMode="decimal" placeholder="0,00" value={amount} onChange={event=>setAmount(sanitizeDecimalInput(event.currentTarget.value))}/></label><button className="btn sm" disabled={mutation.isPending}>{mutation.isPending?'Invio…':'Invia'}</button></div>

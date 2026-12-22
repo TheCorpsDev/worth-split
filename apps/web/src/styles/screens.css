@@ -1677,6 +1677,9 @@
   gap: 10px;
 }
 .quick-links {
+  display: flex;
+  flex: none;
+  gap: 12px;
   color: var(--mu);
   font-size: 13px;
 }
