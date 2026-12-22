@@ -76,10 +76,21 @@ describe('Home',()=>{
     expect(hero).toHaveTextContent('+123,45');
     const due=screen.getByLabelText('Spese previste del mese');
     // Only the included estimate counts, and only its residual (40 − 15).
-    await waitFor(()=>expect(due).toHaveTextContent(/· 1/));
+    await waitFor(()=>expect(due).toHaveTextContent(/Da pagare a \S+ 1/));
     expect(due).toHaveTextContent('€25,00');
     expect(due).toHaveTextContent('€275,00');
     expect(await screen.findByText('Ciao, Giulia')).toBeInTheDocument();
+  });
+
+  it('explains on desktop how the month adds up',async()=>{
+    document.documentElement.dataset.mobileUi='false';
+    renderHome();
+    const row=(label:string)=>screen.getAllByText(label).find(element=>element.tagName==='DT')?.nextElementSibling;
+    await waitFor(()=>expect(row('Spese aperte')).toHaveTextContent('1'));
+    expect(row('Patrimonio oggi')).toHaveTextContent('€300,00');
+    expect(row('Da pagare')).toHaveTextContent('−€25,00');
+    expect(row('Bucket scoperti')).toBeInTheDocument();
+    delete document.documentElement.dataset.mobileUi;
   });
 
   it('shows on each tile what is left after this month\'s planned expenses',async()=>{
