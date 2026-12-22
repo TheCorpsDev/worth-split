@@ -97,21 +97,32 @@ describe('Home',()=>{
     expect(await screen.findByText('Dettaglio aperto')).toBeInTheDocument();
   });
 
-  it('keeps the touch grip draggable and saves the reordered bucket ids',async()=>{
+  it('keeps the same tiles while reordering, and saves as soon as one is dropped',async()=>{
     renderHome();
     fireEvent.click(await screen.findByRole('button',{name:'Riordina'}));
-
-    const grip=screen.getByRole('button',{name:'Trascina Spese per riordinarlo'});
-    expect(grip).toHaveAttribute('type','button');
-    expect(grip.style.touchAction).toBe('none');
+    expect(screen.getByRole('status')).toHaveTextContent('Tieni premuto un bucket');
+    // Same tiles as before, but a tap opens nothing until "Fatto".
+    fireEvent.click(screen.getByRole('link',{name:'Apri Risparmi'}));
+    expect(screen.queryByText('Dettaglio aperto')).toBeNull();
 
     act(()=>dndHarness.onDragEnd?.({active:{id:firstBucketId},over:{id:secondBucketId}} as DragEndEvent));
-
-    const reorderedGrid=document.querySelector<HTMLElement>('.bucket-grid.is-reordering');
-    expect(reorderedGrid).not.toBeNull();
-    expect(within(reorderedGrid!).getAllByRole('heading',{level:3}).map(heading=>heading.textContent)).toEqual(['Risparmi','Spese']);
-
-    fireEvent.click(screen.getByRole('button',{name:'Salva'}));
+    const grid=document.querySelector<HTMLElement>('.bucket-grid')!;
+    expect(within(grid).getAllByRole('heading',{level:3}).map(heading=>heading.textContent)).toEqual(['Risparmi','Spese']);
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets/order',{method:'PUT',body:JSON.stringify({ids:[secondBucketId,firstBucketId]})}));
+
+    fireEvent.click(screen.getByRole('button',{name:'Fatto'}));
+    fireEvent.click(screen.getByRole('link',{name:'Apri Risparmi'}));
+    expect(await screen.findByText('Dettaglio aperto')).toBeInTheDocument();
+  });
+
+  it('puts the tiles back when the new order cannot be saved',async()=>{
+    const normal=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string,init?:RequestInit)=>path==='/buckets/order'?Promise.reject(new Error('offline')):normal(path,init));
+    renderHome();
+    await screen.findByRole('link',{name:'Apri Spese'});
+    act(()=>dndHarness.onDragEnd?.({active:{id:firstBucketId},over:{id:secondBucketId}} as DragEndEvent));
+    expect(await screen.findByText(/Impossibile salvare l’ordine/)).toBeInTheDocument();
+    const grid=document.querySelector<HTMLElement>('.bucket-grid')!;
+    expect(within(grid).getAllByRole('heading',{level:3}).map(heading=>heading.textContent)).toEqual(['Spese','Risparmi']);
   });
 });

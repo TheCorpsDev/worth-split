@@ -310,45 +310,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bucket-grid.is-reordering {
-  grid-template-columns: 1fr;
+/* Reordering happens on the tiles themselves. */
+.bucket-grid {
+  /* Same height for every row, so nothing jumps when tiles change place. */
+  grid-auto-rows: 1fr;
 }
-.reorder-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 8px 16px 8px 6px;
-  border-radius: 20px;
-  background: var(--sf);
+.bucket-grid .bucket-tile {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
 }
-.reorder-row h3,
-.reorder-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reorder-row .mono {
-  font-weight: 700;
-}
-.reorder-row.is-dragging {
-  opacity: 0.35;
-}
-.reorder-row.overlay {
-  box-shadow: var(--shadow-lg);
-}
-.reorder-grip {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 44px;
-  color: var(--mu);
+.bucket-grid.is-arranging .bucket-tile {
   cursor: grab;
+}
+/* While moving, dnd-kit owns the transform. */
+.bucket-grid.is-moving .bucket-tile:active {
+  transform: none;
+}
+.bucket-tile.is-lifted {
+  opacity: 0;
+}
+.bucket-tile.lifted {
+  height: 100%;
+  opacity: 1;
+  box-shadow: var(--shadow-lg);
+  cursor: grabbing;
+  animation: tile-lift 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tile-lift {
+  to {
+    transform: scale(1.05);
+  }
+}
+.arrange-hint {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--mu);
+  font-size: 13px;
 }
 
 /* ---------- Bucket detail ---------- */
@@ -1601,9 +1599,6 @@
 }
 :root[data-mobile-ui="false"] .bucket-amount {
   font-size: 19px;
-}
-:root[data-mobile-ui="false"] .bucket-grid.is-reordering {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .home-desktop .section-row {
   margin-bottom: 8px;
