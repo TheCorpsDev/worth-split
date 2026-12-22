@@ -590,10 +590,6 @@
   font-weight: 700;
   letter-spacing: -0.03em;
 }
-.institution-align {
-  align-self: flex-start;
-  margin-top: 4px;
-}
 .align-lead {
   margin: 0;
   color: var(--mu);
@@ -629,6 +625,7 @@
 }
 .institution-actions {
   display: flex;
+  align-items: center;
   gap: 14px;
 }
 .institution-actions .text-btn,

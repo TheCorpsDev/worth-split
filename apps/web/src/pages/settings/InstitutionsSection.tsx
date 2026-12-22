@@ -65,8 +65,7 @@ function InstitutionCard({institution,buckets,hidden,onCheck,onAlign}:{instituti
         <div className="row-between"><span><span className="cap">Saldo in banca</span><span className="mono institution-actual">{formatEuro(institution.actualBalanceCents,hidden)}</span></span>
           <span className={`status-chip mono${difference===0n?' on':' neg'}`} role="status">{difference===0n?'Torna':`${difference>0n?'+':'−'}${hidden?'••••':formatEuro(difference<0n?-difference:difference).slice(1)}`}</span></div>
         <small className="field-note">{difference===0n?'La somma dei bucket coincide con il saldo in banca.':difference>0n?'In banca hai più soldi di quelli registrati nei bucket.':'I bucket registrano più soldi di quelli in banca.'}{institution.checkedAt&&` Verificato il ${dateFormatter.format(new Date(institution.checkedAt))}.`}</small>
-        {difference!==0n&&<button type="button" className="small-action institution-align" onClick={onAlign}><Scale aria-hidden="true"/>Allinea i bucket alla banca</button>}
-        <span className="institution-actions"><button type="button" className="text-btn" onClick={onCheck}><Pencil aria-hidden="true"/>Aggiorna</button><button type="button" className="text-btn" onClick={()=>remove.mutate()} disabled={remove.isPending}><Trash2 aria-hidden="true"/>Rimuovi</button></span>
+        <span className="institution-actions">{difference!==0n&&<button type="button" className="small-action" onClick={onAlign}><Scale aria-hidden="true"/>Allinea</button>}<button type="button" className="text-btn" onClick={onCheck}><Pencil aria-hidden="true"/>Aggiorna</button><button type="button" className="text-btn" onClick={()=>remove.mutate()} disabled={remove.isPending}><Trash2 aria-hidden="true"/>Rimuovi</button></span>
         {remove.isError&&<p className="form-error" role="alert">Impossibile rimuovere la verifica.</p>}
       </div>}
   </article>;

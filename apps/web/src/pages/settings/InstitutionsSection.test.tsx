@@ -40,7 +40,7 @@ describe('align with the bank',()=>{
 
   it('previews the new balance and records a normal subtraction with a note',async()=>{
     setup([institution('1726000','-5000')]);
-    fireEvent.click(await screen.findByRole('button',{name:'Allinea i bucket alla banca'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
     const dialog=await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('€50,00 in meno');
     expect(within(dialog).getByRole('button',{name:'Registra rettifica'})).toBeDisabled();
@@ -57,7 +57,7 @@ describe('align with the bank',()=>{
 
   it('adds when the bank holds more than the buckets',async()=>{
     setup([institution('1736000','5000')]);
-    fireEvent.click(await screen.findByRole('button',{name:'Allinea i bucket alla banca'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
     const dialog=await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button',{name:/Salvadanaio/}));
     expect(within(dialog).getByRole('status')).toHaveTextContent('€60,00');
@@ -68,7 +68,7 @@ describe('align with the bank',()=>{
 
   it('does not offer a bucket that would go below zero',async()=>{
     setup([institution('1726000','-5000')]);
-    fireEvent.click(await screen.findByRole('button',{name:'Allinea i bucket alla banca'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
     const dialog=await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button',{name:/Salvadanaio/})).toBeDisabled();
     expect(within(dialog).getByRole('button',{name:/Vacanze/})).toBeEnabled();
@@ -76,7 +76,7 @@ describe('align with the bank',()=>{
 
   it('changes nothing when the sheet is closed without confirming',async()=>{
     setup([institution('1726000','-5000')]);
-    fireEvent.click(await screen.findByRole('button',{name:'Allinea i bucket alla banca'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
     const dialog=await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button',{name:/Vacanze/}));
     fireEvent.click(within(dialog).getByRole('button',{name:'Annulla'}));
@@ -87,7 +87,7 @@ describe('align with the bank',()=>{
   it('keeps the sheet open and shows the error when the adjustment fails',async()=>{
     apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve(dashboard):path==='/institutions'?Promise.resolve({institutions:[institution('1726000','-5000')]}):String(path).endsWith('/adjust')?Promise.reject(new Error('boom')):Promise.resolve({}));
     renderPage({path:'/impostazioni/istituti',routes:{'/impostazioni/istituti':<InstitutionsPage/>}});
-    fireEvent.click(await screen.findByRole('button',{name:'Allinea i bucket alla banca'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
     const dialog=await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button',{name:/Vacanze/}));
     fireEvent.click(within(dialog).getByRole('button',{name:'Registra rettifica'}));
