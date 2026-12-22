@@ -2,6 +2,7 @@ import { useState,type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { api,ApiError } from '../lib/api';
+import { clearPinRemoved,pinWasRemoved } from '../lib/pinLock';
 import { PasswordInput } from '../components/PasswordInput';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { CurrentUser } from '../types';
@@ -16,6 +17,7 @@ function loginErrorMessage(caught:unknown){
 export function Login(){
   const qc=useQueryClient();
   const mobile=useMobileLayout();
+  const [pinRemoved]=useState(pinWasRemoved);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [mode,setMode]=useState<'login'|'forgot'|'sent'>('login');
@@ -30,6 +32,7 @@ export function Login(){
       const result=await api<{user:CurrentUser}>('/auth/login',{method:'POST',body:JSON.stringify({email:data.get('email'),password:data.get('password')})});
       qc.removeQueries({predicate:query=>query.queryKey[0]!=='me'});
       qc.getMutationCache().clear();
+      clearPinRemoved();
       qc.setQueryData(['me'],result);
     }catch(caught){
       setError(loginErrorMessage(caught));
@@ -68,6 +71,7 @@ export function Login(){
     <button type="button" className="text-btn center" onClick={()=>showMode('login')}>Torna all’accesso</button>
   </form>:<form className="login-card" onSubmit={submit}>
     {!mobile&&<div><span className="cap">Accesso</span><h2>Bentornato</h2></div>}
+    {pinRemoved&&<p className="login-note left" role="status">Il PIN è stato tolto. Dopo l’accesso puoi sceglierne uno nuovo in Impostazioni → Sicurezza.</p>}
     <label className="field"><span className="cap">Email</span><span className="input"><input name="email" type="email" autoComplete="email" enterKeyHint="next" required value={email} onChange={event=>setEmail(event.target.value)}/></span></label>
     <label className="field"><span className="cap">Password</span><PasswordInput name="password" autoComplete="current-password" enterKeyHint="go" required/></label>
     {error&&<p className="form-error" role="alert">{error}</p>}

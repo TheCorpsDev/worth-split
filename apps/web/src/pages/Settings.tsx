@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
+import { CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,ShieldCheck,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { resetSessionData } from '../lib/queryInvalidation';
@@ -17,6 +17,8 @@ import { PlannedPage } from './settings/PlannedSection';
 import { TemplateEditorPage,TemplatesPage } from './settings/TemplatesSection';
 import { AccountCreatePage,AccountDetailPage,AccountsPage,UserAvatar } from './settings/AccountsSection';
 import { BackupPage,ResetPage } from './settings/BackupSection';
+import { SecurityPage } from './settings/SecuritySection';
+import { hasPin } from '../lib/pinLock';
 
 const themeOptions=[{value:'light',label:'Chiaro',icon:Sun},{value:'dark',label:'Scuro',icon:Moon},{value:'system',label:'Automatico',icon:null}] as const;
 const createdFormatter=new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
@@ -32,6 +34,7 @@ export function Settings({user}:{user:CurrentUser}){
   const panel=<Routes>
     <Route index element={null}/>
     <Route path="profilo" element={<ProfilePage user={user}/>}/>
+    <Route path="sicurezza" element={<SecurityPage user={user}/>}/>
     <Route path="password" element={<PasswordPage/>}/>
     <Route path="bucket" element={<BucketsPage/>}/>
     <Route path="bucket/nuovo" element={<BucketEditorPage/>}/>
@@ -73,6 +76,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const activePlans=plans.data?.expenses.filter(expense=>!expense.archivedAt).length;
   const templateCount=templates.data?.templates.length;
   const count=(value:number|undefined,one:string,many:string)=>value===undefined?'…':`${value} ${value===1?one:many}`;
+  const pinMeta=hasPin(user.id)?'PIN attivo':'PIN spento';
   const themeChoice=<div className="pills theme-pills" role="radiogroup" aria-label="Tema">{themeOptions.map(option=>{const Icon=option.icon;return <button key={option.value} type="button" role="radio" aria-checked={theme===option.value} onClick={()=>setTheme(option.value)}>{Icon&&<Icon className="i16" aria-hidden="true"/>}{option.label}</button>})}</div>;
   const privacySwitch=<button type="button" className="switch-row" role="switch" aria-checked={hidden} onClick={toggle} disabled={isUpdating}><span>Nascondi importi</span><i aria-hidden="true"/></button>;
   const statusMessage=message&&<p className="status-message" role="status">{message}</p>;
@@ -89,6 +93,7 @@ function SettingsHome({user}:{user:CurrentUser}){
       <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
       <SettingsTile icon={hidden?EyeOff:Eye} title="Privacy importi" meta={hidden?'Nascosti':'Visibili'} onClick={toggle} pressed={hidden}/>
       <SettingsTile icon={KeyRound} title="Password" meta="Cambia" to="/impostazioni/password"/>
+      <SettingsTile icon={ShieldCheck} title="Sicurezza" meta={pinMeta} to="/impostazioni/sicurezza"/>
       {admin&&<SettingsTile icon={Users} title="Account" meta={count(users.data?.users.length,'utente','utenti')} to="/impostazioni/account"/>}
       <SettingsTile icon={Download} title="Backup" meta="Esporta · importa" to="/impostazioni/backup"/>
       <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
@@ -111,6 +116,7 @@ function SettingsHome({user}:{user:CurrentUser}){
         <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
         <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
         <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
+        <SettingsTile icon={ShieldCheck} title="Sicurezza" meta={pinMeta} to="/impostazioni/sicurezza"/>
         <SettingsTile icon={Download} title="Backup e dati" meta="Esporta · importa" to="/impostazioni/backup" extra={<Link className="text-btn neg" to="/impostazioni/azzera">Azzera dati</Link>}/>
       </div>
       {admin&&<section className="tile s12 users-tile">

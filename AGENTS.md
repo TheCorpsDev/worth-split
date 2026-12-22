@@ -37,6 +37,12 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## PIN dell'app
+
+- Il PIN (Impostazioni → Sicurezza) è facoltativo e vale per account e per dispositivo: in `localStorage` c'è solo l'impronta PBKDF2 con sale (`apps/web/src/lib/pinLock.ts`), il server non lo conosce. Protegge dall'uso casuale di un telefono sbloccato, non cifra nulla e non resiste a un attacco al dispositivo: non presentarlo come tale.
+- Si chiede quando l'app trova una sessione già aperta e dopo 30 secondi in secondo piano; subito dopo l'accesso con la password no. Da bloccata, `LockScreen` sostituisce tutta l'app e svuota la cache delle query: non montare schermate con importi fuori da quel controllo in `App.tsx`. In secondo piano la pagina è coperta subito (`data-covered`).
+- Dopo ogni errore l'attesa cresce; al quinto si esce dall'account. Il PIN si toglie solo dopo che la sessione è stata chiusa davvero (`usePinExit`): senza connessione l'app resta bloccata.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.
