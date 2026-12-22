@@ -242,7 +242,7 @@ describe('app lock',()=>{
   it('shows the login after signing out even without a connection, ignoring a check still on its way',async()=>{
     renderApp();
     await waitFor(()=>expect(content()).toBeInTheDocument());
-    let answer=(_:unknown)=>{};
+    let answer:(value:unknown)=>void=()=>{};
     apiMock.mockImplementationOnce(()=>new Promise(resolve=>{answer=resolve}));
     void client.refetchQueries({queryKey:['me']});
     session='offline';
