@@ -276,14 +276,18 @@
   border-radius: 50%;
   background: var(--est);
 }
-.reminder-notice {
+.notice.reminder-notice {
   align-items: center;
+  padding-block: 4px;
 }
 .reminder-notice span {
   flex: 1;
 }
 .reminder-notice .text-btn {
+  min-height: 44px;
+  padding-block: 0;
   color: inherit;
+  font-size: inherit;
 }
 .bucket-share {
   font-size: 12px;
