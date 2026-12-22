@@ -37,6 +37,12 @@
 - `institution`, `product_type` e `account_reference` su `buckets` sono facoltativi e indipendenti: in `PATCH /api/buckets/:id` un campo assente resta invariato, `null` o testo vuoto lo cancella. I bucket con lo stesso istituto (nome uguale senza distinguere maiuscole e spazi) formano un gruppo.
 - La riconciliazione (`institution_checks`, `GET /api/institutions`, `PUT /api/institutions/check`) confronta il saldo letto in banca con la somma di **tutti** i bucket attivi dell'istituto, anche quelli con `include_in_total=false`. È solo lettura: non cambia saldi e non crea operazioni. Le verifiche sono incluse in backup/import e azzerate da entrambi i reset.
 
+## Distribuzione con percentuali
+
+- I template possono essere a importi fissi o in percentuale (`allocation_mode`, `percentage_basis_points`: centesimi di punto percentuale, somma obbligatoria 10000 = 100%, controllata da API, backup/import e interfaccia). In percentuale si inserisce solo la cifra: l'anteprima per bucket è modificabile e passando da % a € le quote diventano importi da ritoccare.
+- Ripartizione in `splitByPercentage` (`apps/web/src/lib/templates.ts`): ogni quota è arrotondata per difetto e i centesimi avanzati vanno al bucket dell'avanzo, così il totale distribuito è sempre uguale alla cifra inserita. Il bucket dell'avanzo è `template_items.receives_remainder` (al massimo uno per template, solo percentuali, indice univoco parziale; assente = primo bucket con una quota). Sotto o sopra il 100% non si aggiunge nulla. Calcoli sempre in `bigint`.
+- Il server non fida del calcolo del client: `POST /api/distributions` riceve gli importi in centesimi, verifica che sommino al totale, blocca i bucket e registra l'operazione. Un template può citare bucket poi archiviati: la loro quota non si applica e l'interfaccia lo segnala.
+
 ## Operatività
 
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.

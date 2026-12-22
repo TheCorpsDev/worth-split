@@ -3,20 +3,21 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { DndContext,KeyboardSensor,PointerSensor,closestCenter,useSensor,useSensors,type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext,arrayMove,sortableKeyboardCoordinates,useSortable,verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowUpDown,GripVertical,PencilLine } from 'lucide-react';
+import { ArrowUpDown,GripVertical,PencilLine,TriangleAlert } from 'lucide-react';
 import { Link,Navigate,useNavigate,useParams,useSearchParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { centsToInput,formatEuro,formatEuroCompact,normalizePercentageInput,safeCents,sanitizeDecimalInput } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import type { Bucket,Dashboard } from '../types';
-import { basisPointsToInput,percentageToBasisPoints,templateInputs,templateTotalCents,type DistributionTemplate,type TemplateMode } from '../lib/templates';
+import { basisPointsToInput,percentageToBasisPoints,remainderTarget,splitByPercentage,templateInputs,templateTotalCents,unavailableBuckets,type DistributionTemplate,type TemplateMode } from '../lib/templates';
 import { FlowHeader } from '../components/FlowHeader';
 import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
 import { BucketPicker } from '../components/BucketPicker';
 import { TextInputModal } from '../components/TextInputModal';
+import { RemainderPicker } from '../components/RemainderPicker';
 
 type Mode='trasferisci'|'distribuisci'|'ribilancia';
 const modes:{value:Mode;label:string}[]=[{value:'trasferisci',label:'Trasferisci'},{value:'distribuisci',label:'Distribuisci'},{value:'ribilancia',label:'Ribilancia'}];
@@ -111,24 +112,23 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   const [templateId,setTemplateId]=useState<string|null>(initialTemplate?.id??null);
   const [note,setNote]=useState(initialTemplate?`Template: ${initialTemplate.name}`:'');
   const [naming,setNaming]=useState(false);
+  const [remainderId,setRemainderId]=useState<string|null>(()=>initialTemplate?.items.find(item=>item.receivesRemainder)?.bucketId??null);
+  const [missing,setMissing]=useState<string[]>(()=>initialTemplate?unavailableBuckets(initialTemplate,buckets):[]);
   const [error,setError]=useState('');
   const key=useRef(newKey());
   const templates=useQuery({queryKey:['templates'],queryFn:({signal})=>api<{templates:DistributionTemplate[]}>('/templates',{signal})});
   const totalCents=safeCents(total);
   const rows=useMemo(()=>{
-    if(mode==='fixed')return buckets.map(bucket=>{const cents=safeCents(values[bucket.id]??'');return {bucket,cents,basisPoints:totalCents>0n?Number(cents*10000n/totalCents):0}});
-    // Percentages: each share is rounded down, the last bucket with a share takes the remainder.
+    if(mode==='fixed')return buckets.map(bucket=>{const cents=safeCents(values[bucket.id]??'');return {bucket,cents,basisPoints:totalCents>0n?Number((cents*20000n+totalCents)/(totalCents*2n)):0}});
+    // Percentages: each share is rounded down and the cents left over go to the remainder bucket.
     const shares=buckets.map(bucket=>({bucket,basisPoints:percentageToBasisPoints(values[bucket.id]??'')}));
-    const sumPoints=shares.reduce((sum,item)=>sum+item.basisPoints,0);
-    const lastIndex=shares.reduce((last,item,index)=>item.basisPoints>0?index:last,-1);
-    let assigned=0n;
-    return shares.map((item,index)=>{
-      let cents=totalCents*BigInt(item.basisPoints)/10000n;
-      if(index===lastIndex&&sumPoints===10000)cents=totalCents-assigned;
-      assigned+=cents;
-      return {...item,cents};
-    });
-  },[buckets,mode,totalCents,values]);
+    const parts=splitByPercentage(totalCents,shares.map(item=>({id:item.bucket.id,basisPoints:item.basisPoints})),remainderId);
+    return shares.map(item=>({...item,cents:parts.get(item.bucket.id)??0n}));
+  },[buckets,mode,remainderId,totalCents,values]);
+  const percentagePoints=mode==='percentage'?rows.reduce((sum,row)=>sum+row.basisPoints,0):0;
+  const remainderBucketId=mode==='percentage'?remainderTarget(rows.map(row=>({id:row.bucket.id,basisPoints:row.basisPoints})),remainderId):null;
+  // What rounding left over: the remainder bucket's part beyond its own share.
+  const remainderCents=remainderBucketId&&percentagePoints===10000?(rows.find(row=>row.bucket.id===remainderBucketId)?.cents??0n)-totalCents*BigInt(rows.find(row=>row.bucket.id===remainderBucketId)?.basisPoints??0)/10000n:0n;
   const distributed=rows.reduce((sum,row)=>sum+row.cents,0n);
   const remaining=totalCents-distributed;
   const assignedPoints=totalCents>0n?Number(distributed*1000n/totalCents)/10:0;
@@ -141,11 +141,19 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   });
 
   function touch(){key.current=newKey();setError('')}
-  function changeMode(next:TemplateMode){if(next===mode)return;setMode(next);setValues({});setTemplateId(null);touch()}
+  function changeMode(next:TemplateMode){
+    if(next===mode)return;
+    // From % to €, what the preview shows becomes the amounts, ready to be touched up.
+    const converted=mode==='percentage'&&next==='fixed'&&totalCents>0n&&percentagePoints>0;
+    setValues(converted?Object.fromEntries(rows.filter(row=>row.cents>0n).map(row=>[row.bucket.id,centsToInput(row.cents.toString())])):{});
+    setMode(next);setTemplateId(null);setRemainderId(null);setMissing([]);touch();
+  }
   function applyTemplate(template:DistributionTemplate){
     touch();
     setTemplateId(template.id);
     setNote(`Template: ${template.name}`);
+    setMissing(unavailableBuckets(template,buckets));
+    setRemainderId(template.items.find(item=>item.receivesRemainder)?.bucketId??null);
     if(template.mode==='percentage'){
       setMode('percentage');
       setValues(Object.fromEntries(template.items.map(item=>[item.bucketId,basisPointsToInput(item.percentageBasisPoints??0)])));
@@ -157,7 +165,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     }
   }
   async function saveTemplate(name:string){
-    const items=mode==='fixed'?entries:rows.filter(row=>row.basisPoints>0).map(row=>({bucketId:row.bucket.id,percentageBasisPoints:row.basisPoints}));
+    const items=mode==='fixed'?entries:rows.filter(row=>row.basisPoints>0).map(row=>({bucketId:row.bucket.id,percentageBasisPoints:row.basisPoints,...(row.bucket.id===remainderBucketId&&{receivesRemainder:true})}));
     await api('/templates',{method:'POST',body:JSON.stringify({name,mode,items})});
     void qc.invalidateQueries({queryKey:['templates']});
     setNaming(false);
@@ -169,7 +177,8 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     if(remaining<0n){setError(`Hai superato il totale di ${formatEuro(-remaining,hidden)}.`);return}
     mutation.mutate();
   }
-  const canSaveTemplate=mode==='fixed'?entries.length>0:rows.some(row=>row.basisPoints>0);
+  // A percentage template needs the shares to total 100%, as the server checks.
+  const canSaveTemplate=mode==='fixed'?entries.length>0:percentagePoints===10000;
 
   return <><form className="flow-body" onSubmit={submit}>
     <div className="dist-total">
@@ -180,7 +189,9 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
       {(templates.data?.templates??[]).map(template=><button type="button" key={template.id} className="chip lime" aria-pressed={template.id===templateId} onClick={()=>applyTemplate(template)}>{template.name}</button>)}
       <button type="button" className="chip" onClick={()=>setNaming(true)} disabled={!canSaveTemplate}>+ Template</button>
     </div>
+    {missing.length>0&&<p className="notice est" role="status"><TriangleAlert aria-hidden="true"/>Il template include {missing.length===1?'un bucket non più attivo':'bucket non più attivi'} ({missing.join(', ')}): la sua quota non è stata applicata. Riparti la percentuale tra gli altri.</p>}
     <div className="stack-bar" role="img" aria-label={`Ripartizione: ${formatBasisPoints(Math.round(assignedPoints*100))} assegnato`}>{rows.filter(row=>row.cents>0n).map(row=><span key={row.bucket.id} style={{flex:Number(row.cents),background:row.bucket.color}}/>)}{remaining>0n&&<span className="rest" style={{flex:Number(remaining)}}/>}</div>
+    {mode==='percentage'&&<RemainderPicker buckets={rows.filter(row=>row.basisPoints>0).map(row=>row.bucket)} value={remainderBucketId} onChange={id=>{setRemainderId(id);touch()}} remainderCents={remainderCents} hidden={hidden}/>}
     <div className="dist-rows">{rows.map(row=><label key={row.bucket.id} className={`dist-row${row.cents>0n?'':' zero'}`}>
       <i className="dot" style={{background:row.bucket.color}}/>
       <span className="dist-name">{row.bucket.name}</span>

@@ -19,6 +19,8 @@ const templateItemSchema=z.object({
   bucketLegacyId:uuid,
   amountCents:positiveCents.nullish(),
   percentageBasisPoints:z.number().int().min(1).max(10000).nullish(),
+  // Backups made before the remainder bucket existed have no such field.
+  receivesRemainder:z.boolean().default(false),
   sortOrder:z.number().int(),
 });
 const templateSchema=z.object({
@@ -33,6 +35,8 @@ const templateSchema=z.object({
   if(template.items.some(item=>fixed?!item.amountCents||item.percentageBasisPoints!=null:!item.percentageBasisPoints||item.amountCents!=null)){
     context.addIssue({code:'custom',message:'Invalid template items'});
   }
+  const remainders=template.items.filter(item=>item.receivesRemainder).length;
+  if(remainders>1||(fixed&&remainders>0))context.addIssue({code:'custom',message:'Invalid remainder bucket'});
   if(!fixed&&template.items.reduce((sum,item)=>sum+(item.percentageBasisPoints??0),0)!==10000){
     context.addIssue({code:'custom',message:'Percentages must total 100%'});
   }

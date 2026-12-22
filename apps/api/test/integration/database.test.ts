@@ -53,7 +53,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
         ],
       })),
       templates: [{ legacyId: randomUUID(), name: 'Mensile', mode: 'percentage', createdAt: timestamp, updatedAt: timestamp,
-        items: [{ bucketLegacyId: first, percentageBasisPoints: 6000, sortOrder: 0 }, { bucketLegacyId: second, percentageBasisPoints: 4000, sortOrder: 1 }] }],
+        items: [{ bucketLegacyId: first, percentageBasisPoints: 6000, receivesRemainder: false, sortOrder: 0 }, { bucketLegacyId: second, percentageBasisPoints: 4000, receivesRemainder: true, sortOrder: 1 }] }],
       plannedExpenses: [{ legacyId: expense, bucketLegacyId: first, name: 'Carburante', description: null, category: 'other', amountCents: '10000',
         amountMode: 'estimated', frequency: 'monthly', dueRule: 'end', dueDay: null, dueDate: null, startMonth: '2026-08-01',
         durationMonths: null, archivedAt: null, createdAt: timestamp, updatedAt: timestamp }],

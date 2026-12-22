@@ -47,7 +47,7 @@ async function readSnapshot(client:PoolClient,userId:string){
     const templates=await client.query(
       `SELECT t.id AS "legacyId",t.name,t.allocation_mode AS mode,t.created_at AS "createdAt",t.updated_at AS "updatedAt",
               COALESCE(json_agg(json_build_object('bucketLegacyId',i.bucket_id,'amountCents',i.amount_cents::text,
-                'percentageBasisPoints',i.percentage_basis_points,'sortOrder',i.sort_order) ORDER BY i.sort_order)
+                'percentageBasisPoints',i.percentage_basis_points,'receivesRemainder',i.receives_remainder,'sortOrder',i.sort_order) ORDER BY i.sort_order)
                 FILTER (WHERE i.id IS NOT NULL),'[]') AS items
        FROM templates t LEFT JOIN template_items i ON i.template_id=t.id
        WHERE t.user_id=$1 GROUP BY t.id ORDER BY t.created_at,t.id`,
@@ -241,12 +241,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
           backup.templates.map((template,index)=>({id:templateIds[index],user_id:userId,name:template.name,allocation_mode:template.mode,
             created_at:template.createdAt,updated_at:template.updatedAt})));
 
-        await insertRows(client,`INSERT INTO template_items(template_id,bucket_id,amount_cents,percentage_basis_points,sort_order)
-           SELECT template_id,bucket_id,amount_cents,percentage_basis_points,sort_order
+        await insertRows(client,`INSERT INTO template_items(template_id,bucket_id,amount_cents,percentage_basis_points,receives_remainder,sort_order)
+           SELECT template_id,bucket_id,amount_cents,percentage_basis_points,receives_remainder,sort_order
            FROM jsonb_populate_recordset(NULL::template_items,$1::jsonb)`,
           backup.templates.flatMap((template,index)=>template.items.map(item=>({template_id:templateIds[index],
             bucket_id:bucketIds.get(item.bucketLegacyId),amount_cents:item.amountCents??null,
-            percentage_basis_points:item.percentageBasisPoints??null,sort_order:item.sortOrder}))));
+            percentage_basis_points:item.percentageBasisPoints??null,receives_remainder:item.receivesRemainder,sort_order:item.sortOrder}))));
 
         await insertRows(client,`INSERT INTO planned_expenses(id,user_id,bucket_id,name,description,category,amount_cents,amount_mode,frequency,
              due_rule,due_day,due_date,start_month,duration_months,archived_at,created_at,updated_at)
