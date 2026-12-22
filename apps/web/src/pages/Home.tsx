@@ -1,4 +1,4 @@
-import { useState,type CSSProperties,type FormEvent } from 'react';
+import { useState,type CSSProperties,type FormEvent,type ReactNode } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { DndContext,DragOverlay,KeyboardSensor,PointerSensor,closestCenter,useSensor,useSensors,type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext,arrayMove,rectSortingStrategy,sortableKeyboardCoordinates,useSortable } from '@dnd-kit/sortable';
@@ -122,6 +122,10 @@ export function Home(){
   </div>;
 
   const upcoming=summary.pendingIncluded.slice().sort((a,b)=>(dueDayOf(a,month)??32)-(dueDayOf(b,month)??32)).slice(0,4);
+  const nextDue=upcoming[0];
+  const nextDay=nextDue&&dueDayOf(nextDue,month);
+  const committed=data.buckets.filter(bucket=>BigInt(bucket.plannedExpenseCents??'0')>0n);
+  const short=committed.filter(bucket=>BigInt(bucket.plannedExpenseCents??'0')>BigInt(bucket.balanceCents));
   return <div className="screen home home-desktop">
     <header className="desk-head">
       <div><div className="cap">{capitalize(dateLong.format(now))}</div><h1>{greetingName(user)}</h1></div>
@@ -135,15 +139,27 @@ export function Home(){
         {allocationBar}
       </section>
       <Link className="tile s3 desk-stat" to="/previsioni">
-        <span className="cap">Da pagare · {monthName(month).toLowerCase()}</span>
-        <div><Money className="mono desk-stat-amount" cents={summary.pending} hidden={hidden}/><div className="desk-stat-sub">{summary.pendingIncluded.length} {summary.pendingIncluded.length===1?'spesa aperta':'spese aperte'} · {summary.registered.length} {summary.registered.length===1?'addebito registrato':'addebiti registrati'}</div></div>
+        <span className="cap">Da pagare a {monthName(month).toLowerCase()}</span>
+        <Money className="mono desk-stat-amount" cents={summary.pending} hidden={hidden}/>
         <div className="progress"><span style={{width:`${plannedProgress}%`}}/></div>
+        <StatRows rows={[
+          ['Spese aperte',String(summary.pendingIncluded.length)],
+          ['Già pagati',formatEuro(summary.actual,hidden)],
+          ['Totale del mese',formatEuro(summary.actual+summary.pending,hidden)],
+          ['Prossima',nextDue?<>{nextDue.name}{nextDay&&<span className="mu"> il {nextDay}</span>}</>:'Nessuna'],
+        ]}/>
       </Link>
-      <div className="tile s3 desk-stat">
+      <section className="tile s3 desk-stat">
         <span className="cap">Dopo le previste</span>
         <Money className="mono desk-stat-amount act" cents={afterPlanned} hidden={hidden}/>
-        <div className="desk-stat-sub">Patrimonio libero a fine mese</div>
-      </div>
+        <div className="progress"><span className="act" style={{width:`${percent(String(afterPlanned>0n?afterPlanned:0n),data.totalCents)}%`}}/></div>
+        <StatRows rows={[
+          ['Patrimonio oggi',formatEuro(data.totalCents,hidden)],
+          ['Da pagare',formatEuro(-summary.pending,hidden)],
+          ['Bucket coinvolti',String(committed.length)],
+          ['Bucket scoperti',short.length===0?'Nessuno':<span className="neg">{short.length===1?short[0]!.name:`${short.length} bucket`}</span>],
+        ]}/>
+      </section>
       <div className="s12">{bucketHeader}{orderMutation.isError&&<p className="form-error">Impossibile salvare l’ordine. Riprova.</p>}{bucketTiles}</div>
       <QuickTransfer buckets={data.buckets} hidden={hidden} onMore={mode=>navigate(`/sposta/${mode}`)}/>
       <section className="tile s4">
@@ -178,6 +194,10 @@ function PlannedCommitment({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
       ?<span className="mono bucket-net"><span className="mu">Restano</span> <span className={net<0n?'neg':''}>{formatEuro(net,hidden)}</span></span>
       :<span className="mono mu bucket-net">Nessuna spesa prevista</span>}
   </div>;
+}
+
+function StatRows({rows}:{rows:[string,ReactNode][]}){
+  return <dl className="desk-stat-rows">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
 function greetingName(user:CurrentUser|undefined){return user?.firstName?`Ciao, ${user.firstName}`:'Ciao'}

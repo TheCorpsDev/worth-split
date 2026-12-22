@@ -1575,7 +1575,6 @@
 .desk-stat {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 12px;
   color: inherit;
   text-decoration: none;
@@ -1585,10 +1584,35 @@
   font-size: 30px;
   font-weight: 700;
 }
-.desk-stat-sub {
-  color: var(--mu);
-  font-size: 13px;
+.desk-stat .progress > .act {
+  background: var(--act);
+}
+.desk-stat-rows {
+  margin: auto 0 0;
+}
+.desk-stat-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--ln);
+  font-size: 14px;
   font-weight: 600;
+}
+.desk-stat-rows > div:last-child {
+  padding-bottom: 0;
+}
+.desk-stat-rows dt {
+  flex: none;
+  color: var(--mu);
+}
+.desk-stat-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :root[data-mobile-ui="false"] .bucket-grid {
   grid-template-columns: repeat(6, minmax(0, 1fr));
