@@ -822,7 +822,7 @@ input[type="radio"] {
  * the field being typed in; fields driven by our own keypad open no keyboard.
  */
 :root[data-mobile-ui="true"] .flow-foot,
-:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions) {
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
   --foot-pad: max(24px, env(safe-area-inset-bottom));
   --foot-bg: var(--bg);
   position: sticky;
@@ -833,16 +833,16 @@ input[type="radio"] {
   background: var(--foot-bg);
 }
 /* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
-:root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions) {
+:root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions, .flow-foot) {
   padding-bottom: 0;
 }
-:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions) {
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
   --foot-pad: max(18px, env(safe-area-inset-bottom));
   --foot-bg: var(--sf);
   margin-bottom: 0;
 }
 :root[data-mobile-ui="true"] .flow-foot::before,
-:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions)::before {
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions, .flow-foot)::before {
   content: "";
   position: absolute;
   right: 0;
@@ -853,7 +853,7 @@ input[type="radio"] {
   pointer-events: none;
 }
 :root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .flow-foot,
-:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .modal :is(.edit-actions, .confirm-actions) {
+:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .modal :is(.edit-actions, .confirm-actions, .flow-foot) {
   position: relative;
 }
 

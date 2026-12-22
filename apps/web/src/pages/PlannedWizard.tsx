@@ -167,11 +167,11 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
       <div className="sheet-list">{dueRules.map(rule=><button type="button" key={rule.value} className="sheet-option" aria-pressed={dueRule===rule.value} onClick={()=>setDueRule(rule.value)}><span>{rule.label}<small>{rule.hint}</small></span></button>)}</div>
       {dueRule==='exact'&&recurring&&<label>Giorno del mese<input type="number" min="1" max="31" inputMode="numeric" value={dueDay} onChange={event=>setDueDay(event.currentTarget.value)}/></label>}
       {dueRule==='exact'&&!recurring&&<label>Data prevista<input type="date" value={dueDate} onChange={event=>{const value=event.currentTarget.value;setDueDate(value);if(value)setStartMonth(value.slice(0,7))}}/></label>}
-      <button type="button" className="primary" onClick={()=>setSheet(null)}>Fatto</button>
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)}>Fatto</button></div>
     </div></Modal>}
     {sheet==='month'&&<Modal title={recurring?'Dal mese':'Mese previsto'} onClose={()=>setSheet(null)}><div className="stack">
       <label>{recurring?'Prima occorrenza':'Mese previsto'}<input type="month" value={startMonth} onChange={event=>setStartMonth(event.currentTarget.value)}/></label>
-      <button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>Fatto</button>
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>Fatto</button></div>
     </div></Modal>}
   </div>;
 }
