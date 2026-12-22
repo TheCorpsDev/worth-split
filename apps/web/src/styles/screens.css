@@ -2243,11 +2243,15 @@
 .bucket-tile-meta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
+/* Same colour and height as the percentage; the digits sit a hair below the box centre. */
 .bucket-tile-meta .protected-lock {
-  margin-left: 0;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
+  margin: 0;
   color: var(--mu);
+  opacity: 1;
+  stroke-width: 2.4;
+  transform: translateY(0.5px);
 }
