@@ -832,9 +832,14 @@ input[type="radio"] {
   padding-bottom: var(--foot-pad);
   background: var(--foot-bg);
 }
+/* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
+:root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions) {
+  padding-bottom: 0;
+}
 :root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions) {
   --foot-pad: max(18px, env(safe-area-inset-bottom));
   --foot-bg: var(--sf);
+  margin-bottom: 0;
 }
 :root[data-mobile-ui="true"] .flow-foot::before,
 :root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions)::before {
