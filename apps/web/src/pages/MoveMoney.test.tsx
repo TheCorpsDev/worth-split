@@ -160,7 +160,7 @@ describe('MoveMoney',()=>{
     fireEvent.change(screen.getByLabelText('Importo per Spese'),{target:{value:'20,50'}});
 
     fireEvent.click(screen.getByRole('button',{name:'Assegna €29,50'}));
-    expect(screen.getByRole('status')).toHaveTextContent('Tocca il bucket che li riceve');
+    expect(screen.getByRole('status')).toHaveTextContent('Scegli il bucket');
     expect(screen.queryByLabelText('Importo per Spese')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Annulla'}));
     expect(screen.getByLabelText('Importo per Spese')).toHaveValue('20,50');
