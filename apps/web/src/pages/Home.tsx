@@ -113,7 +113,7 @@ export function Home(){
       <Link className="qa" to="/sposta/ribilancia"><Scale aria-hidden="true"/>Ribilancia</Link>
     </nav>
     <Link className="tile home-due" to="/previsioni" aria-label="Spese previste del mese">
-      <div><div className="cap">Da pagare a {monthName(month).toLowerCase()} · {summary.pendingIncluded.length}</div><Money className="mono home-due-amount" cents={summary.pending} hidden={hidden}/></div>
+      <div><div className="cap">Da pagare a {monthName(month).toLowerCase()} <b className="mono">{summary.pendingIncluded.length}</b></div><Money className="mono home-due-amount" cents={summary.pending} hidden={hidden}/></div>
       <div className="home-due-after"><div className="cap">Poi resta</div><Money className="mono" cents={afterPlanned} hidden={hidden}/></div>
     </Link>
     {bucketHeader}
@@ -168,7 +168,7 @@ export function Home(){
       </section>
       <section className="tile s4">
         <div className="row-between tile-head"><span className="cap">In scadenza</span><Link className="text-btn" to="/previsioni">Previsioni</Link></div>
-        {upcoming.length===0?<p className="tile-empty">Nessuna spesa da pagare questo mese.</p>:upcoming.map(expense=>{const day=dueDayOf(expense,month);return <div className="li" key={expense.id}><span className="mono li-date">{day?String(day).padStart(2,'0'):'—'} {monthName(month).slice(0,3).toUpperCase()}</span><span className="li-text">{expense.name}{expense.amountMode==='estimated'&&BigInt(expense.actualAmountCents)>0n?' · residuo':''}</span><span className="mono li-amount">{formatEuro(pendingAmount(expense),hidden)}</span></div>})}
+        {upcoming.length===0?<p className="tile-empty">Nessuna spesa da pagare questo mese.</p>:upcoming.map(expense=>{const day=dueDayOf(expense,month);return <div className="li" key={expense.id}><span className="mono li-date">{day?String(day).padStart(2,'0'):'—'} {monthName(month).slice(0,3).toUpperCase()}</span><span className="li-text">{expense.name}{expense.amountMode==='estimated'&&BigInt(expense.actualAmountCents)>0n?' (residuo)':''}</span><span className="mono li-amount">{formatEuro(pendingAmount(expense),hidden)}</span></div>})}
       </section>
     </div>
   </div>;
