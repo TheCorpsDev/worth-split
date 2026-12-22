@@ -15,8 +15,15 @@
 }
 .head-title {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+/* With the back button next to it, the title leaves room for the actions. */
+.screen-head .head-title .ib + h1 {
+  overflow: hidden;
+  font-size: 24px;
+  text-overflow: ellipsis;
 }
 .screen-head h1,
 .screen-title {
