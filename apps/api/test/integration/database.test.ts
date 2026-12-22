@@ -111,6 +111,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     try {
       expect((await client.query('SHOW statement_timeout')).rows[0].statement_timeout).toBe('30s');
       expect((await client.query('SHOW idle_in_transaction_session_timeout')).rows[0].idle_in_transaction_session_timeout).toBe('30s');
+      expect((await client.query('SHOW TimeZone')).rows[0].TimeZone).toBe('Europe/Rome');
     } finally { client.release(); }
   });
 
@@ -216,6 +217,24 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await pool.query('SELECT count(*)::int AS count FROM operation_entries e JOIN operations o ON o.id=e.operation_id WHERE o.user_id=$1', [owner.id])).rows[0].count).toBe(10_000);
   });
 
+  it('gives back a backup far above 2 MiB exactly as it was exported', async () => {
+    const owner = await account();
+    const original = backup(30_000);
+    expect(Buffer.byteLength(JSON.stringify(original))).toBeGreaterThan(9_000_000);
+    // Its own address: the other tests here use up the imports allowed per minute.
+    const send = (url: string, payload: object) => app.inject({ method: 'POST', url, cookies: owner.cookies, payload, remoteAddress: '192.0.2.10' });
+    expect((await send('/api/backup/validate', original)).statusCode).toBe(200);
+    expect((await send('/api/backup/import', original)).statusCode).toBe(204);
+    const exported = (await app.inject({ method: 'GET', url: '/api/backup/export', cookies: owner.cookies })).json();
+    expect((await send('/api/backup/import', exported)).statusCode).toBe(204);
+    const again = (await app.inject({ method: 'GET', url: '/api/backup/export', cookies: owner.cookies })).json();
+    expect(again.operations).toHaveLength(30_000);
+    expect({ ...again, operations: again.operations.length, buckets: again.buckets.map((bucket: { name: string; balanceCents: string }) => [bucket.name, bucket.balanceCents]) })
+      .toMatchObject({ operations: 30_000, buckets: [['Spese', '5000'], ['Risparmi', '5000']] });
+    const sums = (await pool.query('SELECT count(*)::int AS entries,sum(e.amount_cents)::text AS total FROM operation_entries e JOIN operations o ON o.id=e.operation_id WHERE o.user_id=$1', [owner.id])).rows[0];
+    expect(sums).toEqual({ entries: 60_000, total: '150000000' });
+  }, 40_000);
+
   it('revokes an older password link on every credential change', async () => {
     const admin = await account('admin');
     const target = await account('user', 'current-password-1');
@@ -258,6 +277,29 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
   // The history, the trends and the dashboard were rewritten so their cost no
   // longer grows with the whole history. The original queries stay here as the
   // reference: on the same data the new ones must answer exactly the same.
+  it('counts a movement made just after midnight on the 1st, Italian time, in the new month', async () => {
+    const owner = await account();
+    const bucket = (await pool.query<{ id: string }>(
+      `INSERT INTO buckets(user_id,name,type,icon,color,balance_cents,created_at) VALUES($1,'Conto','saving','wallet','#8B5CF6',1500,now()-interval '3 months') RETURNING id`, [owner.id],
+    )).rows[0]!.id;
+    const move = async (at: string, amount: number, balance: number) => {
+      const id = (await pool.query<{ id: string }>(
+        `INSERT INTO operations(user_id,kind,occurred_at)
+         VALUES($1,'adjustment',(date_trunc('month',now() AT TIME ZONE 'Europe/Rome')+$2::interval) AT TIME ZONE 'Europe/Rome') RETURNING id`, [owner.id, at],
+      )).rows[0]!.id;
+      await pool.query('INSERT INTO operation_entries(operation_id,bucket_id,amount_cents,balance_after_cents) VALUES($1,$2,$3,$4)', [id, bucket, amount, balance]);
+    };
+    await move('-10 minutes', 1000, 1000);
+    await move('10 minutes', 500, 1500);
+
+    const get = async (url: string) => (await app.inject({ method: 'GET', url, cookies: owner.cookies, remoteAddress: '192.0.2.20' })).json();
+    expect((await get('/api/dashboard')).monthlyChangeCents).toBe('500');
+    const months = (await get('/api/trends')).months as Array<{ month: string; totalCents: string }>;
+    expect(months.slice(-2).map((month) => month.totalCents)).toEqual(['1000', '1500']);
+    const thisMonth = (await pool.query(`SELECT to_char(now() AT TIME ZONE 'Europe/Rome','YYYY-MM') AS value`)).rows[0].value;
+    expect(months.at(-1)!.month).toBe(thisMonth);
+  });
+
   it('reads history, trends and dashboard exactly like the original queries', async () => {
     const owner = await account();
     const stranger = await account();

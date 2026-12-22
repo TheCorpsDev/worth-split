@@ -9,6 +9,7 @@ import { formatMonth,shortMonth } from '../lib/planned';
 import { composition as splitMonth,groupings,institutionColors,type Grouping } from '../lib/composition';
 import type { TrendMonth } from '../types';
 import { Money } from '../components/Money';
+import { Facts } from '../components/Facts';
 
 type Range='6'|'12'|'all';
 const ranges:{value:Range;label:string}[]=[{value:'6',label:'6M'},{value:'12',label:'1A'},{value:'all',label:'MAX'}];
@@ -80,7 +81,7 @@ export function Trends(){
   </>;
   const stackBar=<div className={mobile?'stack-bar':'stack-bar comp-stack'} aria-hidden="true">{parts.map(item=><span key={item.key} style={{flex:item.share,background:item.color}} title={`${item.name}: ${formatShare(item.share)}`}/>)}</div>;
   const composition=<section className={mobile?'tile':'tile s12'} aria-label="Composizione del patrimonio">
-    <div className="comp-head"><span className="cap">{mobile?'Composizione · variazione mese':'Composizione e variazione'}</span><div className="pills mono-pills" role="group" aria-label="Raggruppa per">{groupings.map(item=><button key={item.value} type="button" aria-pressed={grouping===item.value} onClick={()=>setGrouping(item.value)}>{item.label}</button>)}</div></div>
+    <div className="comp-head"><span className="cap">{mobile?'Composizione e variazione mese':'Composizione e variazione'}</span><div className="pills mono-pills" role="group" aria-label="Raggruppa per">{groupings.map(item=><button key={item.value} type="button" aria-pressed={grouping===item.value} onClick={()=>setGrouping(item.value)}>{item.label}</button>)}</div></div>
     {stackBar}
     <div className="comp-rows">{parts.map(item=><div key={item.key} className="comp-row">
       <span className="comp-name"><i className="dot" style={{background:item.color}}/>{item.name}</span>
@@ -110,7 +111,7 @@ export function Trends(){
     {header}
     <div className="bento">
       <section className="tile s8 trend-chart">
-        <div className="row-between top"><div><div className="cap">Patrimonio · {formatMonth(active.month).toLowerCase()}</div><Money className="mono trend-total big" cents={active.totalCents} hidden={hidden}/></div>{view.periodPercent!==null&&view.spanMonths>1&&<span className="lime-chip">{formatPercent(view.periodPercent)} in {view.spanMonths} mesi</span>}</div>
+        <div className="row-between top"><div><div className="cap"><Facts items={['Patrimonio',formatMonth(active.month).toLowerCase()]}/></div><Money className="mono trend-total big" cents={active.totalCents} hidden={hidden}/></div>{view.periodPercent!==null&&view.spanMonths>1&&<span className="lime-chip">{formatPercent(view.periodPercent)} in {view.spanMonths} mesi</span>}</div>
         {chart}
       </section>
       <div className="s4 trend-side">

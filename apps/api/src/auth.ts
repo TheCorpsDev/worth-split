@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import argon2 from 'argon2';
-import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RequestPayload } from 'fastify';
 import { z } from 'zod';
 import { pool } from './db/pool.js';
 import type { Config } from './config.js';
@@ -316,6 +316,13 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
   if (!(await loadSession(request))) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
   if (request.mustChangePassword) return reply.code(403).send({ error: 'PASSWORD_CHANGE_REQUIRED' });
   return limitWrites(request, reply);
+}
+
+// The same guard for routes that accept large bodies: it runs after the rate
+// limit but before the body is read, so nobody can make the server buffer
+// megabytes without a session. `done` is not called once a rejection is sent.
+export function requireAuthBeforeBody(request: FastifyRequest, reply: FastifyReply, payload: RequestPayload, done: (error?: Error | null, payload?: RequestPayload) => void): void {
+  requireAuth(request, reply).then((rejected) => { if (!rejected) done(null, payload); }, done);
 }
 
 export async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {

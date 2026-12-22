@@ -5,6 +5,7 @@ import { Link,useNavigate } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
 import { formatEuro,percent,safeCents,sanitizeDecimalInput } from '../lib/money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
+import { sessionQuery } from '../lib/session';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { dueDayOf,monthName,pendingAmount,plannedSummary,todayMonth } from '../lib/planned';
 import { formatOperationAmount,operationDay,summarizeOperation } from '../lib/operations';
@@ -37,7 +38,7 @@ export function Home(){
   const {hidden,toggle,isUpdating}=useAmountPrivacy();
   const month=todayMonth();
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
-  const me=useQuery({queryKey:['me'],queryFn:({signal})=>api<{user:CurrentUser}>('/auth/me',{signal}),staleTime:Infinity});
+  const me=useQuery({...sessionQuery,staleTime:Infinity});
   const planned=useQuery({queryKey:['planned-expenses',month],queryFn:({signal})=>api<PlannedExpensesResponse>(`/planned-expenses?${new URLSearchParams({month})}`,{signal})});
   const trends=useQuery({queryKey:['trends'],queryFn:({signal})=>api<{months:TrendMonth[]}>('/trends',{signal})});
   const recent=useQuery({queryKey:['operations','recent'],queryFn:({signal})=>api<{operations:Operation[]}>('/operations?limit=4&offset=0',{signal}),enabled:!mobile});
@@ -172,7 +173,7 @@ export function Home(){
       <QuickTransfer buckets={data.buckets} hidden={hidden} onMore={mode=>navigate(`/sposta/${mode}`)}/>
       <section className="tile s4">
         <div className="row-between tile-head"><span className="cap">Ultimi movimenti</span><Link className="text-btn" to="/storico">Tutti</Link></div>
-        {(recent.data?.operations??[]).length===0?<p className="tile-empty">Nessun movimento.</p>:recent.data!.operations.map(operation=>{const summary=summarizeOperation(operation,hidden);const day=operationDay(operation.occurredAt);return <div className="li" key={operation.id}><span className="mono li-date">{day.day} {day.month.toUpperCase()}</span><span className="li-text">{operation.kind==='transfer'?summary.subtitle.split(' · ')[0]:summary.title}</span><span className={`mono li-amount ${summary.tone}`}>{formatOperationAmount(summary,hidden)}</span></div>})}
+        {(recent.data?.operations??[]).length===0?<p className="tile-empty">Nessun movimento.</p>:recent.data!.operations.map(operation=>{const summary=summarizeOperation(operation,hidden);const day=operationDay(operation.occurredAt);return <div className="li" key={operation.id}><span className="mono li-date">{day.day} {day.month.toUpperCase()}</span><span className="li-text">{operation.kind==='transfer'?summary.details[0]:summary.title}</span><span className={`mono li-amount ${summary.tone}`}>{formatOperationAmount(summary,hidden)}</span></div>})}
       </section>
       <section className="tile s4">
         <div className="row-between tile-head"><span className="cap">In scadenza</span><Link className="text-btn" to="/previsioni">Previsioni</Link></div>

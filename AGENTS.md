@@ -13,6 +13,7 @@
 - I saldi dei bucket sono una cache: ogni mutazione aggiorna il saldo e registra operazioni/voci immutabili nella stessa transazione.
 - Trasferimenti, distribuzioni e ribilanciamenti devono essere atomici; il server blocca i bucket interessati e ricalcola i valori critici, senza fidarsi delle anteprime client.
 - I totali della dashboard considerano solo bucket attivi, non archiviati e con `include_in_total=true`.
+- Mesi e giorni sono quelli italiani: il pool PostgreSQL apre ogni sessione in `Europe/Rome`, così `date_trunc` e `CURRENT_DATE` cambiano mese alla mezzanotte italiana.
 - L'autenticazione usa cookie HttpOnly con token di sessione opaco; nel database è memorizzato solo l'hash SHA-256. Non esiste registrazione pubblica.
 
 ## Spese pianificate
@@ -70,6 +71,10 @@
 
 - In Andamento la composizione si raggruppa per bucket, istituto o tipo (`apps/web/src/lib/composition.ts`); contano solo i bucket inclusi nel totale. `GET /api/trends` restituisce anche `institution`. Istituto e tipo non hanno storico: i mesi passati usano quelli attuali.
 - I colori dei gruppi sono `--chart-1…7` e `--chart-rest` in `foundation.css`, scelti per ciascun tema: non sostituirli con i colori dei tipi di bucket (Pensione e Contanti affiancati sono quasi uguali). I colori da soli non distinguono ogni coppia per chi è daltonico: l'elenco deve restare nello stesso ordine della barra, con nome e percentuale. Il colore di un istituto segue l'ordine alfabetico, quindi non cambia con il mese o l'importo ma può spostarsi se si aggiunge un istituto.
+
+## Sessione nel client
+
+- `['me']` si legge solo con `sessionQuery` (`apps/web/src/lib/session.ts`): `null` = il server ha rifiutato la sessione (401), ed è l'unico caso in cui si mostra l'accesso. Ogni altro errore (rete, 429, 5xx) non dice nulla sulla sessione: chi sta usando l'app resta dov'è, chi la apre vede `ConnectionError` con «Riprova». Dopo un'uscita confermata usare `closeSession`, che non richiede una nuova risposta del server.
 
 ## PIN dell'app
 

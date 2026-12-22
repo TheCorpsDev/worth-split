@@ -89,7 +89,8 @@ describe('History',()=>{
     expect(await screen.findByText('Distribuzione')).toBeInTheDocument();
     expect(screen.getByLabelText(/Bucket destinatari/)).toHaveAccessibleName(/Risparmi \+€750,00.*Spese \+€150,00/);
     expect(screen.getByText('+€900,00')).toBeInTheDocument();
-    expect(screen.getByText('Spese → Risparmi · Weekend')).toBeInTheDocument();
+    expect(screen.getByText('Spese → Risparmi')).toBeInTheDocument();
+    expect(screen.getByText('Weekend')).toBeInTheDocument();
     expect(screen.getByText('€50,00')).toBeInTheDocument();
     expect(screen.getByText('−€45,00')).toBeInTheDocument();
 

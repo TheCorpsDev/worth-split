@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance,FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { requireAuth } from '../auth.js';
+import { requireAuth,requireAuthBeforeBody } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { parseBackup,summarizeBackup } from '../services/backupFormat.js';
 import { resetUserData } from '../services/dataReset.js';
@@ -16,6 +16,10 @@ const resetSchema=z.discriminatedUnion('mode',[
 // the export log can say which files need a password.
 const exportQuery=z.object({protected:z.enum(['true','false']).optional()});
 const EXPORT_HISTORY_LIMIT=20;
+
+// A backup weighs about 430 bytes per operation plus the logos: 20 MiB hold
+// over 40,000 operations. Keep it equal to the limit in apps/web/nginx.conf.
+export const BACKUP_BODY_LIMIT=20*1024*1024;
 
 // Inserts every row of one table in a single statement. The SQL is a literal
 // of the caller; rows travel as one JSON parameter typed by the table itself.
@@ -164,7 +168,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
     return reply.type('application/json; charset=utf-8').send(body);
   }));
 
-  app.post('/api/backup/validate',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async request=>{
+  app.post('/api/backup/validate',{preParsing:requireAuthBeforeBody,bodyLimit:BACKUP_BODY_LIMIT,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async request=>{
     const backup=parseBackup(request.body);
     return {valid:true,summary:summarizeBackup(backup)};
   });
@@ -186,7 +190,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   });
 
   // Import is replace-all and transactional. Credentials and sessions remain intact.
-  app.post('/api/backup/import',{preHandler:requireAuth,config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(request,reply)=>{
+  app.post('/api/backup/import',{preParsing:requireAuthBeforeBody,bodyLimit:BACKUP_BODY_LIMIT,config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(request,reply)=>{
     const backup=parseBackup(request.body);
     return exclusive(request.userId,reply,async()=>{
       const client=await pool.connect();
@@ -202,8 +206,8 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         await client.query('DELETE FROM operations WHERE user_id=$1',[request.userId]);
         await client.query('DELETE FROM buckets WHERE user_id=$1',[request.userId]);
 
-        // Rows are inserted per table in one statement each: a 2 MiB backup no
-        // longer turns into thousands of round trips holding a shared connection.
+        // Rows are inserted per table in one statement each: a large backup does
+        // not turn into thousands of round trips holding a shared connection.
         // New ids are generated here, so references are remapped before insert
         // and no id from the file ever reaches the database.
         const bucketIds=new Map(backup.buckets.map(bucket=>[bucket.legacyId,randomUUID()]));

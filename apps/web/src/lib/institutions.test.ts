@@ -1,15 +1,15 @@
 import { describe,expect,it } from 'vitest';
 import type { Bucket,Institution } from '../types';
-import { groupByInstitution,knownInstitutions,placementLabel } from './institutions';
+import { groupByInstitution,knownInstitutions,placementParts } from './institutions';
 
 const bucket=(id:string,extra:Partial<Bucket>={}):Bucket=>({id,name:id,type:'saving',balanceCents:'0',monthlyChangeCents:'0',currency:'EUR',icon:'x',color:'#8B7CF6',monthlyTargetCents:null,sortOrder:0,includeInTotal:true,...extra});
 const institution=(name:string,bucketIds:string[]):Institution=>({name,balanceCents:'0',bucketCount:bucketIds.length,bucketIds,actualBalanceCents:null,checkedAt:null,differenceCents:null});
 
-describe('placementLabel',()=>{
+describe('placementParts',()=>{
   it('joins what is known and is empty otherwise',()=>{
-    expect(placementLabel({institution:'Poste',productType:'postal_savings',accountReference:'…1234'})).toBe('Poste · Libretto postale · …1234');
-    expect(placementLabel({institution:'Fineco'})).toBe('Fineco');
-    expect(placementLabel({institution:null,productType:null,accountReference:null})).toBeNull();
+    expect(placementParts({institution:'Poste',productType:'postal_savings',accountReference:'…1234'})).toEqual(['Poste','Libretto postale','…1234']);
+    expect(placementParts({institution:'Fineco'})).toEqual(['Fineco']);
+    expect(placementParts({institution:null,productType:null,accountReference:null})).toEqual([]);
   });
 });
 

@@ -12,6 +12,7 @@ import { Modal } from '../../components/Modal';
 import { RemainderPicker } from '../../components/RemainderPicker';
 import type { Bucket,Dashboard } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { Facts } from '../../components/Facts';
 
 const LIST_PATH='/impostazioni/template';
 type TemplateItemInput={bucketId:string;amountCents?:string;percentageBasisPoints?:number;receivesRemainder?:boolean};
@@ -40,7 +41,7 @@ export function TemplatesPage(){
         const percentage=template.mode==='percentage';
         const summary=percentage?`${formatPercentage(template.items.reduce((sum,item)=>sum+(item.percentageBasisPoints??0),0))} del totale`:formatEuro(templateTotalCents(template),hidden);
         return <article className="tile template-tile" key={template.id}>
-          <div className="template-head"><span className="template-kind" aria-label={percentage?'Percentuali':'Importi fissi'}>{percentage?'%':'€'}</span><span className="grow"><strong>{template.name}</strong><small className="mono">{template.items.length} bucket · {summary}</small></span></div>
+          <div className="template-head"><span className="template-kind" aria-label={percentage?'Percentuali':'Importi fissi'}>{percentage?'%':'€'}</span><span className="grow"><strong>{template.name}</strong><small className="mono"><Facts items={[`${template.items.length} bucket`,summary]}/></small></span></div>
           {shares.length>0&&<span className="share-bar" aria-hidden="true">{shares.map(share=><i key={share.bucketId} style={{flex:share.weight,background:share.color}}/>)}</span>}
           <ul className="legend">{shares.map(share=><li key={share.bucketId}><i style={{background:share.color}} aria-hidden="true"/>{share.name} <b className="mono">{percentage?formatPercentage(share.basisPoints??0):formatEuro(share.amountCents??'0',hidden)}</b></li>)}</ul>
           <div className="template-actions">

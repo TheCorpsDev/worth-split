@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight,LogOut } from 'lucide-react';
 import { PasswordInput } from '../components/PasswordInput';
 import { api,ApiError } from '../lib/api';
-import { resetSessionData } from '../lib/queryInvalidation';
+import { closeSession } from '../lib/queryInvalidation';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { CurrentUser } from '../types';
 import { BrandMark } from '../components/BrandMark';
@@ -37,7 +37,7 @@ export function RequiredPasswordChange({user}:{user:CurrentUser}){
 
   async function logout(){
     await api('/auth/logout',{method:'POST'});
-    resetSessionData(qc);
+    await closeSession(qc);
   }
 
   const form=<form className="login-card" onSubmit={submit}>
@@ -60,7 +60,7 @@ export function RequiredPasswordChange({user}:{user:CurrentUser}){
 
   return <main className="login login-desktop">
     <section className="login-hero">
-      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato · per invito</span></div>
+      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato, per invito</span></div>
       <h1>Proteggi il tuo<br/>nuovo account.</h1>
       <p className="login-hero-lead">Prima di continuare, sostituisci la password temporanea scelta dall’amministratore.</p>
     </section>

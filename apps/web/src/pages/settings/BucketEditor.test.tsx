@@ -30,7 +30,7 @@ describe('bucket editor',()=>{
 
     const preview=await screen.findByRole('region',{name:'Anteprima del bucket'});
     expect(preview).toHaveTextContent('Conto');
-    expect(preview).toHaveTextContent('Fineco · Conto corrente');
+    expect(preview).toHaveTextContent('Fineco Conto corrente');
     expect(screen.getByLabelText('Nome')).toBeVisible();
     expect(screen.getByLabelText('Banca o istituto')).not.toBeVisible();
 

@@ -10,6 +10,7 @@ import { asMonth,byPendingDescending,daysInMonth,dueDayOf,dueDescription,formatM
 import type { Dashboard,PlannedExpense,PlannedExpensesResponse } from '../types';
 import { Money } from '../components/Money';
 import { PlannedExpenseDetails,PlannedExpenseSummary } from '../components/PlannedExpenseDialogs';
+import { Facts } from '../components/Facts';
 
 type Dialog={kind:'details';expense:PlannedExpense}|{kind:'summary';summary:'pending'|'actual'}|null;
 const emptyExpenses:PlannedExpense[]=[];
@@ -35,7 +36,7 @@ export function PlannedExpenses(){
 
   const heroTile=<section className="hero-tile planned-hero" aria-label="Riepilogo del mese">
     <div className="row-between bottom">
-      <button type="button" className="planned-hero-main" onClick={()=>setDialog({kind:'summary',summary:'pending'})}><span className="cap">Da pagare · {summary.pendingIncluded.length}</span><Money className="mono planned-hero-amount" cents={summary.pending} hidden={hidden}/><span className="sr-only">{summary.pendingIncluded.length===1?'1 spesa da pagare':`${summary.pendingIncluded.length} spese da pagare`}</span></button>
+      <button type="button" className="planned-hero-main" onClick={()=>setDialog({kind:'summary',summary:'pending'})}><span className="cap"><Facts items={['Da pagare',<b key="n">{summary.pendingIncluded.length}</b>]}/></span><Money className="mono planned-hero-amount" cents={summary.pending} hidden={hidden}/><span className="sr-only">{summary.pendingIncluded.length===1?'1 spesa da pagare':`${summary.pendingIncluded.length} spese da pagare`}</span></button>
       {mobile&&<button type="button" className="planned-hero-side" onClick={()=>setDialog({kind:'summary',summary:'actual'})} aria-label={`Registrato ${formatEuro(summary.actual,hidden)}`}><span className="cap">Registrato</span><span className="mono">{formatEuro(summary.actual,hidden)}</span></button>}
     </div>
     <div className="progress on-hero" aria-hidden="true"><span style={{width:`${progress}%`}}/></div>
@@ -44,7 +45,7 @@ export function PlannedExpenses(){
   const openList=open.length===0
     ?<div className="empty"><h3>Nessuna spesa da pagare</h3><p>Aggiungi abbonamenti, rate o stime per vedere qui cosa resta da pagare.</p><Link className="btn sm" to={`/previsioni/nuova?mese=${month}`}>Nuova spesa</Link></div>
     :<div className="ex-list">{open.map(expense=><ExpenseRow key={expense.id} expense={expense} hidden={hidden} onDetails={()=>setDialog({kind:'details',expense})} payTo={payLink(expense)}/>)}</div>;
-  const paidList=summary.completed.length>0&&(showPaid||!mobile)&&<section aria-label="Spese pagate"><div className="row-between section-row"><span className="cap">Pagate · {summary.completed.length}</span></div><div className="ex-list">{summary.completed.map(expense=><ExpenseRow key={expense.id} expense={expense} hidden={hidden} onDetails={()=>setDialog({kind:'details',expense})}/>)}</div></section>;
+  const paidList=summary.completed.length>0&&(showPaid||!mobile)&&<section aria-label="Spese pagate"><div className="row-between section-row"><span className="cap"><Facts items={['Pagate',<b key="n">{summary.completed.length}</b>]}/></span></div><div className="ex-list">{summary.completed.map(expense=><ExpenseRow key={expense.id} expense={expense} hidden={hidden} onDetails={()=>setDialog({kind:'details',expense})}/>)}</div></section>;
   const loading=planned.isLoading?<div className="skeleton card"/>:planned.isError?<div className="state"><WifiOff/><h2>Impossibile caricare le previsioni</h2><p>Controlla la connessione e riprova.</p><button className="primary" onClick={()=>void planned.refetch()}>Riprova</button></div>:null;
   const dialogs=<>
     {dialog?.kind==='details'&&<PlannedExpenseDetails expense={dialog.expense} month={month} onClose={()=>setDialog(null)}/>}
@@ -65,7 +66,7 @@ export function PlannedExpenses(){
       </div>
       {loading??<>
         {heroTile}
-        <div className="row-between section-row"><span className="cap">Aperte · per residuo</span>{summary.completed.length>0&&<button type="button" className="cap paid-toggle" aria-pressed={showPaid} onClick={()=>setShowPaid(value=>!value)}>Pagate {summary.completed.length}</button>}</div>
+        <div className="row-between section-row"><span className="cap">Aperte per residuo</span>{summary.completed.length>0&&<button type="button" className="cap paid-toggle" aria-pressed={showPaid} onClick={()=>setShowPaid(value=>!value)}>Pagate {summary.completed.length}</button>}</div>
         {openList}
         {paidList}
       </>}
@@ -82,7 +83,7 @@ export function PlannedExpenses(){
       <section className="tile calendar-tile"><Calendar month={month} expenses={expenses} hidden={hidden} onSelect={expense=>setDialog({kind:'details',expense})}/></section>
       <aside className="planned-side">
         {heroTile}
-        <section className="tile"><span className="cap">Aperte · per residuo</span>{openList}</section>
+        <section className="tile"><span className="cap">Aperte per residuo</span>{openList}</section>
         {paidList&&<section className="tile">{paidList}</section>}
       </aside>
     </div>}
@@ -102,7 +103,7 @@ function ExpenseRow({expense,hidden,onDetails,payTo}:{expense:PlannedExpense;hid
       <i className="ex-stripe" aria-hidden="true"/>
       <span className="ex-text">
         <span className="ex-title"><h3>{expense.name}</h3>{completed?<span className="tag">Pagata</span>:excluded?<span className="tag off">Esclusa</span>:<span className={`tag${fixed?'':' est'}`}>{fixed?'Fissa':'Stimata'}</span>}</span>
-        <span className="ex-meta">{expense.bucketName} · {dueDescription(expense)}</span>
+        <span className="ex-meta"><Facts items={[expense.bucketName,dueDescription(expense)]}/></span>
       </span>
       <span className="ex-amount" aria-label={partial?`${formatEuro(shown,hidden)} da pagare, ${formatEuro(actual,hidden)} già registrati`:undefined}><span className="mono">{formatEuro(shown,hidden)}</span>{partial&&<span className="mono ex-paid"><i/>{formatEuro(actual,hidden)}</span>}</span>
     </button>

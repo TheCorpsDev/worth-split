@@ -6,6 +6,7 @@ const {queryMock,connectMock}=vi.hoisted(()=>({queryMock:vi.fn(),connectMock:vi.
 vi.mock('../src/db/pool.js',()=>({pool:{query:queryMock,connect:connectMock}}));
 vi.mock('../src/auth.js',()=>({
   requireAuth:async(request:{userId:string})=>{request.userId='00000000-0000-4000-8000-000000000099'},
+  requireAuthBeforeBody:(request:{userId:string},_reply:unknown,payload:unknown,done:(error:null,payload:unknown)=>void)=>{request.userId='00000000-0000-4000-8000-000000000099';done(null,payload)},
 }));
 
 import { registerBackupRoutes } from '../src/routes/backup.js';

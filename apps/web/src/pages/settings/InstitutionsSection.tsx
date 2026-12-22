@@ -15,6 +15,7 @@ import { BucketSquare } from '../../components/BucketSquare';
 import { Modal } from '../../components/Modal';
 import type { Bucket,Dashboard,Institution } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { Facts } from '../../components/Facts';
 
 export const ALIGN_NOTE='Allineamento con la banca';
 const dateFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short'});
@@ -57,7 +58,7 @@ function InstitutionCard({institution,buckets,hidden,onCheck,onAlign}:{instituti
   return <article className="institution-card">
     <div className="institution-head">
       {logoOwner?<BucketSquare type={logoOwner.type} color={logoOwner.color} size={40} logo={bucketLogo(logoOwner)}/>:<span className="institution-mark"><Landmark aria-hidden="true"/></span>}
-      <span className="grow"><strong className="manage-name">{institution.name}</strong><small>{buckets.length} bucket{products.length>0?` · ${products.join(', ')}`:''}</small></span>
+      <span className="grow"><strong className="manage-name">{institution.name}</strong><small><Facts items={[`${buckets.length} bucket`,products.join(', ')]}/></small></span>
       <span className="mono manage-amount">{formatEuro(institution.balanceCents,hidden)}</span>
     </div>
     <ul className="institution-buckets">{buckets.map(bucket=><li key={bucket.id}><Link to={`/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogo(bucket)}/><span className="grow">{bucket.name}{bucket.accountReference&&<small>{bucket.accountReference}</small>}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
@@ -127,7 +128,7 @@ function AlignSheet({institution,buckets,onClose}:{institution:Institution;bucke
     <p className="align-lead">In banca hai <strong className="mono">{formatEuro(amount,hidden)}</strong> {adding?'in più':'in meno'} di quanto registrato. Scegli il bucket da rettificare.</p>
     <div className="sheet-list" role="group" aria-label="Bucket da rettificare">{buckets.map(bucket=><button key={bucket.id} type="button" className="sheet-option" aria-pressed={bucket.id===selectedId} disabled={!eligible(bucket)} onClick={()=>choose(bucket.id)}>
       <BucketSquare type={bucket.type} color={bucket.color} logo={bucketLogo(bucket)}/>
-      <span>{bucket.name}<small>{eligible(bucket)?formatEuro(bucket.balanceCents,hidden):`${formatEuro(bucket.balanceCents,hidden)} · non basta`}</small></span>
+      <span>{bucket.name}<small><Facts items={[formatEuro(bucket.balanceCents,hidden),!eligible(bucket)&&'non basta']}/></small></span>
     </button>)}</div>
     {selected&&<div className="align-preview" role="status">
       <span className="cap">Dopo l’allineamento</span>

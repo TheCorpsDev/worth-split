@@ -83,7 +83,7 @@ export function ResetPassword(){
 
   return <main className="login login-desktop">
     <section className="login-hero">
-      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato · per invito</span></div>
+      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato, per invito</span></div>
       <h1>Una nuova<br/>password.</h1>
       <p className="login-hero-lead">Scegline una che usi solo qui: almeno {MIN_PASSWORD_LENGTH} caratteri.</p>
     </section>

@@ -36,6 +36,8 @@ export function Login(){
       clearPinRemoved();
       // The password was just typed: the PIN would ask the same question twice.
       markUnlocked(result.user.id);
+      // A check sent before the password would answer that nobody is signed in.
+      await qc.cancelQueries({queryKey:['me']});
       qc.setQueryData(['me'],result);
     }catch(caught){
       setError(loginErrorMessage(caught));
@@ -93,7 +95,7 @@ export function Login(){
 
   return <main className="login login-desktop">
     <section className="login-hero">
-      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato · per invito</span></div>
+      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato, per invito</span></div>
       <h1>I tuoi soldi.<br/>Finalmente<br/>chiari.</h1>
       <div className="login-features" aria-hidden="true">
         <div><span className="cap">Bucket</span><p>Dividi il patrimonio per obiettivo</p></div>
