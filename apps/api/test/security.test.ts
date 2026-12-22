@@ -292,8 +292,22 @@ describe('API security',()=>{
 
   it('rejects oversized request bodies',async()=>{
     const app=await createApp();
-    const response=await app.inject({method:'POST',url:'/api/backup/validate',cookies:{worth_session:'user-token'},payload:{padding:'x'.repeat(3*1024*1024)}});
-    expect(response.statusCode).toBe(413);
+    const send=async(url:string,megabytes:number)=>(await app.inject({method:'POST',url,cookies:{worth_session:'user-token'},payload:{padding:'x'.repeat(megabytes*1024*1024)}})).statusCode;
+    expect(await send('/api/backup/reset',3)).toBe(413);
+    // Backups can be larger, up to their own limit.
+    expect(await send('/api/backup/validate',3)).toBe(400);
+    expect(await send('/api/backup/validate',21)).toBe(413);
+    expect(await send('/api/backup/import',21)).toBe(413);
+    await app.close();
+  });
+
+  it('turns away a large backup without a session before reading it',async()=>{
+    const app=await createApp();
+    for(const url of ['/api/backup/validate','/api/backup/import']){
+      const response=await app.inject({method:'POST',url,payload:{padding:'x'.repeat(21*1024*1024)}});
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toEqual({error:'UNAUTHENTICATED'});
+    }
     await app.close();
   });
 });

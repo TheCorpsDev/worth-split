@@ -37,6 +37,8 @@ const today=()=>new Date().toISOString().slice(0,10);
 // The server runs one export, import or reset per account at a time.
 const BUSY_MESSAGE='È già in corso un’altra operazione sul backup. Riprova tra qualche secondo.';
 const busy=(error:unknown)=>error instanceof ApiError&&error.code==='BACKUP_IN_PROGRESS';
+const TOO_LARGE_MESSAGE='Il file è troppo grande: il massimo è 20 MB.';
+const tooLarge=(error:unknown)=>error instanceof ApiError&&error.status===413;
 const exportDate=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const exportFileName=(entry:BackupExport)=>`worth-split-${entry.createdAt.slice(0,10)}.wsbackup`;
 
@@ -94,11 +96,11 @@ export function BackupPage(){
       setFile({name:selected.name,size:selected.size,encrypted});
       if(encrypted){setPending(data);setSheet('import-password')}
       else await validate(data);
-    }catch{setFile(null);setMessage({text:'Il file non è un backup valido.',error:true})}
+    }catch(error){setFile(null);setMessage({text:tooLarge(error)?TOO_LARGE_MESSAGE:'Il file non è un backup valido.',error:true})}
   }
   async function unlock(password:string){
     try{await validate(await decryptBackup(pending,password))}
-    catch{setFile(null);setPending(undefined);setSheet(null);setMessage({text:'Password o file non validi.',error:true})}
+    catch(error){setFile(null);setPending(undefined);setSheet(null);setMessage({text:tooLarge(error)?TOO_LARGE_MESSAGE:'Password o file non validi.',error:true})}
   }
   function cancelImport(){setFile(null);setPending(undefined);setSummary(null);setSheet(null)}
   async function confirmImport(){
@@ -109,7 +111,7 @@ export function BackupPage(){
       navigate(SETTINGS_PATH,{replace:true,state:{message:'Backup importato correttamente.'}});
     }catch(error){
       setSheet(null);
-      setMessage({text:busy(error)?BUSY_MESSAGE:'Importazione non riuscita. I dati attuali non sono stati modificati.',error:true});
+      setMessage({text:busy(error)?BUSY_MESSAGE:tooLarge(error)?TOO_LARGE_MESSAGE:'Importazione non riuscita. I dati attuali non sono stati modificati.',error:true});
     }finally{setImporting(false)}
   }
 
