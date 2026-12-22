@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
@@ -91,7 +90,7 @@ function SettingsHome({user}:{user:CurrentUser}){
       <SettingsTile icon={hidden?EyeOff:Eye} title="Privacy importi" meta={hidden?'Nascosti':'Visibili'} onClick={toggle} pressed={hidden}/>
       <SettingsTile icon={KeyRound} title="Password" meta="Cambia" to="/impostazioni/password"/>
       {admin&&<SettingsTile icon={Users} title="Account" meta={count(users.data?.users.length,'utente','utenti')} to="/impostazioni/account"/>}
-      <SettingsTile icon={Download} title="Backup" meta="Esporta · importa" to="/impostazioni/backup"/>
+      <SettingsTile icon={Download} title="Backup" meta="Esporta o importa" to="/impostazioni/backup"/>
       <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
       <SettingsTile icon={LogOut} title="Esci" meta="Termina sessione" danger onClick={()=>logout.mutate()}/>
     </div>
@@ -103,7 +102,7 @@ function SettingsHome({user}:{user:CurrentUser}){
     <div className="bento">
       <section className="hero-tile s6 settings-profile-desk">
         <Avatar user={user} className="settings-avatar big"/>
-        <div className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email} · {admin?'Amministratore':'Utente'}</small></div>
+        <div className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small><small>{admin?'Amministratore':'Utente'}</small></div>
         <div className="settings-profile-actions"><Link className="btn sm inverse" to="/impostazioni/profilo">Modifica profilo</Link><button type="button" className="btn sm inverse ghost" onClick={()=>logout.mutate()}><LogOut aria-hidden="true"/>Esci</button></div>
       </section>
       <section className="tile s6"><div className="cap tile-head">Tema</div>{themeChoice}{privacySwitch}</section>
@@ -112,7 +111,8 @@ function SettingsHome({user}:{user:CurrentUser}){
         <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
         <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
         <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
-        <SettingsTile icon={Download} title="Backup e dati" meta="Esporta · importa" to="/impostazioni/backup" extra={<Link className="text-btn neg" to="/impostazioni/azzera">Azzera dati</Link>}/>
+        <SettingsTile icon={Download} title="Backup e dati" meta="Esporta o importa" to="/impostazioni/backup"/>
+        <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
       </div>
       {admin&&<section className="tile s12 users-tile">
         <div className="row-between tile-head"><div><div className="cap">Amministrazione</div><h2>Gestione account</h2></div><Link className="btn sm" to="/impostazioni/account/nuovo"><Plus aria-hidden="true"/>Crea account</Link></div>
@@ -137,10 +137,9 @@ function AccountStatusCell({user}:{user:ManagedUser}){
   return <><span className={`status-chip mono ${state==='active'?'on':state}`}>{label}</span>{detail&&<small className="mu">{detail}</small>}</>;
 }
 
-function SettingsTile({icon:Icon,title,meta,to,onClick,danger,pressed,extra}:{icon:LucideIcon;title:string;meta:string;to?:string;onClick?:()=>void;danger?:boolean;pressed?:boolean;extra?:ReactNode}){
+function SettingsTile({icon:Icon,title,meta,to,onClick,danger,pressed}:{icon:LucideIcon;title:string;meta:string;to?:string;onClick?:()=>void;danger?:boolean;pressed?:boolean}){
   const content=<><Icon aria-hidden="true"/><span><strong>{title}</strong><span className="cap">{meta}</span></span></>;
   return <div className={`settings-tile${danger?' danger':''}`}>
     {to?<Link className="settings-tile-main" to={to}>{content}</Link>:<button type="button" className="settings-tile-main" onClick={onClick} aria-pressed={pressed}>{content}</button>}
-    {extra}
   </div>;
 }
