@@ -12,6 +12,7 @@ import { Modal } from '../../components/Modal';
 import { TextInputModal } from '../../components/TextInputModal';
 import type { Dashboard,ManagedPlannedExpense } from '../../types';
 import { SETTINGS_PATH,SettingsPanel } from './SettingsPanel';
+import { Facts } from '../../components/Facts';
 
 type Summary={buckets:number;archivedBuckets:number;operations:number;templates:number;plannedExpenses:number;plannedExpenseOccurrences:number;plannedExpensePayments:number};
 type ImportFile={name:string;size:number;encrypted:boolean};
@@ -117,19 +118,20 @@ export function BackupPage(){
 
   if(file&&summary)return <SettingsPanel section="Backup" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
     {fileInput}
-    <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono">{fileSize(file.size)}{file.encrypted?' · cifrato':''}</small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
+    <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono"><Facts items={[fileSize(file.size),file.encrypted&&'cifrato']}/></small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
     <span className="cap sub-section">Verifica del file</span>
     <ul className="check-card">
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Formato Worth Split valido</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Bucket{summary.archivedBuckets?' (con archiviati)':''}</span><span className="mono">{summary.buckets}{summary.archivedBuckets?` + ${summary.archivedBuckets}`:''}</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Operazioni</span><span className="mono">{summary.operations.toLocaleString('it-IT')}</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Spese previste · pagamenti</span><span className="mono">{summary.plannedExpenses} · {summary.plannedExpensePayments}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Spese previste</span><span className="mono">{summary.plannedExpenses}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Pagamenti delle spese</span><span className="mono">{summary.plannedExpensePayments}</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Template</span><span className="mono">{summary.templates}</span></li>
     </ul>
     <div className="compare">
-      <div><span className="cap">Dati attuali</span><b className="mono">{show(counts.buckets)} bucket</b><small>{show(counts.planned)} spese · {show(counts.templates)} template</small></div>
+      <div><span className="cap">Dati attuali</span><b className="mono">{show(counts.buckets)} bucket</b><small><Facts items={[`${show(counts.planned)} spese`,`${show(counts.templates)} template`]}/></small></div>
       <ChevronRight aria-hidden="true"/>
-      <div className="next"><span className="cap">Dal backup</span><b className="mono">{summary.buckets} bucket</b><small>{summary.plannedExpenses} spese · {summary.templates} template</small></div>
+      <div className="next"><span className="cap">Dal backup</span><b className="mono">{summary.buckets} bucket</b><small><Facts items={[`${summary.plannedExpenses} spese`,`${summary.templates} template`]}/></small></div>
     </div>
     <p className="notice neg"><TriangleAlert aria-hidden="true"/>L’import sostituisce tutti i dati attuali, comprese le preferenze. Se vuoi conservarli, esporta prima un backup.</p>
     {status}
@@ -159,7 +161,7 @@ export function BackupPage(){
     <span className="cap sub-section">Esportazioni recenti</span>
     {history.isError?<p className="sub-note">Impossibile caricare lo storico delle esportazioni.</p>:history.data&&history.data.exports.length===0?<p className="sub-note">Non hai ancora esportato un backup.</p>:<ul className="export-list">{(history.data?.exports??[]).slice(0,5).map(entry=><li key={entry.id}>
       {entry.protected?<LockKeyhole aria-label="Protetto da password"/>:<FileText aria-hidden="true"/>}
-      <span className="grow"><strong>{exportFileName(entry)}</strong><small>{exportDate.format(new Date(entry.createdAt))} · {entry.bucketCount} bucket · {entry.operationCount.toLocaleString('it-IT')} operazioni</small></span>
+      <span className="grow"><strong>{exportFileName(entry)}</strong><small><Facts items={[exportDate.format(new Date(entry.createdAt)),`${entry.bucketCount} bucket`,`${entry.operationCount.toLocaleString('it-IT')} operazioni`]}/></small></span>
       <span className="mono mu">{fileSize(entry.sizeBytes)}</span>
     </li>)}</ul>}
     {sheet==='export'&&<Modal title="Esporta backup" onClose={()=>setSheet(null)}><div className="sheet-list">

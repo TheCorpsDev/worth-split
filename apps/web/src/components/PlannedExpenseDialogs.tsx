@@ -7,6 +7,7 @@ import { refreshFinancialData } from '../lib/queryInvalidation';
 import { bucketGroups,categoryLabel,dueDescription,formatMonth,frequencyLabel,pendingAmount,type BucketExpenseGroup } from '../lib/planned';
 import type { PlannedExpense } from '../types';
 import { Modal } from './Modal';
+import { Facts } from './Facts';
 
 export function PlannedExpenseSummary({expenses,summary,month,onClose}:{expenses:PlannedExpense[];summary:'pending'|'actual';month:string;onClose:()=>void}){
   const {hidden}=useAmountPrivacy();
@@ -21,7 +22,7 @@ export function PlannedExpenseSummary({expenses,summary,month,onClose}:{expenses
       <span className="cap">{formatMonth(month)}</span>
       <span className="summary-hero-label">{pending?'Totale ancora da pagare':'Totale già registrato'}</span>
       <strong className="mono">{formatEuro(total,hidden)}</strong>
-      <span className="summary-hero-meta mono">{visible.length} {expenseLabel} · {groups.length} bucket</span>
+      <span className="summary-hero-meta mono"><Facts items={[`${visible.length} ${expenseLabel}`,`${groups.length} bucket`]}/></span>
     </section>
     <BucketExpenseGroups groups={groups} amount={amount} hidden={hidden} total={total} planned={pending}/>
   </>:<p className="status-message">{pending?'Nessuna spesa da pagare in questo mese.':'Nessun addebito registrato in questo mese.'}</p>}</div></Modal>;
@@ -32,7 +33,7 @@ function BucketExpenseGroups({groups,amount,hidden,total,planned}:{groups:Bucket
     const percentage=total>0n?Number((group.total*100n)/total):0;
     const color=group.bucketColor??'var(--ink)';
     return <section className="summary-group" style={{'--group-color':color} as CSSProperties} key={group.bucketId}>
-      <header className="row-between"><div><span className="summary-group-name"><i className="dot" style={{background:color}}/>{group.bucketName}</span><small className="mu">{group.expenses.length} {group.expenses.length===1?'spesa':'spese'} · {percentage}% del totale</small></div><strong className="mono">{formatEuro(group.total,hidden)}</strong></header>
+      <header className="row-between"><div><span className="summary-group-name"><i className="dot" style={{background:color}}/>{group.bucketName}</span><small className="mu"><Facts items={[`${group.expenses.length} ${group.expenses.length===1?'spesa':'spese'}`,`${percentage}% del totale`]}/></small></div><strong className="mono">{formatEuro(group.total,hidden)}</strong></header>
       <div className="progress thin" aria-hidden="true"><span style={{width:`${percentage}%`,background:color}}/></div>
       <ul>{group.expenses.map(expense=><li key={expense.id} className="row-between"><div><strong>{expense.name}</strong><small className="mu">{planned?dueDescription(expense):expense.status==='completed'?'Spesa saldata':'Pagamento registrato'}</small></div><strong className="mono">{formatEuro(amount(expense),hidden)}</strong></li>)}</ul>
     </section>;

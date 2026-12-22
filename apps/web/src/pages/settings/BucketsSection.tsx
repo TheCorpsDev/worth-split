@@ -21,6 +21,7 @@ import { Modal } from '../../components/Modal';
 import { Money } from '../../components/Money';
 import type { Bucket,Dashboard,LogoBackground,ManagedPlannedExpense,ProductType } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { Facts } from '../../components/Facts';
 
 const LIST_PATH='/impostazioni/bucket';
 
@@ -48,7 +49,7 @@ export function BucketsPage(){
       </section>
       <div className="manage-list">{buckets.map(bucket=><article className={`manage-row${bucket.includeInTotal?'':' muted'}`} key={bucket.id}>
         <BucketSquare type={bucket.type} color={bucket.color} size={40} logo={bucketLogo(bucket)}/>
-        <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small>{bucketTypeLabels[bucket.type]}{bucket.institution?` · ${bucket.institution}`:''}{bucket.description?` · ${bucket.description}`:''}</small></span>
+        <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small><Facts items={[bucketTypeLabels[bucket.type],bucket.institution,bucket.description]}/></small></span>
         <span className="mono manage-amount">{formatEuro(bucket.balanceCents,hidden)}</span>
         <Link className="act-btn" to={`${LIST_PATH}/${bucket.id}`} aria-label={`Modifica ${bucket.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
         <button type="button" className="act-btn neg" onClick={()=>setDeleting(bucket)} aria-label={`Elimina ${bucket.name}`} title="Elimina"><Trash2 aria-hidden="true"/></button>
@@ -130,7 +131,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   const fileInput=useRef<HTMLInputElement>(null);
   const logoUrl=logo===undefined?(bucket?bucketLogoUrl(bucket):null):logo;
   const previewLogo=logoUrl?{url:logoUrl,background:logoBackground}:null;
-  const placement=[institution.trim(),productType?productTypeLabels[productType]:''].filter(Boolean).join(' · ');
+  const placement=[institution.trim(),productType?productTypeLabels[productType]:''].filter(Boolean);
   const save=useMutation({
     mutationFn:(body:unknown)=>bucket?api(`/buckets/${bucket.id}`,{method:'PATCH',body:JSON.stringify(body)}):api('/buckets',{method:'POST',body:JSON.stringify(body)}),
     onSuccess:()=>{
@@ -208,26 +209,26 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${color} 74%, #000)`}} aria-label="Anteprima del bucket">
       <div className="row-between"><div className="bucket-hero-title">{previewLogo&&<BucketSquare type={type} color={color} size={36} logo={previewLogo}/>}<h2>{name.trim()||'Nome del bucket'}</h2></div><span className="mono bucket-hero-chip">{bucketTypeLabels[type]}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/>
-      {placement&&<div className="mono bucket-hero-meta"><span>{placement}</span></div>}
+      {placement.length>0&&<div className="mono bucket-hero-meta"><span><Facts items={placement}/></span></div>}
     </section>
     <div className="pills" role="tablist" aria-label="Sezioni del bucket">{tabs.map(item=><button type="button" role="tab" id={`bucket-tab-${item.id}`} aria-selected={tab===item.id} aria-controls={`bucket-panel-${item.id}`} key={item.id} onClick={()=>setTab(item.id)}>{item.label}</button>)}</div>
     <form id="bucket-form" className="sub-form" noValidate onSubmit={submit}>
       <div className="sub-form" role="tabpanel" id="bucket-panel-general" aria-labelledby="bucket-tab-general" hidden={tab!=='general'}>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="name" value={name} onChange={event=>{setName(event.target.value);setNameError(false)}} aria-invalid={nameError||undefined} placeholder="Es. Fondo emergenza" maxLength={60} enterKeyHint="next"/></span></label>
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
-      <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
+      <label className="field"><span className="cap">Descrizione (facoltativa)</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
       <UpdateReminderField months={reminder} date={reminderDate} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date)}}/>
         {type==='goal'&&<>
-          <label className="field"><span className="cap">Importo da raggiungere · facoltativo</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>
-          <div className="field"><span className="cap">Entro il · facoltativo</span><DateField label="Entro il" value={goalDate} onChange={setGoalDate} clearable/><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></div>
+          <label className="field"><span className="cap">Importo da raggiungere (facoltativo)</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>
+          <div className="field"><span className="cap">Entro il (facoltativo)</span><DateField label="Entro il" value={goalDate} onChange={setGoalDate} clearable/><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></div>
           {goalError&&<p className="form-error" role="alert">{goalError}</p>}
         </>}
       <div className="field"><button type="button" className="switch-row protect-row" role="switch" aria-checked={withdrawalProtected} onClick={()=>setWithdrawalProtected(value=>!value)}><span className="protect-label"><Lock aria-hidden="true"/><span>Proteggi da prelievi<small>Chiede una conferma in più prima di togliere soldi da questo bucket</small></span></span><i aria-hidden="true"/></button></div>
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-look" aria-labelledby="bucket-tab-look" hidden={tab!=='look'}>
       <div className="field">
-        <span className="cap" id="bucket-logo-label">Logo · facoltativo</span>
+        <span className="cap" id="bucket-logo-label">Logo (facoltativo)</span>
         <div className="logo-field" role="group" aria-labelledby="bucket-logo-label">
           <button type="button" className="logo-pick" onClick={()=>fileInput.current?.click()} disabled={logoBusy} aria-label={logoUrl?'Cambia logo':'Aggiungi logo'}>
             <BucketSquare type={type} color={color} size={56} logo={previewLogo}/>
@@ -250,7 +251,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       </div>
       <div className="sub-form" role="tabpanel" id="bucket-panel-where" aria-labelledby="bucket-tab-where" hidden={tab!=='where'}>
       <fieldset className="field where-field">
-        <legend className="cap">Dove sono i soldi · facoltativo</legend>
+        <legend className="cap">Dove sono i soldi (facoltativo)</legend>
         <span className="input on-surface"><Landmark aria-hidden="true"/><input name="institution" value={institution} onChange={event=>setInstitution(event.target.value)} list="bucket-institutions" placeholder="Banca o istituto, es. Poste Italiane" aria-label="Banca o istituto" maxLength={60} autoComplete="off" enterKeyHint="next"/></span>
         <datalist id="bucket-institutions">{suggestions.map(name=><option value={name} key={name}/>)}</datalist>
         <SelectControl value={productType} onChange={value=>chooseProduct(value as ProductType|'')} placeholder="Tipo di prodotto" ariaLabel="Tipo di prodotto" options={[{value:'',label:'Nessun tipo di prodotto'},...productTypes.map(value=>({value,label:productTypeLabels[value]}))]}/>

@@ -10,6 +10,7 @@ import { useGoBack } from '../lib/useGoBack';
 import { BackLink } from '../components/BackLink';
 import { Calendar,MonthPicker } from '../components/Calendar';
 import { Modal } from '../components/Modal';
+import { Facts } from '../components/Facts';
 
 const categories:PlannedExpenseCategory[]=['subscription','installment','one_time','other'];
 const frequencies:{value:PlannedExpenseFrequency;label:string;hint:string}[]=[
@@ -124,7 +125,7 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
   return <div className="flow wizard">
     <header className="flow-header">
       {step===0?<BackLink to={exitTo} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>:<button type="button" className="ib" onClick={()=>{setStep(step-1);setError('')}} aria-label="Passo precedente"><ChevronLeft aria-hidden="true"/></button>}
-      <span className="cap">{editing?'Modifica spesa':'Nuova spesa'} · {step+1} di 3</span>
+      <span className="cap"><Facts items={[editing?'Modifica spesa':'Nuova spesa',`${step+1} di 3`]}/></span>
       <BackLink to={exitTo} label="Annulla"><X aria-hidden="true"/></BackLink>
     </header>
     <div className="steps" aria-hidden="true">{[0,1,2].map(index=><span key={index} className={index<=step?'on':''}/>)}</div>
@@ -148,13 +149,13 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
     </>}
 
     {step===2&&<>
-      <label className="field"><span className="cap">Descrizione · facoltativa</span><span className="input on-surface"><textarea value={description} onChange={event=>setDescription(event.currentTarget.value)} placeholder="Es. Accesso mensile alla palestra" maxLength={300} aria-label="Descrizione"/></span></label>
+      <label className="field"><span className="cap">Descrizione (facoltativa)</span><span className="input on-surface"><textarea value={description} onChange={event=>setDescription(event.currentTarget.value)} placeholder="Es. Accesso mensile alla palestra" maxLength={300} aria-label="Descrizione"/></span></label>
       {frequency==='monthly'&&<div className="field"><span className="cap">Durata</span><div className="pills" role="group" aria-label="Durata"><button type="button" aria-pressed={unlimited} onClick={()=>setUnlimited(true)}>Senza scadenza</button><button type="button" aria-pressed={!unlimited} onClick={()=>setUnlimited(false)}>Numero di mesi</button></div>{!unlimited&&<span className="input on-surface"><input type="number" min="1" step="1" inputMode="numeric" value={durationMonths} onChange={event=>{setDurationMonths(event.currentTarget.value);setError('')}} placeholder="Es. 12" aria-label="Numero di mesi"/></span>}{finalMonth&&<small className="mu">Ultima occorrenza: <strong>{finalMonth}</strong></small>}</div>}
       <section className="tile wizard-review">
         <span className="cap">Riepilogo</span>
-        <p><strong>{name}</strong> · {categoryLabels[category]}</p>
-        <p className="mono">{amountMode==='fixed'?'Fisso':'Stimato'} €{amount||'0'} · {frequencies.find(item=>item.value===frequency)?.label}</p>
-        <p className="mu">{bucket?.name} · {dueLabel}{!exactOnce?` · da ${formatMonth(startMonth).toLowerCase()}`:''}</p>
+        <p className="row-between"><strong>{name}</strong><span>{categoryLabels[category]}</span></p>
+        <p className="row-between mono"><span>{amountMode==='fixed'?'Fisso':'Stimato'} €{amount||'0'}</span><span>{frequencies.find(item=>item.value===frequency)?.label}</span></p>
+        <p className="mu"><Facts items={[bucket?.name,dueLabel,!exactOnce&&`da ${formatMonth(startMonth).toLowerCase()}`]}/></p>
         {amountMode==='estimated'&&<p className="note">La stima è un riferimento: ogni addebito reale potrà avere un importo diverso.</p>}
       </section>
     </>}

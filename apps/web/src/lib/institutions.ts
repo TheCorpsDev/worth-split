@@ -15,10 +15,9 @@ export const productTypes=Object.keys(productTypeLabels) as ProductType[];
 
 type Placement=Pick<Bucket,'institution'|'productType'|'accountReference'>;
 
-/** "Poste Italiane · Libretto postale · …1234", or null when nothing is known. */
-export function placementLabel(bucket:Placement):string|null{
-  const parts=[bucket.institution,bucket.productType?productTypeLabels[bucket.productType]:null,bucket.accountReference].filter(Boolean);
-  return parts.length?parts.join(' · '):null;
+/** Institution, product and reference that are known, in this order. */
+export function placementParts(bucket:Placement):string[]{
+  return [bucket.institution,bucket.productType?productTypeLabels[bucket.productType]:null,bucket.accountReference].filter((part):part is string=>Boolean(part));
 }
 
 /** Institutions already used, to suggest them when typing a new one. */

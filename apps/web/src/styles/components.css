@@ -1506,3 +1506,8 @@ input[type="radio"] {
 :where(.option, .sheet-option, .pick, .home-due):active:not(:disabled) {
   scale: 0.985;
 }
+
+/* Pieces of information on one line, set apart by space (never by a dot). */
+.fact:not(:last-child) {
+  margin-right: 0.6em;
+}

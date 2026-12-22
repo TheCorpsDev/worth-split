@@ -12,6 +12,7 @@ import type { Dashboard,Operation,OperationEntry } from '../types';
 import { SelectControl } from '../components/SelectControl';
 import { BackLink } from '../components/BackLink';
 import { Modal } from '../components/Modal';
+import { Facts } from '../components/Facts';
 
 const PAGE_SIZE=30;
 // Desktop shows numbered pages over the loaded (and locally filtered) list.
@@ -177,7 +178,7 @@ const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:
   const recipients=operation.entries.filter(entry=>BigInt(entry.amountCents)>0n);
   const head=<>
     <div className="op-title"><Icon className="i16 mu" aria-hidden="true"/><strong>{summary.title}</strong>{distribution&&<ChevronDown className="i16 mu op-chevron" aria-hidden="true"/>}</div>
-    <p className="op-sub">{summary.subtitle}</p>
+    <p className="op-sub"><Facts items={summary.details}/></p>
     {distribution&&(desktop
       ?<div className="op-entries" aria-label="Bucket destinatari">{recipients.map(entry=><span key={entry.bucketId} className="mono op-entry"><span>{entry.bucketName}</span> {formatEuro(entry.amountCents,hidden,{sign:true})}</span>)}</div>
       :<div className="op-bar" role="img" aria-label={`Bucket destinatari: ${recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', ')}`}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}

@@ -9,6 +9,7 @@ import { useMobileLayout } from '../../lib/useMobileLayout';
 import { Modal } from '../../components/Modal';
 import type { ManagedPlannedExpense,PlannedExpenseCategory } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { Facts } from '../../components/Facts';
 
 const NEW_PATH='/previsioni/nuova?da=impostazioni';
 const editPath=(expense:ManagedPlannedExpense)=>`/previsioni/${expense.id}/modifica?da=impostazioni`;
@@ -31,7 +32,7 @@ export function PlannedPage(){
   const visible=filter==='all'?active:active.filter(expense=>expense.category===filter);
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={NEW_PATH} aria-label={mobile?'Nuova spesa prevista':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuova spesa'}</Link>;
 
-  return <SettingsPanel title="Spese previste" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note mono">{active.length} {active.length===1?'attiva':'attive'} · {archived.length} {archived.length===1?'archiviata':'archiviate'}</span>{newLink}</>}>
+  return <SettingsPanel title="Spese previste" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note mono"><Facts items={[`${active.length} ${active.length===1?'attiva':'attive'}`,`${archived.length} ${archived.length===1?'archiviata':'archiviate'}`]}/></span>{newLink}</>}>
     {mobile&&expenses.length>0&&<span className="cap sub-count">{active.length} {active.length===1?'attiva':'attive'}</span>}
     {plans.isLoading?<div className="skeleton card"/>:plans.isError?<p className="form-error">Impossibile caricare le spese previste.</p>:expenses.length===0?<div className="empty"><span className="empty-icon"><CalendarClock/></span><h3>Nessuna spesa prevista</h3><p>Crea abbonamenti, rate o stime mensili da tenere sotto controllo.</p><Link className="btn sm" to={NEW_PATH}>Crea spesa</Link></div>:<>
       <div className="chip-row" role="group" aria-label="Filtra per categoria">{filters.map(item=><button key={item.value} type="button" className="chip" aria-pressed={filter===item.value} onClick={()=>setFilter(item.value)}>{item.label}</button>)}</div>
@@ -39,17 +40,17 @@ export function PlannedPage(){
         {visible.length===0&&<p className="sub-note">Nessuna spesa attiva in questa categoria.</p>}
         {visible.map(expense=><article className="manage-row" key={expense.id}>
           <CategorySquare expense={expense}/>
-          <span className="grow"><strong className="manage-name">{expense.name}</strong><small>{categoryLabels[expense.category]} · {frequencyLabels[expense.frequency]} · {expense.bucketName}</small></span>
+          <span className="grow"><strong className="manage-name">{expense.name}</strong><small><Facts items={[categoryLabels[expense.category],frequencyLabels[expense.frequency],expense.bucketName]}/></small></span>
           <span className="manage-amount"><span className="mono">{formatEuro(expense.amountCents,hidden)}</span><span className={`tag${expense.amountMode==='estimated'?' est':''}`}>{expense.amountMode==='estimated'?'Stimata':'Fissa'}</span></span>
           <Link className="act-btn" to={editPath(expense)} aria-label={`Modifica ${expense.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
           <button type="button" className="act-btn neg" onClick={()=>setPending({kind:'archive',expense})} aria-label={`Archivia ${expense.name}`} title="Archivia"><Archive aria-hidden="true"/></button>
         </article>)}
       </div>
       {archived.length>0&&<section className="archive-group">
-        <button type="button" className="archive-toggle" onClick={()=>setShowArchived(value=>!value)} aria-expanded={showArchived}><span><Archive aria-hidden="true"/>Archiviate · {archived.length}</span><ChevronDown aria-hidden="true"/></button>
+        <button type="button" className="archive-toggle" onClick={()=>setShowArchived(value=>!value)} aria-expanded={showArchived}><span><Archive aria-hidden="true"/>Archiviate <b>{archived.length}</b></span><ChevronDown aria-hidden="true"/></button>
         {showArchived&&<div className="manage-list">{archived.map(expense=><article className="manage-row muted" key={expense.id}>
           <CategorySquare expense={expense}/>
-          <span className="grow"><strong className="manage-name">{expense.name}</strong><small>{categoryLabels[expense.category]} · {frequencyLabels[expense.frequency]} · {expense.bucketName}</small></span>
+          <span className="grow"><strong className="manage-name">{expense.name}</strong><small><Facts items={[categoryLabels[expense.category],frequencyLabels[expense.frequency],expense.bucketName]}/></small></span>
           <button type="button" className="act-btn neg" onClick={()=>setPending({kind:'delete',expense})} aria-label={`Elimina definitivamente ${expense.name}`} title="Elimina definitivamente"><Trash2 aria-hidden="true"/></button>
         </article>)}</div>}
       </section>}

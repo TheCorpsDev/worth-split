@@ -12,6 +12,7 @@ import type { PlannedExpense,PlannedExpensesResponse } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
+import { Facts } from '../components/Facts';
 
 export function PlannedPayment(){
   const {id}=useParams();
@@ -70,7 +71,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
   const paidShare=planned>0n?Number((alreadyPaid>planned?planned:alreadyPaid)*1000n/planned)/10:0;
 
   return <form className="flow payment" onSubmit={submit}>
-    <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap">{fixed?'Fissa':'Stimata'} · {frequencyLabel(expense.frequency)}</span>}/>
+    <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap"><Facts items={[fixed?'Fissa':'Stimata',frequencyLabel(expense.frequency)]}/></span>}/>
     <section className="tile payment-card">
       <div className="row-between"><h1>{expense.name}</h1><span className="payment-bucket"><i className="dot" style={{background:expense.bucketColor??'var(--ink)'}}/>{expense.bucketName}</span></div>
       {fixed

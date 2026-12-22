@@ -79,6 +79,6 @@ export function Layout({user}:{user:CurrentUser}){
       <Link to="/impostazioni" className="nav-user" aria-label={`Profilo di ${displayName(user)}`} title={displayName(user)}><Avatar user={user} className="avatar-fill"/></Link>
     </nav>
     <main ref={main}><Outlet/></main>
-    {!online&&<div className="offline" aria-live="polite">Offline · modifiche non disponibili</div>}
+    {!online&&<div className="offline" aria-live="polite">Offline: modifiche non disponibili</div>}
   </div>;
 }

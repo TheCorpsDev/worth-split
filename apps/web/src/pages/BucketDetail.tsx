@@ -8,7 +8,8 @@ import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { bucketLogo } from '../lib/bucketLogo';
-import { placementLabel } from '../lib/institutions';
+import { placementParts } from '../lib/institutions';
+import { Facts } from '../components/Facts';
 import { needsUpdate } from '../lib/updateReminder';
 import type { Bucket,Dashboard } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
@@ -76,12 +77,12 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const share=percent(bucket.balanceCents,totalCents);
 
   return <><form className="flow bucket-detail" onSubmit={submit}>
-    <FlowHeader to="/" title={<span className="cap">Bucket · {typeLabels[bucket.type]}</span>} trailing={<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni: modifica, escludi dal totale, elimina"><MoreHorizontal aria-hidden="true"/></button>}/>
+    <FlowHeader to="/" title={<span className="cap">{typeLabels[bucket.type]}</span>} trailing={<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni: modifica, escludi dal totale, elimina"><MoreHorizontal aria-hidden="true"/></button>}/>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${bucket.color} 74%, #000)`}}>
       <div className="row-between"><div className="bucket-hero-title">{logo&&<BucketSquare type={bucket.type} color={bucket.color} size={36} logo={logo}/>}<h1>{bucket.name}</h1>{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}</div><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
       <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
-      {placementLabel(bucket)&&<div className="mono bucket-hero-meta"><span>{placementLabel(bucket)}</span></div>}
+      {placementParts(bucket).length>0&&<div className="mono bucket-hero-meta"><span><Facts items={placementParts(bucket)}/></span></div>}
       {bucket.type==='goal'&&<GoalProgress bucket={bucket} hidden={hidden} variant="hero"/>}
     </section>
     {needsUpdate(bucket)&&<UpdateReminderNotice bucket={bucket}/>}
