@@ -76,9 +76,10 @@ describe('bucket editor',()=>{
     await screen.findByRole('region',{name:'Anteprima del bucket'});
 
     expect(screen.getByLabelText(/Importo da raggiungere/)).toHaveValue('3000,50');
-    expect(screen.getByLabelText(/Entro il/)).toHaveValue('2027-09-30');
+    expect(screen.getByRole('button',{name:'Entro il: giovedì 30 settembre 2027'})).toHaveTextContent('30 set 2027');
     fireEvent.change(screen.getByLabelText(/Importo da raggiungere/),{target:{value:'4000,25'}});
-    fireEvent.change(screen.getByLabelText(/Entro il/),{target:{value:''}});
+    fireEvent.click(screen.getByRole('button',{name:/^Entro il:/}));
+    fireEvent.click(screen.getByRole('button',{name:'Togli la data'}));
     fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
 
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));

@@ -11,6 +11,7 @@ import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/inst
 import { bucketTypeDefaults,bucketTypeLabels,bucketTypes } from '../../lib/bucketTypes';
 import { SelectControl } from '../../components/SelectControl';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
+import { DateField } from '../../components/DateField';
 import { BucketSquare } from '../../components/BucketSquare';
 import { BucketColorPicker } from '../../components/BucketColorPicker';
 import { Modal } from '../../components/Modal';
@@ -205,7 +206,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
         {type==='goal'&&<>
           <label className="field"><span className="cap">Importo da raggiungere · facoltativo</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>
-          <label className="field"><span className="cap">Entro il · facoltativo</span><span className="input on-surface"><input name="goalDate" type="date" value={goalDate} onChange={event=>setGoalDate(event.target.value)}/></span><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></label>
+          <div className="field"><span className="cap">Entro il · facoltativo</span><DateField label="Entro il" value={goalDate} onChange={setGoalDate} clearable/><small className="field-note">Con una data l’app calcola quanto mettere da parte ogni mese.</small></div>
           {goalError&&<p className="form-error" role="alert">{goalError}</p>}
         </>}
       </div>
