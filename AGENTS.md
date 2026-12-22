@@ -13,6 +13,7 @@
 - I saldi dei bucket sono una cache: ogni mutazione aggiorna il saldo e registra operazioni/voci immutabili nella stessa transazione.
 - Trasferimenti, distribuzioni e ribilanciamenti devono essere atomici; il server blocca i bucket interessati e ricalcola i valori critici, senza fidarsi delle anteprime client.
 - I totali della dashboard considerano solo bucket attivi, non archiviati e con `include_in_total=true`.
+- Mesi e giorni sono quelli italiani: il pool PostgreSQL apre ogni sessione in `Europe/Rome`, così `date_trunc` e `CURRENT_DATE` cambiano mese alla mezzanotte italiana.
 - L'autenticazione usa cookie HttpOnly con token di sessione opaco; nel database è memorizzato solo l'hash SHA-256. Non esiste registrazione pubblica.
 
 ## Spese pianificate
