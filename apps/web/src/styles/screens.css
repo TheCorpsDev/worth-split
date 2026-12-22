@@ -2143,9 +2143,9 @@
   font-size: 17px;
 }
 .settings-tile-row {
-  /* Five tiles on one row; narrower windows wrap them instead of squeezing. */
+  /* Up to seven tiles on one row; narrower windows wrap them instead of squeezing. */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
 }
 .settings-desktop .settings-tile-row .settings-tile-main {
