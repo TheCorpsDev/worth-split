@@ -27,6 +27,9 @@ describe('composition',()=>{
   it('gives every grouping the same total and the same change',()=>{
     const sums=(['bucket','institution','type'] as const).map(grouping=>composition(now,before,grouping,colors).reduce((sum,item)=>sum+item.balance,0n));
     expect(sums).toEqual([1000000n,1000000n,1000000n]);
+    // A group that is new this month counts with its whole balance: 1.000.000 now, 770.000 the month before.
+    const changes=(['bucket','institution','type'] as const).map(grouping=>composition(now,before,grouping,colors).reduce((sum,item)=>sum+(item.delta??item.balance),0n));
+    expect(changes).toEqual([230000n,230000n,230000n]);
   });
   it('keeps the colour of an institution whatever the month, and grey for the ones without',()=>{
     const reversed=composition(month('2026-10',[bucket('Conto','900000',{institution:'Fineco'}),bucket('Libretto','1',{institution:'Poste Italiane'})]),undefined,'institution',colors);

@@ -34,7 +34,7 @@
   --scr: rgba(10, 10, 10, 0.5);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.22);
   --focus: rgba(63, 107, 0, 0.35);
-  /* Groups in charts, checked for colour blindness on each theme's surface. */
+  /* Groups in charts, one step per theme. Always next to a name: not every pair is distinct for colour-blind readers. */
   --chart-1: #257de0;
   --chart-2: #f47230;
   --chart-3: #00b894;
