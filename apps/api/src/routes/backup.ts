@@ -32,6 +32,9 @@ async function readSnapshot(client:PoolClient,userId:string){
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
               monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
               institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",
+              CASE WHEN update_reminder_months IS NULL THEN NULL
+                ELSE json_build_object('everyMonths',update_reminder_months,'startOn',to_char(update_reminder_start_on,'YYYY-MM-DD')) END AS "updateReminder",
+              balance_confirmed_at AS "balanceConfirmedAt",
               CASE WHEN logo IS NULL THEN NULL ELSE json_build_object('mime',logo_mime,'data',translate(encode(logo,'base64'),E'\n','')) END AS logo,
               archived_at AS "archivedAt",created_at AS "createdAt",updated_at AS "updatedAt"
        FROM buckets WHERE user_id=$1 ORDER BY archived_at NULLS FIRST,sort_order,created_at`,
@@ -89,7 +92,7 @@ async function readSnapshot(client:PoolClient,userId:string){
       [userId],
     );
     const settings=await client.query(
-      `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",updated_at AS "updatedAt"
+      `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",notify_balance_reminder AS "notifyBalanceReminder",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
@@ -126,7 +129,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
     const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
-      quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,updatedAt:new Date(),
+      quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
     };
     const backup={
       format:'worth-split-backup',
@@ -209,9 +212,9 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         const userId=request.userId;
 
         await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at)
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
            SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,archived_at,created_at,updated_at
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
            FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
           backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
             type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
@@ -220,6 +223,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
             logo:bucket.logo?`\\x${Buffer.from(bucket.logo.data,'base64').toString('hex')}`:null,
             logo_mime:bucket.logo?.mime??null,logo_updated_at:bucket.logo?new Date().toISOString():null,
             institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,
+            update_reminder_months:bucket.updateReminder?.everyMonths??null,update_reminder_start_on:bucket.updateReminder?.startOn??null,balance_confirmed_at:bucket.balanceConfirmedAt,
             archived_at:bucket.archivedAt,created_at:bucket.createdAt,updated_at:bucket.updatedAt})));
 
         await insertRows(client,`INSERT INTO operations(id,user_id,kind,note,idempotency_key,occurred_at,created_at)
@@ -292,13 +296,13 @@ export function registerBackupRoutes(app:FastifyInstance):void{
 
         const settings=backup.settings;
         await client.query(
-          `INSERT INTO user_settings(user_id,currency,locale,theme,hide_amounts,quick_amounts_cents,notify_stale_reminder,stale_reminder_sent_at,notify_planned_due,updated_at)
-           VALUES($1,$2,$3,$4,$5,$6::bigint[],$7,CASE WHEN $7 THEN now() END,$8,$9)
+          `INSERT INTO user_settings(user_id,currency,locale,theme,hide_amounts,quick_amounts_cents,notify_stale_reminder,stale_reminder_sent_at,notify_planned_due,notify_balance_reminder,updated_at)
+           VALUES($1,$2,$3,$4,$5,$6::bigint[],$7,CASE WHEN $7 THEN now() END,$8,$9,$10)
            ON CONFLICT(user_id) DO UPDATE SET currency=EXCLUDED.currency,locale=EXCLUDED.locale,theme=EXCLUDED.theme,
              hide_amounts=EXCLUDED.hide_amounts,quick_amounts_cents=EXCLUDED.quick_amounts_cents,
              notify_stale_reminder=EXCLUDED.notify_stale_reminder,stale_reminder_sent_at=EXCLUDED.stale_reminder_sent_at,
-             notify_planned_due=EXCLUDED.notify_planned_due,updated_at=EXCLUDED.updated_at`,
-          [request.userId,settings.currency,settings.locale,settings.theme,settings.hideAmounts,settings.quickAmountsCents,settings.notifyStaleReminder,settings.notifyPlannedDue,settings.updatedAt],
+             notify_planned_due=EXCLUDED.notify_planned_due,notify_balance_reminder=EXCLUDED.notify_balance_reminder,updated_at=EXCLUDED.updated_at`,
+          [request.userId,settings.currency,settings.locale,settings.theme,settings.hideAmounts,settings.quickAmountsCents,settings.notifyStaleReminder,settings.notifyPlannedDue,settings.notifyBalanceReminder,settings.updatedAt],
         );
 
         await client.query('COMMIT');

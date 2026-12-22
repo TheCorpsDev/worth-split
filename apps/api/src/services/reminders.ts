@@ -43,7 +43,8 @@ export async function findStaleReminderRecipients(db: Pick<Pool, 'query'>, now: 
               u.created_at,
               s.stale_reminder_sent_at,
               (SELECT max(o.occurred_at) FROM operations o WHERE o.user_id = u.id),
-              (SELECT max(c.checked_at) FROM institution_checks c WHERE c.user_id = u.id)
+              (SELECT max(c.checked_at) FROM institution_checks c WHERE c.user_id = u.id),
+              (SELECT max(b.balance_confirmed_at) FROM buckets b WHERE b.user_id = u.id)
             ) <= $1::timestamptz - make_interval(days => $2)
       ORDER BY u.id LIMIT $3`,
     [now.toISOString(), STALE_DAYS, limit],

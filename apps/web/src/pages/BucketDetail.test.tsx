@@ -90,4 +90,29 @@ describe('BucketDetail',()=>{
 
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}/total-visibility`,{method:'PATCH',body:JSON.stringify({includeInTotal:false})}));
   });
+
+  it('asks to check the balance when the reminder is waiting, and confirms it without a movement',async()=>{
+    const due:Dashboard={...dashboard,buckets:[{...dashboard.buckets[0]!,updateReminder:{everyMonths:3,nextOn:'2027-01-10',dueOn:'2026-10-10'}}]};
+    let answered=false;
+    apiMock.mockImplementation((path:string)=>{
+      if(path.endsWith('/confirm-balance')){answered=true;return Promise.resolve(undefined)}
+      return Promise.resolve(answered?dashboard:due);
+    });
+    renderBucket();
+
+    expect(await screen.findByText('Il saldo è ancora giusto?')).toBeInTheDocument();
+    // The balance is about to be replaced, not increased.
+    expect(screen.getByRole('button',{name:'Imposta'})).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(screen.getByRole('button',{name:'Sì, confermo'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}/confirm-balance`,{method:'POST'}));
+    await waitFor(()=>expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument());
+    expect(apiMock).not.toHaveBeenCalledWith(`/buckets/${bucketId}/adjust`,expect.anything());
+  });
+
+  it('stays silent between two reminders',async()=>{
+    apiMock.mockResolvedValue({...dashboard,buckets:[{...dashboard.buckets[0]!,updateReminder:{everyMonths:3,nextOn:'2027-01-10',dueOn:null}}]});
+    renderBucket();
+    expect(await screen.findByRole('button',{name:'Aggiungi'})).toHaveAttribute('aria-pressed','true');
+    expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument();
+  });
 });

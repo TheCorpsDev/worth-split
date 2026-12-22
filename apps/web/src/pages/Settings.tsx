@@ -76,7 +76,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const activePlans=plans.data?.expenses.filter(expense=>!expense.archivedAt).length;
   const templateCount=templates.data?.templates.length;
   const count=(value:number|undefined,one:string,many:string)=>value===undefined?'…':`${value} ${value===1?one:many}`;
-  const notificationsMeta=notifications.data?(notifications.data.staleReminder||notifications.data.plannedDue?'Attive':'Spente'):'…';
+  const notificationsMeta=notifications.data?(notifications.data.staleReminder||notifications.data.plannedDue||(notifications.data.balanceReminder&&dashboard.data?.buckets.some(bucket=>bucket.updateReminder))?'Attive':'Spente'):'…';
   const themeChoice=<div className="pills theme-pills" role="radiogroup" aria-label="Tema">{themeOptions.map(option=>{const Icon=option.icon;return <button key={option.value} type="button" role="radio" aria-checked={theme===option.value} onClick={()=>setTheme(option.value)}>{Icon&&<Icon className="i16" aria-hidden="true"/>}{option.label}</button>})}</div>;
   const privacySwitch=<button type="button" className="switch-row" role="switch" aria-checked={hidden} onClick={toggle} disabled={isUpdating}><span>Nascondi importi</span><i aria-hidden="true"/></button>;
   const statusMessage=message&&<p className="status-message" role="status">{message}</p>;

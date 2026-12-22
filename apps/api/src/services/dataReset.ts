@@ -29,5 +29,5 @@ export async function resetUserData(client: PoolClient, userId: string, mode: Da
   await client.query('DELETE FROM planned_expense_payments WHERE user_id=$1', [userId]);
   await client.query('DELETE FROM planned_expense_occurrences WHERE user_id=$1', [userId]);
   await client.query('DELETE FROM operations WHERE user_id=$1', [userId]);
-  await client.query('UPDATE buckets SET balance_cents=0,updated_at=now() WHERE user_id=$1', [userId]);
+  await client.query('UPDATE buckets SET balance_cents=0,balance_confirmed_at=NULL,updated_at=now() WHERE user_id=$1', [userId]);
 }

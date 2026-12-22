@@ -18,6 +18,7 @@ import { Money } from '../components/Money';
 import { BucketSquare } from '../components/BucketSquare';
 import { bucketLogo } from '../lib/bucketLogo';
 import { BucketPicker } from '../components/BucketPicker';
+import { needsUpdate } from '../lib/updateReminder';
 import { Sparkline } from '../components/Sparkline';
 import { BrandMark } from '../components/BrandMark';
 
@@ -82,10 +83,11 @@ export function Home(){
       ?<DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={event=>setActiveBucketId(String(event.active.id))} onDragCancel={()=>setActiveBucketId(null)} onDragEnd={event=>{finishDrag(event);setActiveBucketId(null)}}><SortableContext items={order} strategy={rectSortingStrategy}><div className="bucket-grid is-reordering">{buckets.map(bucket=><SortableBucket key={bucket.id} bucket={bucket} hidden={hidden}/>)}</div></SortableContext><DragOverlay dropAnimation={{duration:220,easing:'cubic-bezier(.22,1,.36,1)'}}>{activeBucket&&<ReorderRow bucket={activeBucket} hidden={hidden} overlay/>}</DragOverlay></DndContext>
       :<div className="bucket-grid">{buckets.map(bucket=>{
         const share=percent(bucket.balanceCents,data.totalCents);
-        return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}`}>
+        return <Link key={bucket.id} to={`/bucket/${bucket.id}`} className={`bucket-tile${bucket.includeInTotal?'':' excluded'}`} aria-label={`Apri ${bucket.name}${needsUpdate(bucket)?', saldo da controllare':''}`}>
           <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
           <PlannedCommitment bucket={bucket} hidden={hidden}/>
+          {needsUpdate(bucket)&&<span className="bucket-due-dot" title="Saldo da controllare" aria-hidden="true"/>}
         </Link>;
       })}</div>;
   const bucketHeader=<div className="section-row">

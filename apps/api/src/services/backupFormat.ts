@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
+import { updateReminderInput } from './balanceReminders.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
@@ -69,6 +70,8 @@ const bucketSchema=z.object({
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),
+  updateReminder:updateReminderInput.transform(value=>value??null),
+  balanceConfirmedAt:timestamp.nullable().default(null),
   archivedAt:timestamp.nullable(),
   createdAt:timestamp,
   updatedAt:timestamp,
@@ -96,6 +99,7 @@ const settingsSchema=z.object({
   quickAmountsCents:z.array(positiveCents).min(1).max(8),
   notifyStaleReminder:z.boolean().default(false),
   notifyPlannedDue:z.boolean().default(false),
+  notifyBalanceReminder:z.boolean().default(true),
   updatedAt:timestamp,
 });
 

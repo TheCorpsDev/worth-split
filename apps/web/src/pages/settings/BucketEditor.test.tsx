@@ -80,4 +80,45 @@ describe('bucket editor',()=>{
     expect(screen.getByRole('tab',{name:'Generale'})).toHaveAttribute('aria-selected','true');
     expect(apiMock).not.toHaveBeenCalledWith('/buckets',expect.anything());
   });
+
+  const patched=async()=>{
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${bucketId}`,expect.objectContaining({method:'PATCH'})));
+    return JSON.parse(apiMock.mock.calls.find(call=>call[0]===`/buckets/${bucketId}`)![1].body);
+  };
+  const withCalendar=()=>apiMock.mockImplementation((path:string)=>Promise.resolve(path==='/dashboard'
+    ?{...dashboard,buckets:[{...dashboard.buckets[0]!,updateReminder:{everyMonths:3,nextOn:'2027-01-10',dueOn:null}}]}:{}));
+
+  it('proposes a quarterly reminder for a new pension bucket, and drops it if the type changes back',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Nessun promemoria');
+    fireEvent.click(screen.getByRole('button',{name:'Pensione'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Ogni 3 mesi');
+    fireEvent.click(screen.getByRole('button',{name:'Risparmio'}));
+    expect(screen.getByRole('button',{name:/Ogni quanto ricordartelo/})).toHaveTextContent('Nessun promemoria');
+    fireEvent.click(screen.getByRole('button',{name:'Pensione'}));
+    fireEvent.change(screen.getByLabelText('Data del prossimo promemoria'),{target:{value:'2027-01-15'}});
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'Fondo Cometa'}});
+    fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets',expect.objectContaining({method:'POST'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'pension',updateReminder:{everyMonths:3,startOn:'2027-01-15'}});
+  });
+
+  it('does not send the calendar when only something else changes',async()=>{
+    withCalendar();
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    fireEvent.change(await screen.findByLabelText('Nome'),{target:{value:'Conto nuovo'}});
+    expect(screen.getByLabelText('Data del prossimo promemoria')).toHaveValue('2027-01-10');
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    expect(await patched()).not.toHaveProperty('updateReminder');
+  });
+
+  it('removes the calendar with null',async()=>{
+    withCalendar();
+    renderEditor(`/impostazioni/bucket/${bucketId}`);
+    fireEvent.click(await screen.findByRole('button',{name:/Ogni quanto ricordartelo/}));
+    fireEvent.click(screen.getByRole('option',{name:'Nessun promemoria'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    expect((await patched()).updateReminder).toBeNull();
+  });
 });

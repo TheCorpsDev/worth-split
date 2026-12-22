@@ -43,7 +43,8 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
       buckets: [{ ...bucket(first!, 'Spese'), logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black',
-        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234' }, { ...bucket(second!, 'Risparmi'), type: 'pension', archivedAt: timestamp }],
+        institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234',
+        updateReminder: { everyMonths: 3, startOn: '2026-01-31' }, balanceConfirmedAt: timestamp }, { ...bucket(second!, 'Risparmi'), type: 'pension', productType: 'pension_fund', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
@@ -64,7 +65,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       plannedExpenseEstimatedTotalVisibility: [{ legacyId: randomUUID(), plannedExpenseLegacyId: expense, effectiveMonth: '2026-08-01',
         includedInEstimatedTotal: false, createdAt: timestamp, updatedAt: timestamp }],
       institutionChecks: [{ institution: 'Poste Italiane', actualBalanceCents: '4800', checkedAt: timestamp }],
-      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, updatedAt: timestamp },
+      settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
   };
 

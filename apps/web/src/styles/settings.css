@@ -505,6 +505,14 @@
   border-color: transparent;
   background: var(--sf);
 }
+.reminder-date span {
+  flex: 1;
+}
+.reminder-date input {
+  flex: none;
+  width: auto;
+  text-align: right;
+}
 .status-chip.neg {
   background: var(--negs);
   color: var(--neg);

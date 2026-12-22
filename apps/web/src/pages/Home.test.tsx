@@ -114,4 +114,16 @@ describe('Home',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Salva'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets/order',{method:'PUT',body:JSON.stringify({ids:[secondBucketId,firstBucketId]})}));
   });
+
+  it('marks only the buckets whose balance is waiting for a check',async()=>{
+    const [first,...others]=dashboard.buckets;
+    apiMock.mockImplementation(async(path:string)=>{
+      if(path==='/dashboard')return {...dashboard,buckets:[{...first!,updateReminder:{everyMonths:3,nextOn:'2027-01-10',dueOn:'2026-10-10'}},...others]};
+      if(path.startsWith('/planned-expenses?'))return planned;
+      return path==='/trends'?{months:[]}:{};
+    });
+    renderHome();
+    expect(await screen.findByRole('link',{name:'Apri Spese, saldo da controllare'})).toBeInTheDocument();
+    expect(screen.getByRole('link',{name:'Apri Risparmi'})).toBeInTheDocument();
+  });
 });
