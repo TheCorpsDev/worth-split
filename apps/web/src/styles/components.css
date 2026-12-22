@@ -809,6 +809,48 @@ input[type="radio"] {
 .flow-spacer {
   flex: 1;
 }
+.flow-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/*
+ * On phones the final buttons of a page or a sheet stay at the bottom of the
+ * screen while the content scrolls under them. They take over the bottom
+ * padding of their container, so at the end of the scroll nothing moves. With
+ * the keyboard open they go back to the end of the content, or they would cover
+ * the field being typed in; fields driven by our own keypad open no keyboard.
+ */
+:root[data-mobile-ui="true"] .flow-foot,
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions) {
+  --foot-pad: max(24px, env(safe-area-inset-bottom));
+  --foot-bg: var(--bg);
+  position: sticky;
+  z-index: 4;
+  bottom: 0;
+  margin-bottom: calc(-1 * var(--foot-pad));
+  padding-bottom: var(--foot-pad);
+  background: var(--foot-bg);
+}
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions) {
+  --foot-pad: max(18px, env(safe-area-inset-bottom));
+  --foot-bg: var(--sf);
+}
+:root[data-mobile-ui="true"] .flow-foot::before,
+:root[data-mobile-ui="true"] .modal :is(.edit-actions, .confirm-actions)::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 12px;
+  background: linear-gradient(transparent, var(--foot-bg));
+  pointer-events: none;
+}
+:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .flow-foot,
+:root[data-keyboard-open="true"]:not(:has([inputmode="none"]:focus)) .modal :is(.edit-actions, .confirm-actions) {
+  position: relative;
+}
 
 /* ---------- Navigation ---------- */
 .app-nav {

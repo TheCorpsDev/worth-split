@@ -120,6 +120,7 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
     }finally{setBusy(false)}
   }
 
+  const button=<button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?'Aggiornamento…':'Aggiorna password'}</button>;
   return <form className={`sub-form${embedded?' tile':' fill'}`} onSubmit={submit} aria-busy={busy}>
     <label className="field"><span className="cap">Password attuale</span><PasswordInput name="currentPassword" autoComplete="current-password" required value={current} onChange={event=>{setCurrent(event.target.value);setError('')}}/></label>
     <label className="field"><span className="cap">Nuova password</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={next} onChange={event=>{setNext(event.target.value);setError('')}}/></label>
@@ -129,6 +130,6 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
     {error&&<p className="form-error" role="alert">{error}</p>}
     {message&&<p className="status-message" role="status">{message}</p>}
     {!embedded&&<div className="flow-spacer"/>}
-    <button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?'Aggiornamento…':'Aggiorna password'}</button>
+    {embedded?button:<div className="flow-foot">{button}</div>}
   </form>;
 }

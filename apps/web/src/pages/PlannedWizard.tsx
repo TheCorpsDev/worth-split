@@ -159,7 +159,9 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
 
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
-    <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?'Salvataggio…':step<2?'Continua':editing?'Salva modifiche':'Crea spesa'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    <div className="flow-foot">
+      <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?'Salvataggio…':step<2?'Continua':editing?'Salva modifiche':'Crea spesa'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    </div>
 
     {sheet==='due'&&<Modal title="Scadenza" onClose={()=>setSheet(null)}><div className="stack">
       <div className="sheet-list">{dueRules.map(rule=><button type="button" key={rule.value} className="sheet-option" aria-pressed={dueRule===rule.value} onClick={()=>setDueRule(rule.value)}><span>{rule.label}<small>{rule.hint}</small></span></button>)}</div>
