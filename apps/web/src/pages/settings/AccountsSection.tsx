@@ -10,7 +10,7 @@ import { displayName } from '../../lib/user';
 import { Avatar } from '../../components/Avatar';
 import { Modal } from '../../components/Modal';
 import type { CurrentUser,ManagedUser } from '../../types';
-import { SettingsPanel } from './SettingsPanel';
+import { SETTINGS_PATH,SettingsPanel } from './SettingsPanel';
 
 const LIST_PATH='/impostazioni/account';
 const avatarColors=['#8B7CF6','#3AAED8','#F27A65','#46C987','#E6A44A','#EA6F9A','#46B7A7'];
@@ -55,7 +55,7 @@ export function AccountsPage({currentUser}:{currentUser:CurrentUser}){
   const visible=needle?list.filter(user=>`${displayName(user)} ${user.email}`.toLowerCase().includes(needle)):list;
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo account':undefined}><Plus aria-hidden="true"/>{!mobile&&'Crea account'}</Link>;
 
-  return <SettingsPanel cap="Account" title="Account" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Gestisci gli accessi: i dati finanziari degli altri utenti restano privati.</span>{newLink}</>}>
+  return <SettingsPanel title="Account" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Gestisci gli accessi: i dati finanziari degli altri utenti restano privati.</span>{newLink}</>}>
     <section className="hero-tile stat-hero">
       <div><span className="cap">Totali</span><b className="mono">{list.length}</b></div>
       <div><span className="cap">Attivi</span><b className="mono">{list.filter(user=>user.isActive).length}</b></div>
@@ -87,13 +87,17 @@ function AccountActionsSheet({user,currentUser,onClose}:{user:ManagedUser;curren
 /** Desktop drawer opened from the accounts table. */
 export function AccountDetailPage({currentUser}:{currentUser:CurrentUser}){
   const {id}=useParams();
-  const goBack=useGoBack(LIST_PATH);
+  const mobile=useMobileLayout();
+  // On desktop the accounts are a table of the settings home, not a drawer to go back to.
+  const back=mobile?LIST_PATH:SETTINGS_PATH;
+  const goBack=useGoBack(back);
+  const [title,setTitle]=useState('Account');
   const users=useUsers();
-  if(users.isLoading)return <SettingsPanel cap="Account" title="Account" back={LIST_PATH}><div className="skeleton card"/></SettingsPanel>;
+  if(users.isLoading)return <SettingsPanel title="Account" back={back}><div className="skeleton card"/></SettingsPanel>;
   const user=users.data?.users.find(item=>item.id===id);
-  if(!user)return <Navigate to={LIST_PATH} replace/>;
-  return <SettingsPanel cap="Account" title={displayName(user)} back={LIST_PATH}>
-    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={goBack}/>
+  if(!user)return <Navigate to={back} replace/>;
+  return <SettingsPanel title={title} back={back}>
+    <AccountActions key={user.id} user={user} currentUser={currentUser} onDone={goBack} onTitle={setTitle}/>
   </SettingsPanel>;
 }
 
@@ -254,14 +258,14 @@ export function AccountCreatePage(){
     try{await navigator.clipboard.writeText(text);setCopy('copied')}catch{setCopy('error')}
   }
 
-  if(invited)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={goBack}>Fatto</button>}>
+  if(invited)return <SettingsPanel section="Account" title="Account creato" back={LIST_PATH} closeIcon footer={<button type="button" className="btn" onClick={goBack}>Fatto</button>}>
     <span className="success-badge" aria-hidden="true">{invited.sent?<Mail/>:<Check/>}</span>
     {invited.sent
       ?<p className="sub-lead center" role="status">Abbiamo inviato un invito a <strong>{invited.user.email}</strong>. Il link vale 7 giorni: {invited.user.firstName?`${invited.user.firstName} sceglierà`:'l’utente sceglierà'} da lì la propria password.</p>
       :<p className="notice est" role="alert"><TriangleAlert aria-hidden="true"/>L’account è stato creato, ma l’invito non è stato consegnato. Puoi reinviarlo dall’elenco account.</p>}
   </SettingsPanel>;
 
-  if(created)return <SettingsPanel cap="Account · Creato" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={goBack}>Fatto</button></div>}>
+  if(created)return <SettingsPanel section="Account" title="Account creato" back={LIST_PATH} closeIcon footer={<div className="foot-stack"><button type="button" className="btn outline" onClick={()=>void copyCredentials('all')}>{copy==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}{copy==='copied'?'Credenziali copiate':'Copia tutte le credenziali'}</button><button type="button" className="btn" onClick={goBack}>Fatto</button></div>}>
     <span className="success-badge" aria-hidden="true"><Check/></span>
     <p className="sub-lead center">Consegna queste credenziali {created.user.firstName?`a ${created.user.firstName}`:'al nuovo utente'}. Al primo accesso verrà chiesto di scegliere una nuova password.</p>
     <div className="credential-card" aria-label="Credenziali del nuovo account">
@@ -274,7 +278,7 @@ export function AccountCreatePage(){
     {copy==='error'&&<p className="form-error" role="alert">Copia non riuscita. Riprova oppure copia i valori manualmente.</p>}
   </SettingsPanel>;
 
-  return <SettingsPanel cap="Account · Nuovo" title="Nuovo account" back={LIST_PATH} closeIcon lead="Non c’è registrazione pubblica: crei tu l’accesso e lo consegni via email o con una password temporanea." footer={<button type="submit" form="account-form" className="btn" disabled={create.isPending}>{create.isPending?'Creazione…':delivery==='invite'?'Crea e invia invito':'Crea account'}</button>}>
+  return <SettingsPanel section="Account" title="Nuovo account" back={LIST_PATH} closeIcon lead="Non c’è registrazione pubblica: crei tu l’accesso e lo consegni via email o con una password temporanea." footer={<button type="submit" form="account-form" className="btn" disabled={create.isPending}>{create.isPending?'Creazione…':delivery==='invite'?'Crea e invia invito':'Crea account'}</button>}>
     <form id="account-form" className="sub-form" onSubmit={submit}>
       <div className="grid-2">
         <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="firstName" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={60} autoComplete="off"/></span></label>

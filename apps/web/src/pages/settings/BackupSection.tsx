@@ -109,7 +109,7 @@ export function BackupPage(){
   const fileInput=<input ref={input} hidden type="file" accept=".wsbackup,.json,application/json" onChange={event=>{const selected=event.target.files?.[0];event.target.value='';if(selected)void readFile(selected)}}/>;
   const status=message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>;
 
-  if(file&&summary)return <SettingsPanel cap="Backup · Importa" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
+  if(file&&summary)return <SettingsPanel section="Backup" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
     {fileInput}
     <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono">{fileSize(file.size)}{file.encrypted?' · cifrato':''}</small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
     <span className="cap sub-section">Verifica del file</span>
@@ -136,7 +136,7 @@ export function BackupPage(){
     <button type="button" className="text-btn center" onClick={cancelImport}>Annulla importazione</button>
   </SettingsPanel>;
 
-  return <SettingsPanel cap="Backup" title="Backup e dati">
+  return <SettingsPanel title="Backup e dati">
     {fileInput}
     <section className="hero-tile stat-hero four">
       <div className="wide row-between"><span className="cap">Ultimo backup</span><span className="mono hero-meta">{history.isLoading?'…':lastExport?exportDate.format(new Date(lastExport.createdAt)):'Mai'}</span></div>
@@ -192,7 +192,7 @@ export function ResetPage(){
     :[{label:'Bucket e saldi',value:show(counts.buckets)},{label:'Movimenti',value:'storico completo'},{label:'Spese previste',value:show(counts.planned)},{label:'Template',value:show(counts.templates)}];
   const kept=mode==='partial'?'Restano bucket, template, spese previste, il tuo account e le preferenze.':'Restano il tuo account, la password e le preferenze.';
 
-  return <SettingsPanel cap="Azzera" title="Azzera dati" back="/impostazioni/backup" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
+  return <SettingsPanel title="Azzera dati" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
     <div className="reset-modes" role="radiogroup" aria-label="Tipo di reset">
       <button type="button" role="radio" aria-checked={mode==='partial'} className="reset-mode" onClick={()=>setMode('partial')}><RotateCcw aria-hidden="true"/><strong>Reset parziale</strong><small>Elimina i movimenti e azzera i saldi</small></button>
       <button type="button" role="radio" aria-checked={mode==='total'} className="reset-mode" onClick={()=>setMode('total')}><Trash2 aria-hidden="true"/><strong>Reset totale</strong><small>Elimina bucket, template e tutto lo storico</small></button>

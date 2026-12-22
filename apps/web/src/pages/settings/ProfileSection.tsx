@@ -58,7 +58,7 @@ export function ProfilePage({user}:{user:CurrentUser}){
     }catch{setMessage({text:'Aggiornamento del profilo non riuscito.',error:true})}finally{setBusy(false)}
   }
 
-  return <SettingsPanel cap="Profilo" title={mobile?'Profilo':'Profilo e sicurezza'} footer={<button type="submit" form="profile-form" className="btn" disabled={busy}>{busy?'Salvataggio…':'Salva profilo'}</button>}>
+  return <SettingsPanel title={mobile?'Profilo':'Profilo e sicurezza'} footer={<button type="submit" form="profile-form" className="btn" disabled={busy}>{busy?'Salvataggio…':'Salva profilo'}</button>}>
     <section className="hero-tile profile-hero">
       <button type="button" className="avatar-button" onClick={()=>fileInput.current?.click()} disabled={photoBusy} aria-label={user.avatarVersion?'Cambia foto profilo':'Aggiungi foto profilo'}>
         <Avatar user={user} className="settings-avatar big"/>
@@ -86,7 +86,7 @@ export function ProfilePage({user}:{user:CurrentUser}){
 }
 
 export function PasswordPage(){
-  return <SettingsPanel cap="Password" title="Cambia password" back="/impostazioni/profilo" lead="Dopo il cambio verranno chiuse le sessioni aperte sugli altri dispositivi.">
+  return <SettingsPanel title="Cambia password" back="/impostazioni/profilo" lead="Dopo il cambio verranno chiuse le sessioni aperte sugli altri dispositivi.">
     <PasswordForm/>
   </SettingsPanel>;
 }

@@ -37,7 +37,7 @@ export function BucketsPage(){
   const excluded=buckets.length-included.length;
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo bucket':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuovo bucket'}</Link>;
 
-  return <SettingsPanel cap="Bucket" title="Bucket" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Un bucket si elimina solo con saldo a €0,00 e senza spese previste attive.</span>{newLink}</>}>
+  return <SettingsPanel title="Bucket" action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">Un bucket si elimina solo con saldo a €0,00 e senza spese previste attive.</span>{newLink}</>}>
     {dashboard.isLoading?<div className="skeleton hero"/>:dashboard.isError?<p className="form-error">Impossibile caricare i bucket.</p>:buckets.length===0?<div className="empty"><span className="empty-icon"><Plus/></span><h3>Nessun bucket</h3><p>Crea il primo bucket per iniziare a dividere il patrimonio.</p><Link className="btn sm" to={`${LIST_PATH}/nuovo`}>Crea bucket</Link></div>:<>
       <section className="hero-tile manage-hero">
         <div className="row-between"><div><span className="cap">Totale nei bucket</span><Money className="hero-amount mono" cents={total} hidden={hidden}/></div><span className="mono hero-meta">{included.length} {included.length===1?'attivo':'attivi'}{excluded>0&&<><br/>{excluded} {excluded===1?'escluso':'esclusi'} dal totale</>}</span></div>
@@ -89,7 +89,7 @@ export function BucketEditorPage(){
   const {id}=useParams();
   const dashboard=useDashboard();
   if(!id)return <BucketEditor/>;
-  if(dashboard.isLoading)return <SettingsPanel cap="Bucket · Modifica" title="Modifica bucket" back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
+  if(dashboard.isLoading)return <SettingsPanel section="Bucket" title="Modifica bucket" back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
   const bucket=dashboard.data?.buckets.find(item=>item.id===id);
   if(!bucket)return <Navigate to={LIST_PATH} replace/>;
   return <BucketEditor key={bucket.id} bucket={bucket}/>;
@@ -170,7 +170,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
     :undefined;
 
   const label=bucket?'Salva modifiche':'Crea bucket';
-  return <SettingsPanel cap={bucket?'Bucket · Modifica':'Bucket · Nuovo'} title={bucket?'Modifica bucket':'Nuovo bucket'} back={LIST_PATH} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
+  return <SettingsPanel section="Bucket" title={bucket?'Modifica bucket':'Nuovo bucket'} back={LIST_PATH} closeIcon footer={<button type="submit" form="bucket-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':label}</button>}>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${color} 74%, #000)`}} aria-label="Anteprima del bucket">
       <div className="row-between"><div className="bucket-hero-title">{previewLogo&&<BucketSquare type={type} color={color} size={36} logo={previewLogo}/>}<h2>{name.trim()||'Nome del bucket'}</h2></div><span className="mono bucket-hero-chip">{bucketTypeLabels[type]}</span></div>
       <Money className="mono bucket-hero-amount" cents={bucket?.balanceCents??'0'} hidden={hidden}/>

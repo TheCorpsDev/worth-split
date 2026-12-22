@@ -32,7 +32,7 @@ export function TemplatesPage(){
   const list=templates.data?.templates??[];
   const newLink=<Link className={mobile?'ib lime':'btn sm'} to={`${LIST_PATH}/nuovo`} aria-label={mobile?'Nuovo template':undefined}><Plus aria-hidden="true"/>{!mobile&&'Nuovo template'}</Link>;
 
-  return <SettingsPanel cap="Template" title="Template" lead="Ripartizioni salvate da applicare in un tocco quando distribuisci un’entrata." action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">I template non modificano le distribuzioni già registrate.</span>{newLink}</>}>
+  return <SettingsPanel title="Template" lead="Ripartizioni salvate da applicare in un tocco quando distribuisci un’entrata." action={mobile?newLink:undefined} footer={mobile?undefined:<><span className="foot-note">I template non modificano le distribuzioni già registrate.</span>{newLink}</>}>
     {templates.isLoading?<div className="skeleton card"/>:templates.isError?<p className="form-error">Impossibile caricare i template.</p>:list.length===0?<div className="empty"><span className="empty-icon"><LayoutTemplate/></span><h3>Nessun template</h3><p>Salva una ripartizione ricorrente per riutilizzarla velocemente.</p><Link className="btn sm" to={`${LIST_PATH}/nuovo`}>Crea template</Link></div>
       :<div className="template-list">{list.map(template=>{
         const shares=templateShares(template,buckets);
@@ -77,7 +77,7 @@ export function TemplateEditorPage(){
   const templates=useTemplates();
   const dashboard=useDashboard();
   const title=id?'Modifica template':'Nuovo template';
-  if(dashboard.isLoading||(id&&templates.isLoading))return <SettingsPanel cap={id?'Template · Modifica':'Template · Nuovo'} title={title} back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
+  if(dashboard.isLoading||(id&&templates.isLoading))return <SettingsPanel section="Template" title={title} back={LIST_PATH} closeIcon><div className="skeleton card"/></SettingsPanel>;
   const template=id?templates.data?.templates.find(item=>item.id===id):undefined;
   if(id&&!template)return <Navigate to={LIST_PATH} replace/>;
   return <TemplateEditor key={id??'new'} template={template} buckets={dashboard.data?.buckets??[]}/>;
@@ -121,7 +121,7 @@ function TemplateEditor({template,buckets}:{template?:DistributionTemplate;bucke
   }
 
   const complete=mode==='percentage'?percentageTotal===10000:fixedTotal>0n;
-  return <SettingsPanel cap={template?'Template · Modifica':'Template · Nuovo'} title={template?'Modifica template':'Nuovo template'} back={LIST_PATH} closeIcon footer={<button type="submit" form="template-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':'Salva template'}</button>}>
+  return <SettingsPanel section="Template" title={template?'Modifica template':'Nuovo template'} back={LIST_PATH} closeIcon footer={<button type="submit" form="template-form" className="btn" disabled={save.isPending}>{save.isPending?'Salvataggio…':'Salva template'}</button>}>
     <form id="template-form" className="sub-form" onSubmit={submit}>
       <label className="field"><span className="cap">Nome template</span><span className="input on-surface"><input value={name} onChange={event=>{setName(event.target.value);setError('')}} placeholder="Es. Stipendio" maxLength={60} required enterKeyHint="next"/></span></label>
       <div className="field"><span className="cap" id="template-mode">Tipo di ripartizione</span><div className="pills" role="radiogroup" aria-labelledby="template-mode"><button type="button" role="radio" aria-checked={mode==='fixed'} onClick={()=>changeMode('fixed')}>Importi fissi</button><button type="button" role="radio" aria-checked={mode==='percentage'} onClick={()=>changeMode('percentage')}>Percentuali</button></div></div>

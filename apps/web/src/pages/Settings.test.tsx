@@ -298,7 +298,7 @@ describe('Settings',()=>{
 
     expect(screen.getByRole('heading',{name:'Impostazioni'})).toBeInTheDocument();
     const drawer=screen.getByRole('dialog',{name:'Template'});
-    expect(within(drawer).getByText('Impostazioni · Template')).toBeInTheDocument();
+    expect(within(drawer).getByText('Impostazioni')).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button',{name:'Chiudi'}));
     await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

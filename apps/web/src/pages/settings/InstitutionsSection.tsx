@@ -26,7 +26,7 @@ export function InstitutionsPage(){
   const failed=dashboard.isError||institutions.isError;
   const {groups,unassigned}=groupByInstitution(institutions.data?.institutions??[],dashboard.data?.buckets??[]);
 
-  return <SettingsPanel cap="Istituti" title="Istituti" lead="Dove sono conservati i soldi. Inserisci il saldo che leggi in banca per controllare che torni con i bucket." footer={mobile?undefined:<span className="foot-note">Il controllo è solo una verifica: non modifica i saldi e non crea movimenti.</span>}>
+  return <SettingsPanel title="Istituti" lead="Dove sono conservati i soldi. Inserisci il saldo che leggi in banca per controllare che torni con i bucket." footer={mobile?undefined:<span className="foot-note">Il controllo è solo una verifica: non modifica i saldi e non crea movimenti.</span>}>
     {loading?<div className="skeleton hero"/>:failed?<p className="form-error" role="alert">Impossibile caricare gli istituti.</p>:groups.length===0?<div className="empty"><span className="empty-icon"><Landmark/></span><h3>Nessun istituto</h3><p>Indica la banca di un bucket per vedere i soldi raggruppati per istituto.</p><Link className="btn sm" to="/impostazioni/bucket">Vai ai bucket</Link></div>:<>
       <div className="manage-list">{groups.map(({institution,buckets})=><InstitutionCard key={institution.name} institution={institution} buckets={buckets} hidden={hidden} onCheck={()=>setChecking(institution)}/>)}</div>
       {unassigned.length>0&&<section className="institution-card" aria-label="Bucket senza istituto">
