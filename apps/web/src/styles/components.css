@@ -146,8 +146,7 @@
   width: 18px;
   height: 18px;
 }
-.icon-button,
-.management-icon {
+.icon-button {
   display: inline-grid;
   place-items: center;
   width: 42px;
@@ -156,13 +155,9 @@
   background: var(--sf2);
   color: var(--ink);
 }
-.icon-button svg,
-.management-icon svg {
+.icon-button svg {
   width: 18px;
   height: 18px;
-}
-.management-icon.delete {
-  color: var(--neg);
 }
 .small-action {
   display: inline-flex;

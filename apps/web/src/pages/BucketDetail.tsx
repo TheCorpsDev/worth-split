@@ -23,7 +23,7 @@ import { invitesMarketValue,marketValuePath } from '../lib/marketValue';
 import { GoalProgress } from '../components/GoalProgress';
 import { Modal } from '../components/Modal';
 import { UpdateReminderNotice } from '../components/UpdateReminderNotice';
-import { AdjustForm } from '../components/AdjustForm';
+import { DeleteBucketModal } from '../components/DeleteBucketModal';
 import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../lib/withdrawal';
 import { bucket as t,type BucketMode as Mode } from '../i18n/bucket';
@@ -111,6 +111,6 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>{common.deleteBucket}</span></button>
       {visibility.isError&&<p className="form-error">{t.updateFailed}</p>}
     </div></Modal>}
-    {sheet==='delete'&&<AdjustForm bucket={bucket} initialDelete onClose={()=>setSheet(null)}/>}
+    {sheet==='delete'&&<DeleteBucketModal bucket={bucket} onClose={()=>setSheet(null)}/>}
   </>;
 }

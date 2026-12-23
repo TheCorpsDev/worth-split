@@ -335,14 +335,15 @@
   height: 9px;
   border-radius: 3px;
 }
+/* Il riquadro è scuro nel tema chiaro e acceso in quello scuro: i colori partono dal suo inchiostro. */
 .accounts-hero :is(i, .allocation span).active {
-  background: var(--aci);
+  background: var(--hero-ink);
 }
 .accounts-hero :is(i, .allocation span).waiting {
   background: #d9601a;
 }
 .accounts-hero :is(i, .allocation span).disabled {
-  background: color-mix(in srgb, var(--aci) 30%, transparent);
+  background: color-mix(in srgb, var(--hero-ink) 45%, transparent);
 }
 .status-chip.waiting {
   background: var(--ests);
@@ -1002,6 +1003,8 @@
   border-bottom: 1px solid var(--ln);
 }
 .account-who small {
+  display: block;
+  overflow-wrap: anywhere;
   color: var(--mu);
   font-size: 13px;
   font-weight: 500;
