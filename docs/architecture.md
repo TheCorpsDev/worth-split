@@ -41,6 +41,8 @@ An automatic value follows the exchange. `bucket_holdings` lists the securities 
 
 Prices come from two free public sources, about 15 minutes late: the Frankfurt exchange, asked by ISIN and always in euro, then Yahoo Finance, converted to euro when needed. Neither is an official interface, so answers are validated, quotes older than 10 days are discarded, an older quote never replaces a newer one and a missing price is a normal case shown with the date of the last one. Only the ISIN, checked against its check digit, or the symbol found from it leaves the server: never quantities, amounts or accounts. `instrument_prices` is shared by all accounts and is not user data, so it stays out of backups and is filled again after an import. The job runs every 15 minutes on weekdays from 9:00 to 18:15 Italian time, in the real server only.
 
+Security logos come from the public Trade Republic archive, one drawing per theme, asked by ISIN the first time the app needs them and then kept in `instrument_logos`, shared by all accounts and left out of backups like prices. The browser never contacts the source. The files are third-party SVG served from the app's own origin, so only plain shapes and colours are accepted, they are shown inside `<img>` alone and the response carries a sandboxing content security policy. A missing logo is remembered for 30 days and shown as initials.
+
 ## Offline behavior
 
 The web application is installable and caches its static shell. PostgreSQL remains authoritative, so financial mutations are disabled while offline. Conflict reconciliation is intentionally outside the MVP.

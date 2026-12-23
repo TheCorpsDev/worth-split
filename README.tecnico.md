@@ -196,7 +196,7 @@ Dashboard e avvisi di Grafana stanno nel repository dell’infrastruttura. La di
 
 ### Prezzi dei titoli
 
-Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubbliche e gratuite, senza chiavi: Borsa di Francoforte (`api.boerse-frankfurt.de`) e poi Yahoo Finance (`query1.finance.yahoo.com`). Il container dell’API deve poter uscire in HTTPS verso questi due host. Verso l’esterno vanno solo l’ISIN o il simbolo del titolo. Il lavoro gira ogni 15 minuti nei giorni feriali, dalle 9 alle 18:15 ora italiana.
+Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubbliche e gratuite, senza chiavi: Borsa di Francoforte (`api.boerse-frankfurt.de`) e poi Yahoo Finance (`query1.finance.yahoo.com`). I loghi dei titoli arrivano da `assets.traderepublic.com`, si scaricano una volta sola e restano nel database; senza quell’accesso l’app mostra le iniziali. Il container dell’API deve poter uscire in HTTPS verso questi tre host. Verso l’esterno vanno solo l’ISIN o il simbolo del titolo. Il lavoro gira ogni 15 minuti nei giorni feriali, dalle 9 alle 18:15 ora italiana.
 
 Non sono servizi ufficiali e possono smettere di rispondere: in quel caso resta l’ultimo valore conosciuto e il resto dell’app funziona come sempre.
 

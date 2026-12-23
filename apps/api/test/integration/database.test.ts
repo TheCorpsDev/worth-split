@@ -274,6 +274,49 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     }
   });
 
+  it('downloads the logo of a security once and keeps it for everyone', async () => {
+    const owner = await account();
+    const other = await account();
+    const get = (isin: string, cookies?: Record<string, string>, theme = 'dark') => app.inject({ method: 'GET', url: `/api/instruments/${isin}/logo?theme=${theme}`, remoteAddress: '192.0.2.32', ...(cookies ? { cookies } : {}) });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><path d="M0 0h40v40H0z" fill="#fff"/></svg>';
+    const outside = vi.fn(async (url: string) => url.includes('GB0005405286')
+      ? new Response(svg, { headers: { 'content-type': 'image/svg+xml' } })
+      : new Response('no', { status: url.includes('DE0007164600') ? 500 : 403 }));
+    vi.stubGlobal('fetch', outside);
+    try {
+      expect((await get('GB0005405286')).statusCode).toBe(401);
+      expect((await get('GB0005405287', owner.cookies)).statusCode).toBe(400);
+      expect((await get('GB0005405286', owner.cookies, 'blue')).statusCode).toBe(400);
+      expect(outside).not.toHaveBeenCalled();
+
+      const first = await get('GB0005405286', owner.cookies);
+      expect([first.statusCode, first.body]).toEqual([200, svg]);
+      expect(first.headers).toMatchObject({ 'content-type': 'image/svg+xml', 'cache-control': 'private, max-age=2592000', 'x-content-type-options': 'nosniff' });
+      expect(first.headers['content-security-policy']).toContain('sandbox');
+      expect((await get('GB0005405286', other.cookies)).body).toBe(svg);
+      expect(outside).toHaveBeenCalledTimes(1);
+      // Ogni tema ha il suo disegno.
+      expect((await get('GB0005405286', owner.cookies, 'light')).body).toBe(svg);
+      expect(outside.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['dark.min.svg', 'light.min.svg']);
+
+      // Un logo che non esiste si ricorda, una fonte che non risponde no.
+      for (const [isin, calls] of [['FR0000120271', 1], ['DE0007164600', 2]] as const) {
+        outside.mockClear();
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const missing = await get(isin, owner.cookies);
+          expect([missing.statusCode, missing.headers['cache-control']]).toEqual([404, 'no-store']);
+        }
+        expect(outside).toHaveBeenCalledTimes(calls);
+      }
+      // Dopo un mese si riprova, e un titolo mai aggiunto non resta per sempre.
+      await pool.query("UPDATE instrument_logos SET checked_at=now()-interval '31 days' WHERE isin=ANY($1::text[])", [['FR0000120271', 'GB0005405286']]);
+      outside.mockClear();
+      await get('FR0000120271', owner.cookies);
+      expect(outside).toHaveBeenCalledTimes(1);
+      expect((await pool.query("SELECT isin FROM instrument_logos WHERE isin='GB0005405286'")).rows).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('values a bucket from the prices of its securities, without touching its balance', async () => {
     const owner = await account();
     const other = await account();
