@@ -49,8 +49,8 @@ export function worthCents(quantity:string,priceEur:string):bigint{
 }
 
 /**
- * How the security itself is doing. Cashback counts as money spent on it, as brokers
- * do: its shares are a gain for the bucket, not a rise of the price.
+ * Come va il titolo in sé. Il cashback conta come denaro speso, come nelle app di
+ * investimento: le sue quote sono un guadagno del bucket, non un rialzo del prezzo.
  */
 export function gainOver(valueCents:bigint,costCents:bigint,cashbackCents:bigint){
   const spent=costCents+cashbackCents;

@@ -33,7 +33,7 @@ export function MarketValueLink({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
 }
 
 /** On the value page, by hand or automatic: the current figure in full, with the gain and the money paid in. */
-export function ValueTotal({bucket,hidden,cashbackCents=0n}:{bucket:Bucket;hidden:boolean;/** Part of the gain that the rows of the securities leave out. */cashbackCents?:bigint}){
+export function ValueTotal({bucket,hidden,cashbackCents=0n}:{bucket:Bucket;hidden:boolean;/** La parte del guadagno che le righe dei titoli non mostrano. */cashbackCents?:bigint}){
   const view=marketView(bucket);
   const today=todayIso();
   const day=view&&view.valuedOn!==today?formatValueDay(view.valuedOn,today):null;
