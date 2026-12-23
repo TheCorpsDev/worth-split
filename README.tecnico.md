@@ -174,6 +174,12 @@ Configura `ELASTICSEARCH_URL` e, se Elasticsearch ha la sicurezza attiva, `ELAST
 
 Gli indici giornalieri `worth-split-operation-logs-*` hanno retention ILM di 180 giorni per impostazione predefinita; policy e template li crea l’API al primo invio. L’outbox conserva le righe già consegnate per sette giorni, mentre quelle non consegnate non vengono eliminate. Modifica le due retention solo se hai valutato spazio disco e requisiti di conservazione. Non usare `docker compose down -v`, perché eliminerebbe dati persistenti.
 
+### Prezzi dei titoli
+
+Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubbliche e gratuite, senza chiavi: Borsa di Francoforte (`api.boerse-frankfurt.de`) e poi Yahoo Finance (`query1.finance.yahoo.com`). Il container dell’API deve poter uscire in HTTPS verso questi due host. Verso l’esterno vanno solo l’ISIN o il simbolo del titolo. Il lavoro gira ogni 15 minuti nei giorni feriali, dalle 9 alle 18:15 ora italiana.
+
+Non sono servizi ufficiali e possono smettere di rispondere: in quel caso resta l’ultimo valore conosciuto e il resto dell’app funziona come sempre.
+
 Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/publish-images.yml`). Le decisioni architetturali sono in [docs/architecture.md](docs/architecture.md).
 
 ## Sicurezza

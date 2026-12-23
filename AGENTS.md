@@ -115,3 +115,5 @@
 # Contribution checks
 
 Before considering a feature complete, run `npm run check` from the repository root. This runs linting, type checks, tests, and production builds for both workspaces. Fix every failure before handing the feature off.
+
+Branch names, commit messages, pull request titles and descriptions, and code comments are always in English and follow [Conventional Commits](https://www.conventionalcommits.org) (`feat/market-value`, `feat: follow the market value of a bucket`). Interface strings, `README.it.md`, `README.tecnico.md` and the memory above stay in Italian.
