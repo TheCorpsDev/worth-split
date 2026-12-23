@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+
+import { cleanup,fireEvent,screen,waitFor,within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import { renderPage } from '../test/renderPage';
+import type { Bucket,Valuation } from '../types';
+import { BucketDetail } from './BucketDetail';
+import { MarketValue } from './MarketValue';
+
+const id='00000000-0000-4000-8000-000000000001';
+const base:Bucket={id,name:'Fondo',type:'pension',balanceCents:'622000',monthlyChangeCents:'0',plannedExpenseCents:'0',currency:'EUR',icon:'wallet',color:'#3B82F6',monthlyTargetCents:null,sortOrder:0,includeInTotal:true};
+const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
+vi.mock('../lib/api',()=>({api:apiMock,newKey:()=>'00000000-0000-4000-8000-000000000004'}));
+
+function show(path:string,bucket:Partial<Bucket>={},valuations:Valuation[]=[]){
+  apiMock.mockImplementation((url:string)=>Promise.resolve(url==='/dashboard'?{totalCents:'622000',monthlyChangeCents:'0',buckets:[{...base,...bucket}]}:url.endsWith('/valuations')?{valuations}:undefined));
+  return renderPage({path,routes:{'/bucket/:id':<BucketDetail/>,'/bucket/:id/valore':<MarketValue/>,'/':<p>Home</p>}});
+}
+const saved:Valuation={valuedOn:'2020-11-30',valueCents:'654000',balanceCents:'622000'};
+
+describe('market value',()=>{
+  beforeEach(()=>{apiMock.mockReset()});
+  afterEach(cleanup);
+
+  it('saves the value typed on the keypad',async()=>{
+    show(`/bucket/${id}/valore`);
+    expect(await screen.findByText('Quanto vale adesso?')).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Salva valore'})).toBeDisabled();
+    for(const digit of '6540')fireEvent.click(screen.getByRole('button',{name:digit}));
+    expect(screen.getByText('+5,1%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Salva valore'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/valuation`,{method:'PUT',body:JSON.stringify({valueCents:'654000'})}));
+  });
+
+  it('deletes one value only after a confirmation',async()=>{
+    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
+    fireEvent.click(await screen.findByRole('button',{name:'Cancella il valore: 30 novembre 2020'}));
+    expect(apiMock).not.toHaveBeenCalledWith(expect.anything(),{method:'DELETE'});
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Cancella'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/valuations/2020-11-30`,{method:'DELETE'}));
+  });
+
+  it('stops following the value only after a confirmation',async()=>{
+    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
+    fireEvent.click(await screen.findByRole('button',{name:'Altre azioni'}));
+    fireEvent.click(screen.getByRole('button',{name:'Smetti di seguire il valore'}));
+    fireEvent.click(screen.getByRole('button',{name:'Cancella tutto'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/valuations`,{method:'DELETE'}));
+  });
+
+  it('shows value and gain on the bucket, and an invitation only where it makes sense',async()=>{
+    show(`/bucket/${id}`,{marketValue:saved});
+    expect(await screen.findByText('Valore di mercato')).toBeInTheDocument();
+    expect(screen.getByText('+€320,00')).toBeInTheDocument();
+    expect(screen.getByText('Versato, conta nel patrimonio')).toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}`);
+    expect(await screen.findByText('Quanto vale oggi?')).toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}`,{type:'spending'});
+    await screen.findByText('Conta nel patrimonio totale');
+    expect(screen.queryByText('Quanto vale oggi?')).not.toBeInTheDocument();
+  });
+
+  it('answers a reminder with the value, not with the balance',async()=>{
+    show(`/bucket/${id}`,{marketValue:saved,updateReminder:{everyMonths:3,nextOn:'2027-01-01',dueOn:'2026-10-01'}});
+    expect(await screen.findByRole('link',{name:'Aggiorna il valore'})).toHaveAttribute('href',`/bucket/${id}/valore`);
+    expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Aggiungi'})).toHaveAttribute('aria-pressed','true');
+  });
+});

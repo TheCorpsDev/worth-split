@@ -244,6 +244,15 @@ export function registerBucketRoutes(app: FastifyInstance): void {
       if (delta === 0n) throw new Error('AMOUNT_MUST_BE_POSITIVE');
       const operationId = await recordOperation(client, request.userId, 'adjustment', [{ bucketId, amountCents: delta.toString() }], input.note, input.idempotencyKey);
       await client.query('UPDATE buckets SET balance_confirmed_at=now() WHERE id=$1', [bucketId]);
+      // Setting the balance corrects what was paid in, it is not a new payment:
+      // the latest market value must stay as it was read.
+      if (input.mode === 'set') {
+        await client.query(
+          `UPDATE bucket_valuations SET balance_cents=GREATEST(balance_cents+$3::bigint,0)
+           WHERE bucket_id=$1 AND user_id=$2 AND valued_on=(SELECT MAX(valued_on) FROM bucket_valuations WHERE bucket_id=$1)`,
+          [bucketId, request.userId, delta.toString()],
+        );
+      }
       await client.query('COMMIT');
       return reply.code(201).send({ operationId });
     } catch (error: any) {

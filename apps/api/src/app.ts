@@ -7,6 +7,7 @@ import type { Config } from './config.js';
 import { registerAuth } from './auth.js';
 import { registerBucketRoutes } from './routes/buckets.js';
 import { registerInstitutionRoutes } from './routes/institutions.js';
+import { registerValuationRoutes } from './routes/valuations.js';
 import { registerOperationRoutes } from './routes/operations.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -53,6 +54,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
   registerAuth(app, config, mailer);
   registerBucketRoutes(app);
   registerInstitutionRoutes(app);
+  registerValuationRoutes(app);
   registerOperationRoutes(app);
   registerTemplateRoutes(app);
   registerSettingsRoutes(app);

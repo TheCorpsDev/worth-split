@@ -96,13 +96,19 @@ async function readSnapshot(client:PoolClient,userId:string){
        ORDER BY institution`,
       [userId],
     );
+    const bucketValuations=await client.query(
+      `SELECT v.bucket_id AS "bucketLegacyId",to_char(v.valued_on,'YYYY-MM-DD') AS "valuedOn",v.value_cents::text AS "valueCents",
+              v.balance_cents::text AS "balanceCents",v.valued_at AS "valuedAt"
+       FROM bucket_valuations v WHERE v.user_id=$1 ORDER BY v.valued_on,v.valued_at,v.bucket_id`,
+      [userId],
+    );
     const settings=await client.query(
       `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",notify_balance_reminder AS "notifyBalanceReminder",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
     await client.query('COMMIT');
-    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings};
+    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,settings};
   }catch(error){
     await client.query('ROLLBACK');
     throw error;
@@ -131,7 +137,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   app.get('/api/backup/export',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>exclusive(request.userId,reply,async()=>{
     const query=exportQuery.parse(request.query??{});
     const client=await pool.connect();
-    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
+    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
@@ -147,6 +153,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
       plannedExpensePayments:plannedExpensePayments.rows,
       plannedExpenseEstimatedTotalVisibility:plannedExpenseEstimatedTotalVisibility.rows,
       institutionChecks:institutionChecks.rows,
+      bucketValuations:bucketValuations.rows,
       settings:userSettings,
     };
     // Serialized once: the same text is measured for the log and sent.
@@ -300,6 +307,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
            FROM jsonb_populate_recordset(NULL::institution_checks,$1::jsonb)`,
           backup.institutionChecks.map(check=>({user_id:userId,institution:check.institution,
             actual_balance_cents:check.actualBalanceCents,checked_at:check.checkedAt})));
+
+        await insertRows(client,`INSERT INTO bucket_valuations(bucket_id,user_id,valued_on,value_cents,balance_cents,valued_at)
+           SELECT bucket_id,user_id,valued_on,value_cents,balance_cents,valued_at
+           FROM jsonb_populate_recordset(NULL::bucket_valuations,$1::jsonb)`,
+          backup.bucketValuations.map(valuation=>({bucket_id:bucketIds.get(valuation.bucketLegacyId),user_id:userId,valued_on:valuation.valuedOn,
+            value_cents:valuation.valueCents,balance_cents:valuation.balanceCents,valued_at:valuation.valuedAt})));
 
         const settings=backup.settings;
         await client.query(

@@ -29,6 +29,12 @@ Each bucket can say where its money is kept: `institution` (free text, up to 60 
 
 `GET /api/institutions` returns the groups with the sum of their buckets, computed in SQL with `bigint` and returned as strings. `PUT /api/institutions/check` records the balance the user read at the institution (`institution_checks`, one row per user and institution, `null` removes it) and the API returns the difference (`actual − sum of buckets`). The comparison is a read-only verification: it never changes a bucket balance and creates no operation. It sums every active, non-archived bucket, including those left out of the dashboard total, because the money is at the institution either way. Checks are part of backups (only for institutions an active bucket still uses) and are removed by both reset modes, since they would be compared with balances that no longer exist.
 
+## Market value
+
+A bucket can carry what it is worth today beside its balance: `bucket_valuations` holds one value per bucket and day, together with the balance at that moment. The balance is the money paid in and stays the only figure used for totals, shares, history and trends; a market value is information, changes no balance and creates no operation. Net worth would otherwise move with the market while the ledger did not.
+
+The client shows the latest value plus whatever the balance moved since (`apps/web/src/lib/marketValue.ts`), so a new payment is neither a gain nor a loss. `POST /api/buckets/:id/adjust` with `set` is different: it corrects the money paid in, so the same transaction moves the balance stored with the latest value and the value stays as it was read. Saving a value also answers the bucket's update reminder. Values are part of backups and removed by both reset modes.
+
 ## Offline behavior
 
 The web application is installable and caches its static shell. PostgreSQL remains authoritative, so financial mutations are disabled while offline. Conflict reconciliation is intentionally outside the MVP.

@@ -11,6 +11,7 @@ export function refreshFinancialData(queryClient:QueryClient){
   void queryClient.invalidateQueries({queryKey:['institutions']});
   void queryClient.invalidateQueries({queryKey:['operations']});
   void queryClient.invalidateQueries({queryKey:['trends']});
+  void queryClient.invalidateQueries({queryKey:['valuations']});
 }
 
 /**

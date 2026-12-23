@@ -134,6 +134,7 @@ function AlignSheet({institution,buckets,onClose}:{institution:Institution;bucke
       <span className="cap">Dopo l’allineamento</span>
       <span className="align-change mono"><span>{formatEuro(selected.balanceCents,hidden)}</span><ArrowRight aria-hidden="true"/><strong>{formatEuro(next,hidden)}</strong></span>
       <small className="field-note">Viene registrata una rettifica di {adding?'+':'−'}{formatEuro(amount,hidden)} con la nota «{ALIGN_NOTE}»; la trovi nello storico.</small>
+      {selected.marketValue&&<small className="field-note">La rettifica conta come versato. Se la differenza è un guadagno o una perdita, aggiorna invece il valore di mercato del bucket.</small>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="edit-actions"><button type="button" className="secondary" onClick={onClose}>Annulla</button><button type="button" className="primary" disabled={!selected||save.isPending} onClick={()=>withdrawals.length?setConfirming(true):record()}>{save.isPending?'Salvataggio…':'Registra rettifica'}</button></div>

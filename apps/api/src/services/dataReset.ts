@@ -13,6 +13,8 @@ export async function resetUserData(client: PoolClient, userId: string, mode: Da
   // A balance read at an institution is compared against bucket balances, which
   // both reset modes discard, so it would only be stale.
   await client.query('DELETE FROM institution_checks WHERE user_id=$1', [userId]);
+  // So would a market value, which is read against the money paid in.
+  await client.query('DELETE FROM bucket_valuations WHERE user_id=$1', [userId]);
 
   if (mode === 'total') {
     await client.query('DELETE FROM planned_expense_payments WHERE user_id=$1', [userId]);

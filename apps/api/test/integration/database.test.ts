@@ -65,6 +65,10 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       plannedExpenseEstimatedTotalVisibility: [{ legacyId: randomUUID(), plannedExpenseLegacyId: expense, effectiveMonth: '2026-08-01',
         includedInEstimatedTotal: false, createdAt: timestamp, updatedAt: timestamp }],
       institutionChecks: [{ institution: 'Poste Italiane', actualBalanceCents: '4800', checkedAt: timestamp }],
+      bucketValuations: [
+        { bucketLegacyId: second, valuedOn: '2026-07-31', valueCents: '2100', balanceCents: '2000', valuedAt: '2026-07-31T10:00:00.000Z' },
+        { bucketLegacyId: second, valuedOn: '2026-08-31', valueCents: '1900', balanceCents: '2000', valuedAt: '2026-08-31T10:00:00.000Z' },
+      ],
       settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
   };
@@ -203,6 +207,63 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     // Editing without the institution fields (an older client) keeps them.
     expect((await app.inject({ method: 'PATCH', url: `/api/buckets/${first}`, cookies: owner.cookies, payload: { ...base, name: 'Libretto postale' } })).statusCode).toBe(204);
     expect((await pool.query('SELECT institution,product_type FROM buckets WHERE id=$1', [first])).rows[0]).toEqual({ institution: 'Poste Italiane', product_type: 'postal_savings' });
+  });
+
+  it('follows the market value of a bucket beside its balance, one value a day, for its owner only', async () => {
+    const owner = await account();
+    const other = await account();
+    const send = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, payload?: object, cookies = owner.cookies) =>
+      app.inject({ method, url, cookies, remoteAddress: '192.0.2.30', ...(payload ? { payload } : {}) });
+    const created = await send('POST', '/api/buckets', { name: 'Fondo', description: null, type: 'pension', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null });
+    const id = created.json().id as string;
+    const adjust = async (mode: string, amountCents: string) => expect((await send('POST', `/api/buckets/${id}/adjust`, { mode, amountCents, note: '', idempotencyKey: randomUUID() })).statusCode).toBe(201);
+    const read = async () => { const row = (await send('GET', '/api/dashboard')).json(); return { total: row.totalCents, balance: row.buckets[0].balanceCents, market: row.buckets[0].marketValue }; };
+    const today = (await pool.query(`SELECT to_char(CURRENT_DATE,'YYYY-MM-DD') AS d`)).rows[0].d as string;
+
+    await adjust('add', '654000');
+    expect((await read()).market).toBeNull();
+    await pool.query('UPDATE buckets SET balance_confirmed_at=NULL WHERE id=$1', [id]);
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '1' })).statusCode).toBe(204);
+    // The same day again: the value is corrected, not added.
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '654000' })).statusCode).toBe(204);
+    expect((await send('GET', `/api/buckets/${id}/valuations`)).json().valuations).toEqual([{ valuedOn: today, valueCents: '654000', balanceCents: '654000' }]);
+    expect(await read()).toEqual({ total: '654000', balance: '654000', market: { valueCents: '654000', balanceCents: '654000', valuedOn: today } });
+    // A value answers the update reminder too.
+    expect((await pool.query('SELECT balance_confirmed_at IS NOT NULL AS ok FROM buckets WHERE id=$1', [id])).rows[0].ok).toBe(true);
+
+    // Setting the balance corrects the money paid in; the latest value stays as read. A payment keeps the snapshot.
+    await pool.query(`INSERT INTO bucket_valuations(bucket_id,user_id,valued_on,value_cents,balance_cents) VALUES($1,$2,CURRENT_DATE-30,600000,600000)`, [id, owner.id]);
+    await adjust('set', '622000');
+    expect((await read()).market).toEqual({ valueCents: '654000', balanceCents: '622000', valuedOn: today });
+    await adjust('add', '10000');
+    expect((await read()).market.balanceCents).toBe('622000');
+    await adjust('set', '654000');
+    expect((await read()).market.balanceCents).toBe('644000');
+    const history = (await send('GET', `/api/buckets/${id}/valuations`)).json().valuations;
+    expect(history).toHaveLength(2);
+    expect(history[1]).toMatchObject({ valueCents: '600000', balanceCents: '600000' });
+
+    // Nobody else reads, writes or deletes it.
+    expect((await send('GET', `/api/buckets/${id}/valuations`, undefined, other.cookies)).json().valuations).toEqual([]);
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' }, other.cookies)).statusCode).toBe(404);
+    expect((await send('DELETE', `/api/buckets/${id}/valuations/${today}`, undefined, other.cookies)).statusCode).toBe(404);
+    expect((await send('DELETE', `/api/buckets/${id}/valuations`, undefined, other.cookies)).statusCode).toBe(404);
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '-5' })).statusCode).toBe(400);
+    expect((await send('DELETE', `/api/buckets/${id}/valuations/2026-02-31`)).statusCode).toBe(400);
+
+    expect((await send('DELETE', `/api/buckets/${id}/valuations/${today}`)).statusCode).toBe(204);
+    expect((await read()).market).toMatchObject({ valueCents: '600000' });
+    expect((await send('DELETE', `/api/buckets/${id}/valuations`)).statusCode).toBe(204);
+    expect(await read()).toEqual({ total: '654000', balance: '654000', market: null });
+
+    for (const mode of ['partial', 'total']) {
+      const target = (await pool.query('SELECT id FROM buckets WHERE user_id=$1', [owner.id])).rows[0].id;
+      expect((await send('PUT', `/api/buckets/${target}/valuation`, { valueCents: '7' })).statusCode).toBe(204);
+      const { resetUserData } = await import('../../src/services/dataReset.js');
+      const client = await pool.connect();
+      try { await resetUserData(client, owner.id, mode as 'partial' | 'total'); } finally { client.release(); }
+      expect((await pool.query('SELECT count(*)::int AS n FROM bucket_valuations WHERE user_id=$1', [owner.id])).rows[0].n).toBe(0);
+    }
   });
 
   it('imports a backup close to the 2 MiB limit in a few seconds', async () => {

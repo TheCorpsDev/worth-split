@@ -502,6 +502,168 @@
   font-weight: 700;
 }
 
+/* ---------- Market value ---------- */
+.market-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.market-line > .mu {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: var(--sf);
+  color: var(--ink);
+  text-decoration: none;
+}
+.market-card.invite {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.market-card.invite > span {
+  flex: 1;
+}
+.market-card.invite small {
+  display: block;
+  color: var(--mu);
+  font-size: 13px;
+}
+.market-amount {
+  font-size: 24px;
+  font-weight: 700;
+}
+.market-meta {
+  font-size: 13px;
+  font-weight: 700;
+}
+.market-meta .mu {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 500;
+}
+.gain-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--sf2);
+  font-size: 12px;
+  font-weight: 700;
+}
+.gain-chip.pos {
+  background: var(--poss);
+}
+.gain-chip.neg {
+  background: var(--negs);
+}
+.market-question {
+  margin-top: 4px;
+  text-align: center;
+}
+.market-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.market-info,
+.market-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--mu);
+}
+.market-info {
+  margin: -12px -14px -12px -10px;
+}
+.market-info svg,
+.market-remove svg {
+  width: 16px;
+  height: 16px;
+}
+.market-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 6px;
+  border-radius: 22px;
+  background: var(--sf);
+}
+.market-history li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.market-history li .market-remove {
+  margin-right: -14px;
+}
+.market-day {
+  flex: 1;
+  min-width: 0;
+}
+.market-day::first-letter {
+  text-transform: uppercase;
+}
+.market-gain {
+  font-size: 12px;
+  font-weight: 700;
+}
+.market-chart {
+  margin: 0 0 8px;
+}
+.market-chart svg {
+  display: block;
+  width: 100%;
+  height: 90px;
+}
+.market-chart polyline {
+  fill: none;
+  stroke: var(--pos);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.market-chart polyline.paid {
+  stroke: var(--mu);
+  stroke-dasharray: 4 5;
+}
+.market-chart figcaption {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  color: var(--mu);
+  font-size: 12.5px;
+}
+.market-chart figcaption span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  margin-right: 6px;
+  border-top: 2px solid var(--pos);
+  vertical-align: middle;
+}
+.market-chart figcaption .paid::before {
+  border-top: 2px dashed var(--mu);
+}
+.market-note {
+  margin: 0;
+}
+
 /* ---------- Move money ---------- */
 .transfer-ends {
   position: relative;

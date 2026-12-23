@@ -13,4 +13,8 @@ export const emailSchema = z.string().trim().max(254).email();
 
 // Years outside this range are not meaningful for personal finance and some
 // (such as year 0) are rejected by PostgreSQL with an internal error.
+export const daySchema = z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine((value) => {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}, 'Invalid date');
 export const monthSchema = z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/);

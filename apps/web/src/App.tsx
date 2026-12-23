@@ -16,6 +16,7 @@ const History=lazy(()=>import('./pages/History').then(module=>({default:module.H
 const Trends=lazy(()=>import('./pages/Trends').then(module=>({default:module.Trends})));
 const Settings=lazy(()=>import('./pages/Settings').then(module=>({default:module.Settings})));
 const PlannedExpenses=lazy(()=>import('./pages/PlannedExpenses').then(module=>({default:module.PlannedExpenses})));
+const MarketValue=lazy(()=>import('./pages/MarketValue').then(module=>({default:module.MarketValue})));
 const BucketDetail=lazy(()=>import('./pages/BucketDetail').then(module=>({default:module.BucketDetail})));
 const MoveMoney=lazy(()=>import('./pages/MoveMoney').then(module=>({default:module.MoveMoney})));
 const PlannedPayment=lazy(()=>import('./pages/PlannedPayment').then(module=>({default:module.PlannedPayment})));
@@ -25,7 +26,7 @@ const ResetPassword=lazy(()=>import('./pages/ResetPassword').then(module=>({defa
 
 /** Fetched in the background once the app is open, so changing screen never waits for its code. */
 function preloadScreens(){
-  void Promise.allSettled([import('./pages/Home'),import('./pages/History'),import('./pages/Trends'),import('./pages/Settings'),import('./pages/PlannedExpenses'),import('./pages/BucketDetail'),import('./pages/MoveMoney'),import('./pages/PlannedPayment'),import('./pages/PlannedWizard')]);
+  void Promise.allSettled([import('./pages/Home'),import('./pages/History'),import('./pages/Trends'),import('./pages/Settings'),import('./pages/PlannedExpenses'),import('./pages/BucketDetail'),import('./pages/MarketValue'),import('./pages/MoveMoney'),import('./pages/PlannedPayment'),import('./pages/PlannedWizard')]);
 }
 
 function RouteFallback(){return <div className="screen"><div className="skeleton card"/></div>}
@@ -56,5 +57,5 @@ export function App(){
   if(session===null)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;
   if(session.user.mustChangePassword)return withFallback(<RequiredPasswordChange user={session.user}/>);
   if(locked)return <LockScreen user={session.user} onUnlock={unlock}/>;
-  return <AmountPrivacyProvider><Routes><Route element={<Layout user={session.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={session.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
+  return <AmountPrivacyProvider><Routes><Route element={<Layout user={session.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="bucket/:id/valore" element={withFallback(<MarketValue/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={session.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
 }
