@@ -11,9 +11,9 @@ const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../../lib/api',()=>({api:apiMock,ApiError:class extends Error{code?:string},newKey:()=>'key-1'}));
 
 const bucket=(id:string,name:string,balanceCents:string,extra:Partial<Bucket>={}):Bucket=>({id,name,type:'saving',balanceCents,monthlyChangeCents:'0',plannedExpenseCents:'0',currency:'EUR',icon:'piggy',color:'#3B82F6',monthlyTargetCents:null,sortOrder:0,includeInTotal:true,institution:'Fineco',...extra});
-const vacanze=bucket('b1','Vacanze','1730000');
-const piccolo=bucket('b2','Salvadanaio','1000');
-const dashboard:Dashboard={totalCents:'1731000',monthlyChangeCents:'0',buckets:[vacanze,piccolo]};
+const holidays=bucket('b1','Vacanze','1730000');
+const small=bucket('b2','Salvadanaio','1000');
+const dashboard:Dashboard={totalCents:'1731000',monthlyChangeCents:'0',buckets:[holidays,small]};
 const institution=(actual:string|null,difference:string|null):Institution=>({name:'Fineco',balanceCents:'1731000',bucketCount:2,bucketIds:['b1','b2'],actualBalanceCents:actual,checkedAt:actual?'2026-12-20T10:00:00Z':null,differenceCents:difference});
 
 function setup(institutions:Institution[]){
@@ -75,7 +75,7 @@ describe('align with the bank',()=>{
   });
 
   it('asks once more before taking money from a protected bucket, not when adding',async()=>{
-    const guarded={...dashboard,buckets:[{...vacanze,withdrawalProtected:true},piccolo]};
+    const guarded={...dashboard,buckets:[{...holidays,withdrawalProtected:true},small]};
     const open=async(difference:string)=>{
       apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve(guarded):path==='/institutions'?Promise.resolve({institutions:[institution('1726000',difference)]}):Promise.resolve({}));
       renderPage({path:'/impostazioni/istituti',routes:{'/impostazioni/istituti':<InstitutionsPage/>}});

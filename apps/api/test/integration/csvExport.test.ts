@@ -39,11 +39,11 @@ describe.skipIf(!databaseUrl)('movements CSV against a real PostgreSQL', () => {
 
   it('lists one line per bucket, newest first, in Italian time and format', async () => {
     const user = await account();
-    const conto = await user.bucket('Conto');
-    const vacanze = await user.bucket('Vacanze');
+    const checking = await user.bucket('Conto');
+    const holidays = await user.bucket('Vacanze');
     // 23:30 UTC on 31 December is already 00:30 on 1 January in Italy.
-    await movement(user.id, 'adjustment', '2026-12-31T23:30:00Z', 'Stipendio; "extra"', [[conto, 150050, 150050]]);
-    await movement(user.id, 'transfer', '2026-07-01T10:15:00Z', null, [[conto, -50000, 100050], [vacanze, 50000, 50000]]);
+    await movement(user.id, 'adjustment', '2026-12-31T23:30:00Z', 'Stipendio; "extra"', [[checking, 150050, 150050]]);
+    await movement(user.id, 'transfer', '2026-07-01T10:15:00Z', null, [[checking, -50000, 100050], [holidays, 50000, 50000]]);
     const response = await app.inject({ method: 'GET', url: '/api/operations/export', cookies: user.cookies });
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toContain('text/csv');
@@ -57,18 +57,18 @@ describe.skipIf(!databaseUrl)('movements CSV against a real PostgreSQL', () => {
 
   it('applies the history filters: year, month, kind, text, and only the chosen bucket', async () => {
     const user = await account();
-    const conto = await user.bucket('Conto');
-    const vacanze = await user.bucket('Vacanze');
-    await movement(user.id, 'adjustment', '2026-03-10T09:00:00Z', 'Regalo', [[conto, 1000, 1000]]);
-    await movement(user.id, 'transfer', '2026-03-20T09:00:00Z', null, [[conto, -400, 600], [vacanze, 400, 400]]);
-    await movement(user.id, 'adjustment', '2025-03-05T09:00:00Z', 'Vecchio', [[conto, 700, 700]]);
+    const checking = await user.bucket('Conto');
+    const holidays = await user.bucket('Vacanze');
+    await movement(user.id, 'adjustment', '2026-03-10T09:00:00Z', 'Regalo', [[checking, 1000, 1000]]);
+    await movement(user.id, 'transfer', '2026-03-20T09:00:00Z', null, [[checking, -400, 600], [holidays, 400, 400]]);
+    await movement(user.id, 'adjustment', '2025-03-05T09:00:00Z', 'Vecchio', [[checking, 700, 700]]);
     const get = async (query: string) => lines((await app.inject({ method: 'GET', url: `/api/operations/export?${query}`, cookies: user.cookies })).body).slice(1);
     expect(await get('year=2026')).toHaveLength(3);
     expect(await get('year=2026&month=3&kind=transfer')).toHaveLength(2);
     expect(await get('month=3')).toHaveLength(4);
     expect(await get('q=regalo')).toEqual(['10/03/2026;10:00;Rettifica;Conto;10,00;10,00;Regalo']);
     expect(await get('q=VACANZE')).toHaveLength(2);
-    expect(await get(`bucketId=${vacanze}`)).toEqual(['20/03/2026;10:00;Trasferimento;Vacanze;4,00;4,00;']);
+    expect(await get(`bucketId=${holidays}`)).toEqual(['20/03/2026;10:00;Trasferimento;Vacanze;4,00;4,00;']);
   });
 
   it('never includes another account, and needs a session', async () => {
