@@ -90,6 +90,7 @@ describe('Home',()=>{
     renderHome();
     const automatic=await screen.findByRole('link',{name:'Apri Risparmi'});
     expect(automatic).toHaveTextContent('Vale €220');
+    expect(automatic.querySelector('.bucket-bar > span')).toBeInTheDocument();
     expect(within(automatic).getByLabelText('Si aggiorna da solo')).toBeInTheDocument();
     const manual=screen.getByRole('link',{name:'Apri Spese'});
     expect(manual).toHaveTextContent('Vale');

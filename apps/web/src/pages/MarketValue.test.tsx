@@ -75,6 +75,14 @@ describe('market value',()=>{
     show(`/bucket/${id}`,{type:'spending'});
     await screen.findByText('Conta nel patrimonio totale');
     expect(screen.queryByText('Quanto vale oggi?')).not.toBeInTheDocument();
+    // Nor in the menu, unless its value is already followed.
+    fireEvent.click(screen.getByRole('button',{name:/Altre azioni/}));
+    expect(screen.getByRole('link',{name:/Movimenti del bucket/})).toBeInTheDocument();
+    expect(screen.queryByRole('link',{name:/Valore di mercato/})).not.toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}`,{type:'spending',valueTracking:'manual',marketValue:saved});
+    fireEvent.click(await screen.findByRole('button',{name:/Altre azioni/}));
+    expect(screen.getByRole('link',{name:/Valore di mercato/})).toBeInTheDocument();
   });
 
   it('invites to a first value, and never types one that follows the exchange',async()=>{

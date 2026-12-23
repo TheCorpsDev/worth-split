@@ -8,11 +8,11 @@ import type { Bucket,Valuation } from '../types';
 import { Modal } from './Modal';
 import { Money } from './Money';
 
-/** Thin line on the Home tile; the sign marks a value that follows the exchange by itself. */
+/** Bar in the bucket's colour, as on the other Home tiles, and a line with the value; the sign marks a value that follows the exchange by itself. */
 export function MarketTileLine({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
   if(!view)return null;
-  return <span className="market-tile"><span className="mono market-line">{followsPrices(bucket)&&<RefreshCw className="market-auto mu" role="img" aria-label="Si aggiorna da solo"/>}<span className="mu market-now"><span className="market-word">Vale </span><span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span></span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></span>;
+  return <div className="bucket-commit"><span className="bucket-bar" aria-hidden="true">{BigInt(bucket.balanceCents)>0n&&<span style={{flex:1,background:bucket.color}}/>}</span><span className="mono market-line">{followsPrices(bucket)&&<RefreshCw className="market-auto mu" role="img" aria-label="Si aggiorna da solo"/>}<span className="mu market-now"><span className="market-word">Vale </span><span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span></span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></div>;
 }
 
 /**

@@ -503,9 +503,6 @@
 }
 
 /* ---------- Market value ---------- */
-.market-tile {
-  margin-top: auto;
-}
 .market-line {
   display: flex;
   align-items: center;
