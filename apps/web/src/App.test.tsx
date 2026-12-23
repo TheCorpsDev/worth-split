@@ -11,6 +11,9 @@ import { hasDevicePin } from './lib/devicePin';
 import { saveOldDevicePin } from './test/devicePinRecord';
 import { closeSession } from './lib/queryInvalidation';
 
+// Some tests sit through the real pause after a wrong PIN: a slow machine needs more than the usual limits.
+vi.setConfig({testTimeout:20_000});
+
 const {apiMock,ApiErrorMock}=vi.hoisted(()=>({apiMock:vi.fn(),ApiErrorMock:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 vi.mock('./lib/api',()=>({api:apiMock,ApiError:ApiErrorMock,newKey:()=>'k'}));
 vi.mock('./components/Layout',()=>({Layout:()=><><p>Patrimonio €1.234,00</p><input aria-label="Nota"/></>}));
