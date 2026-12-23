@@ -3,6 +3,9 @@ import { fetchQuote, findInstrument, type Instrument } from './marketPrices.js';
 
 /** How a bucket follows its market value; null means it does not. */
 export const VALUE_TRACKING = ['manual', 'automatic'] as const;
+/** What can happen to the securities of a bucket, as written in their history. */
+export const HOLDING_MOVEMENTS = ['added', 'purchase', 'cashback', 'edited', 'removed'] as const;
+export type HoldingMovementKind = (typeof HOLDING_MOVEMENTS)[number];
 
 type Db = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 

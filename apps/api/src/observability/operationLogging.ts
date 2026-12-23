@@ -22,6 +22,7 @@ const operationNames: Record<string, string> = {
   'PUT /api/institutions/check': 'institution.check.update',
   'GET /api/instruments/:isin': 'instrument.lookup',
   'GET /api/buckets/:id/holdings': 'bucket.holding.list',
+  'GET /api/buckets/:id/holdings/movements': 'bucket.holding.movement.list',
   'POST /api/buckets/:id/holdings': 'bucket.holding.create',
   'PATCH /api/buckets/:id/holdings/:holdingId': 'bucket.holding.update',
   'DELETE /api/buckets/:id/holdings/:holdingId': 'bucket.holding.delete',

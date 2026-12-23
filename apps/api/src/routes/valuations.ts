@@ -56,11 +56,12 @@ export function registerValuationRoutes(app: FastifyInstance): void {
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });
 
-  // Stops following the market value of a bucket: securities and values go, the balance stays.
+  // Stops following the market value of a bucket: securities, their history and values go, the balance stays.
   app.delete('/api/buckets/:id/valuations', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = bucketParams.parse(request.params);
     const result = await pool.query(
       `WITH holdings AS (DELETE FROM bucket_holdings WHERE bucket_id=$1 AND user_id=$2 RETURNING 1),
+            movements AS (DELETE FROM holding_movements WHERE bucket_id=$1 AND user_id=$2 RETURNING 1),
             valuations AS (DELETE FROM bucket_valuations WHERE bucket_id=$1 AND user_id=$2 RETURNING 1)
        UPDATE buckets SET value_tracking=NULL WHERE id=$1 AND user_id=$2 AND archived_at IS NULL RETURNING id`,
       [id, request.userId],

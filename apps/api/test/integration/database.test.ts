@@ -73,6 +73,10 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
         { bucketLegacyId: first, isin: 'IE00B4L5Y983', name: 'MSCI World', quantity: '1.25', costCents: '9000', lastPurchaseCents: '2500', cashbackCents: '120', createdAt: '2026-07-31T10:00:00.000Z' },
         { bucketLegacyId: second, isin: 'US0378331005', name: 'Apple', quantity: '0.00000001', costCents: '0', lastPurchaseCents: null, cashbackCents: '0', createdAt: '2026-08-31T10:00:00.000Z' },
       ],
+      holdingMovements: [
+        { bucketLegacyId: first, kind: 'purchase', isin: 'IE00B4L5Y983', name: 'MSCI World', quantity: '1.25', amountCents: '9000', priceEur: '72', createdAt: '2026-07-31T10:00:00.000Z' },
+        { bucketLegacyId: second, kind: 'removed', isin: 'FR0000120271', name: 'Total', quantity: '-0.00000001', amountCents: '0', priceEur: null, createdAt: '2026-08-31T10:00:00.000Z' },
+      ],
       settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
   };
@@ -349,6 +353,32 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, { items: [{ holdingId: second.id, amountCents: '1', costCents: '43103' }] })).statusCode).toBe(204);
     expect(await list()).toMatchObject([{ lastPurchaseCents: null }, { lastPurchaseCents: '1' }]);
 
+    // The history says how each amount was split, the latest first, and only what really happened.
+    type Movement = { kind: string; isin: string; quantity: string; amountCents: string; priceEur: string; createdAt: string };
+    const history = async (query = '', cookies = owner.cookies) => (await send('GET', `/api/buckets/${id}/holdings/movements${query}`, undefined, cookies)).json() as { movements: Movement[]; hasMore: boolean; securities: object[] };
+    const all = await history();
+    expect(all.movements.map((row) => [row.kind, row.isin, row.quantity, row.amountCents])).toEqual([
+      ['purchase', world, '0.00007632', '1'], ['cashback', apple, '0.1', '2100'],
+      ['purchase', world, '1', '13103'], ['purchase', apple, '0.5', '10000'],
+      ['added', apple, '3.5', '70000'], ['added', world, '2.5', '30000'],
+    ]);
+    expect(all.movements[2]!.createdAt).toBe(all.movements[3]!.createdAt);
+    expect(all.movements[3]!.priceEur).toBe('200');
+    expect(all.securities).toEqual([{ isin: world, name: 'World' }, { isin: apple, name: 'Apple' }]);
+    expect((await history(`?isin=${apple}`)).movements).toHaveLength(3);
+    expect(await history('?limit=2&offset=1')).toMatchObject({ hasMore: true, movements: [{ kind: 'cashback' }, { kind: 'purchase', isin: world }] });
+    expect(await history('', other.cookies)).toEqual({ movements: [], hasMore: false, securities: [] });
+    // A new name is not a movement; a corrected cost is.
+    expect((await send('PATCH', `/api/buckets/${id}/holdings/${first.id}`, { name: 'Apple Inc', quantity: '4.1', costCents: '80000' })).statusCode).toBe(204);
+    expect((await history()).movements).toHaveLength(6);
+    expect((await send('PATCH', `/api/buckets/${id}/holdings/${first.id}`, { name: 'Apple', quantity: '4.1', costCents: '79000' })).statusCode).toBe(204);
+    expect((await history()).movements[0]).toMatchObject({ kind: 'edited', isin: apple, quantity: '0', amountCents: '-1000' });
+    expect((await send('PATCH', `/api/buckets/${id}/holdings/${first.id}`, { name: 'Apple', quantity: '4.1', costCents: '80000' })).statusCode).toBe(204);
+    // Shares and costs held are always the sum of their history.
+    expect((await pool.query(
+      `SELECT h.isin FROM bucket_holdings h JOIN holding_movements m ON m.bucket_id=h.bucket_id AND m.isin=h.isin WHERE h.bucket_id=$1
+       GROUP BY h.id HAVING SUM(m.quantity)<>h.quantity OR SUM(m.amount_cents) FILTER (WHERE m.kind<>'cashback')<>h.cost_cents`, [id])).rows).toEqual([]);
+
     // Nobody else sees or changes them.
     expect(await list(other.cookies)).toEqual([]);
     for (const [method, path, body] of [
@@ -385,15 +415,17 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await send('DELETE', `/api/buckets/${id}/holdings/${second.id}`)).statusCode).toBe(204);
     expect((await send('DELETE', `/api/buckets/${id}/holdings/${first.id}`)).statusCode).toBe(204);
     expect(await read()).toEqual({ total: '130000' });
+    expect((await history()).movements[0]).toMatchObject({ kind: 'removed', isin: apple, quantity: '-4.1', amountCents: '-80000' });
     expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).statusCode).toBe(409);
 
     // Stopping removes securities and values together; both resets do too.
     expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', quantity: '1', costCents: '1' })).statusCode).toBe(204);
     expect((await send('DELETE', `/api/buckets/${id}/valuations`)).statusCode).toBe(204);
     expect(await list()).toEqual([]);
+    expect((await history()).movements).toEqual([]);
     expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', quantity: '1', costCents: '1' })).statusCode).toBe(204);
     expect((await send('POST', '/api/backup/reset', { mode: 'partial', confirmation: 'RESET_PARTIAL' })).statusCode).toBe(204);
-    expect((await pool.query('SELECT count(*)::int AS n FROM bucket_holdings WHERE user_id=$1', [owner.id])).rows[0].n).toBe(0);
+    expect((await pool.query('SELECT (SELECT count(*) FROM bucket_holdings WHERE user_id=$1)::int+(SELECT count(*) FROM holding_movements WHERE user_id=$1)::int AS n', [owner.id])).rows[0].n).toBe(0);
   });
 
   it('imports a backup close to the 2 MiB limit in a few seconds', async () => {

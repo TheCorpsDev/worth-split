@@ -1,11 +1,12 @@
-import { useState,type FormEvent } from 'react';
+import { useRef,useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { ChevronRight,Plus,Search,Trash2 } from 'lucide-react';
+import { ChevronRight,History as HistoryIcon,Plus,Search,Trash2 } from 'lucide-react';
 import { Link,Navigate,useParams } from 'react-router-dom';
 import { FlowHeader } from '../components/FlowHeader';
 import { MarketChart } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
 import { Money } from '../components/Money';
+import { SplitShares,SplitTotal } from '../components/SplitEditor';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api,ApiError } from '../lib/api';
 import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName,worthCents } from '../lib/holdings';
@@ -13,6 +14,7 @@ import { formatGain,gainTenths,gainTone,marketValuePath,marketView } from '../li
 import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { useGoBack } from '../lib/useGoBack';
+import { useSplit } from '../lib/useSplit';
 import type { Bucket,Dashboard,Holding,Instrument,Valuation } from '../types';
 
 const useHoldings=(bucketId:string)=>useQuery({queryKey:['holdings',bucketId],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${bucketId}/holdings`,{signal})});
@@ -48,6 +50,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
       })}
         {toInvestCents>0n&&<li className="holding-row to-invest"><span className="holding-main"><strong>Da investire</strong><small>Versato e non ancora nei titoli</small></span><strong className="mono">{formatEuro(toInvestCents,hidden)}</strong></li>}
       </ul>
+      <Link className="holding-row holdings-history" to={`${path}/movimenti`}><HistoryIcon className="i16 mu" aria-hidden="true"/><strong>Movimenti dei titoli</strong><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
     </section>
     {latest&&<p className="holdings-time">Prezzi {formatPriceTime(latest)}, in ritardo di circa 15 minuti.</p>}
     <div className="flow-spacer"/>
@@ -142,6 +145,7 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
         :<label className="field"><span className="cap">Numero di quote</span><span className="input on-surface"><input inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?`Valore attuale ${formatEuro(worth)}`:'Le trovi nella pagina del titolo.'}</small></label>}
       {gain&&<p className="holding-result"><span>{gain.cents<0n?'Perdita':'Guadagno'}</span><span className={`mono ${gainTone(gain.cents)}`}>{formatEuro(gain.cents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
       {price&&<button type="button" className="text-btn" onClick={()=>setByValue(current=>!current)}>{byValue?'Usa il numero di quote':'Usa il valore attuale'}</button>}
+      {holding&&<Link className="text-btn" to={`${back}/movimenti?titolo=${holding.isin}`}><HistoryIcon aria-hidden="true"/>Movimenti del titolo</Link>}
       {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>Togli titolo</button>}
     </>}
     {(lookup.isError||save.isError)&&<p className="form-error" role="alert">{errorText(lookup.error??save.error,lookup.isError)}</p>}
@@ -173,27 +177,45 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
   const {hidden}=useAmountPrivacy();
   // What was on screen when the page opened: the server refuses the purchase if it changed since.
   const [rows]=useState(holdings);
-  // The split of the last purchase, ready to confirm or change.
-  const [amounts,setAmounts]=useState<Record<string,string>>(()=>Object.fromEntries(holdings.flatMap(row=>row.lastPurchaseCents&&row.priceEur?[[row.id,centsToInput(row.lastPurchaseCents)]]:[])));
-  const proposed=rows.some(row=>row.lastPurchaseCents);
-  const items=rows.map(row=>({holdingId:row.id,amountCents:safeCents(amounts[row.id]??''),costCents:row.costCents})).filter(item=>item.amountCents>0n);
-  const total=items.reduce((sum,item)=>sum+item.amountCents,0n);
   const {toInvestCents}=investedSummary(rows,bucket.balanceCents);
+  // A security without a price cannot be bought yet: there is no way to count its shares.
+  const [targets]=useState(()=>{
+    // The colour follows the security, not its place in the list, which changes with the prices.
+    const slots=rows.map(row=>row.isin).sort();
+    const color=(isin:string)=>{const slot=slots.indexOf(isin)+1;return slot<=7?`var(--chart-${slot})`:'var(--chart-rest)'};
+    return rows.filter(row=>row.priceEur).map(row=>({id:row.id,name:row.name,color:color(row.isin)}));
+  });
+  const waiting=rows.filter(row=>!row.priceEur).map(row=>row.name);
   const save=useMutation({
-    mutationFn:()=>api(`/buckets/${bucket.id}/holdings/purchases`,{method:'POST',body:JSON.stringify({items:items.map(item=>({...item,amountCents:item.amountCents.toString()}))})}),
+    mutationFn:(items:{holdingId:string;amountCents:string;costCents:string}[])=>api(`/buckets/${bucket.id}/holdings/purchases`,{method:'POST',body:JSON.stringify({items})}),
     onSuccess:()=>{refreshFinancialData(qc);goBack()},
   });
-  return <form className="flow holding-form" noValidate onSubmit={event=>{event.preventDefault();if(items.length&&!save.isPending)save.mutate()}}>
+  // Starts from the money still to invest and the split of the last purchase, ready to confirm or change.
+  const [initial]=useState(()=>{
+    const last=rows.filter(row=>row.priceEur&&row.lastPurchaseCents);
+    const lastTotal=last.reduce((sum,row)=>sum+BigInt(row.lastPurchaseCents!),0n);
+    // Never below the last split, or a small sum left over would open the page already in error.
+    const start=toInvestCents>lastTotal?toInvestCents:lastTotal;
+    return {total:start>0n?centsToInput(start.toString()):'',values:Object.fromEntries(last.map(row=>[row.id,centsToInput(row.lastPurchaseCents!)]))};
+  });
+  const submitButton=useRef<HTMLButtonElement>(null);
+  const split=useSplit({targets,initial,hidden,submitButton,onTouch:()=>save.reset()});
+  const {totalCents}=split;
+  function submit(event:FormEvent){
+    event.preventDefault();
+    if(!split.complete||save.isPending)return;
+    save.mutate(split.entries.map(entry=>({holdingId:entry.id,amountCents:entry.cents.toString(),costCents:rows.find(row=>row.id===entry.id)!.costCents})));
+  }
+  return <form className="flow holding-form" noValidate onSubmit={submit} onKeyDown={event=>{if(event.key==='Escape')split.setChoosing(false)}}>
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
     <h1 className="flow-title">Registra acquisto</h1>
-    <p className="market-note mu">{proposed?'Ecco la divisione dell’ultima volta: confermala o cambiala.':'Scrivi quanto hai speso per ogni titolo. La prossima volta ritrovi le stesse cifre.'}</p>
-    <div className="purchase-list">{rows.map(row=><label className="purchase-row" key={row.id}><span><strong>{row.name}</strong><small className="mono">{row.priceEur?formatPrice(row.priceEur):'Prezzo in arrivo'}</small></span><span className="input"><span aria-hidden="true">€</span><input aria-label={`Speso per ${row.name}`} inputMode="decimal" value={amounts[row.id]??''} onChange={event=>{const typed=sanitizeDecimalInput(event.target.value);save.reset();setAmounts(current=>({...current,[row.id]:typed}))}} placeholder="0" autoComplete="off" enterKeyHint="next" disabled={!row.priceEur}/></span></label>)}</div>
-    {total>toInvestCents
-      ?<p className="notice est">Superi di {formatEuro(total-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>
-      :toInvestCents>0n&&<p className="market-note mu">Da investire {formatEuro(toInvestCents,hidden)}</p>}
+    <SplitTotal split={split} label="Totale investito" inputLabel="Totale investito"/>
+    <div className="purchase-split"><SplitShares split={split} choosePrompt="Scegli il titolo"/></div>
+    {waiting.length>0&&<p className="market-note mu">Prezzo in arrivo per {waiting.join(', ')}.</p>}
+    {totalCents>toInvestCents&&<p className="notice est">Superi di {formatEuro(totalCents-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>}
     {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><button className="btn" disabled={!items.length||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(total)}`}</button></div>
+    <div className="flow-foot"><button ref={submitButton} className="btn" disabled={!split.complete||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(totalCents,hidden)}`}</button></div>
   </form>;
 }
 

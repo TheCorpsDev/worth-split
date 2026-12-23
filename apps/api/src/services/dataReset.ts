@@ -15,6 +15,7 @@ export async function resetUserData(client: PoolClient, userId: string, mode: Da
   await client.query('DELETE FROM institution_checks WHERE user_id=$1', [userId]);
   // So would securities and market values, which are read against the money paid in.
   await client.query('DELETE FROM bucket_holdings WHERE user_id=$1', [userId]);
+  await client.query('DELETE FROM holding_movements WHERE user_id=$1', [userId]);
   await client.query('DELETE FROM bucket_valuations WHERE user_id=$1', [userId]);
 
   if (mode === 'total') {

@@ -4,7 +4,7 @@ import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo 
 import { BUCKET_TYPES } from './bucketTypes.js';
 import { updateReminderInput } from './balanceReminders.js';
 import { goalDateSchema } from './goals.js';
-import { VALUE_TRACKING } from './holdings.js';
+import { HOLDING_MOVEMENTS,VALUE_TRACKING } from './holdings.js';
 import { isinSchema } from './isin.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
@@ -203,6 +203,17 @@ const bucketHoldingSchema=z.object({
   createdAt:timestamp,
 });
 
+const holdingMovementSchema=z.object({
+  bucketLegacyId:uuid,
+  kind:z.enum(HOLDING_MOVEMENTS),
+  isin:isinSchema,
+  name:z.string().min(1).max(80),
+  quantity:z.string().regex(/^-?\d{1,9}(\.\d{1,8})?$/),
+  amountCents:z.string().regex(/^-?\d{1,15}$/),
+  priceEur:quantitySchema.nullable(),
+  createdAt:timestamp,
+});
+
 const bucketValuationSchema=z.object({
   bucketLegacyId:uuid,
   valuedOn:date,
@@ -225,6 +236,7 @@ const backupSchema=z.object({
   institutionChecks:z.array(institutionCheckSchema).default([]),
   bucketValuations:z.array(bucketValuationSchema).default([]),
   bucketHoldings:z.array(bucketHoldingSchema).default([]),
+  holdingMovements:z.array(holdingMovementSchema).default([]),
   settings:settingsSchema,
 }).superRefine((backup,context)=>{
   // Each legacy id names exactly one row: references could not be remapped otherwise.
@@ -268,6 +280,9 @@ const backupSchema=z.object({
     const key=`${holding.bucketLegacyId} ${holding.isin}`;
     if(held.has(key))context.addIssue({code:'custom',message:'Duplicate holding',path:['bucketHoldings',holdingIndex,'isin']});
     held.add(key);
+  }
+  for(const [movementIndex,movement] of backup.holdingMovements.entries()){
+    if(!bucketIds.has(movement.bucketLegacyId))context.addIssue({code:'custom',message:'Holding movement references a missing bucket',path:['holdingMovements',movementIndex,'bucketLegacyId']});
   }
   const valued=new Set<string>();
   for(const [valuationIndex,valuation] of backup.bucketValuations.entries()){

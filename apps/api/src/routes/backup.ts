@@ -107,13 +107,18 @@ async function readSnapshot(client:PoolClient,userId:string){
        FROM bucket_holdings h WHERE h.user_id=$1 ORDER BY h.created_at,h.bucket_id,h.isin`,
       [userId],
     );
+    const holdingMovements=await client.query(
+      `SELECT m.bucket_id AS "bucketLegacyId",m.kind,m.isin,m.name,trim_scale(m.quantity)::text AS quantity,m.amount_cents::text AS "amountCents",trim_scale(m.price_eur)::text AS "priceEur",m.created_at AS "createdAt"
+       FROM holding_movements m WHERE m.user_id=$1 ORDER BY m.created_at,m.bucket_id,m.isin,m.id`,
+      [userId],
+    );
     const settings=await client.query(
       `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",notify_balance_reminder AS "notifyBalanceReminder",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
     await client.query('COMMIT');
-    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,settings};
+    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,holdingMovements,settings};
   }catch(error){
     await client.query('ROLLBACK');
     throw error;
@@ -142,7 +147,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   app.get('/api/backup/export',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>exclusive(request.userId,reply,async()=>{
     const query=exportQuery.parse(request.query??{});
     const client=await pool.connect();
-    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
+    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,holdingMovements,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
@@ -160,6 +165,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
       institutionChecks:institutionChecks.rows,
       bucketValuations:bucketValuations.rows,
       bucketHoldings:bucketHoldings.rows,
+      holdingMovements:holdingMovements.rows,
       settings:userSettings,
     };
     // Serialized once: the same text is measured for the log and sent.
@@ -325,6 +331,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
            FROM jsonb_populate_recordset(NULL::bucket_holdings,$1::jsonb)`,
           backup.bucketHoldings.map(holding=>({bucket_id:bucketIds.get(holding.bucketLegacyId),user_id:userId,isin:holding.isin,name:holding.name,
             quantity:holding.quantity,cost_cents:holding.costCents,last_purchase_cents:holding.lastPurchaseCents,cashback_cents:holding.cashbackCents,created_at:holding.createdAt})));
+
+        await insertRows(client,`INSERT INTO holding_movements(bucket_id,user_id,kind,isin,name,quantity,amount_cents,price_eur,created_at)
+           SELECT bucket_id,user_id,kind,isin,name,quantity,amount_cents,price_eur,created_at
+           FROM jsonb_populate_recordset(NULL::holding_movements,$1::jsonb)`,
+          backup.holdingMovements.map(movement=>({bucket_id:bucketIds.get(movement.bucketLegacyId),user_id:userId,kind:movement.kind,isin:movement.isin,name:movement.name,
+            quantity:movement.quantity,amount_cents:movement.amountCents,price_eur:movement.priceEur,created_at:movement.createdAt})));
 
         const settings=backup.settings;
         await client.query(

@@ -109,7 +109,7 @@ function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings
       <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>Smetti di seguire il valore</span></button>
     </div></Modal>}
     {sheet==='stop'&&<Modal title="Smettere di seguire il valore?" onClose={()=>setSheet(null)}><div className="stack">
-      <p className="market-note">Titoli e valori inseriti per {bucket.name} si cancellano e non si possono recuperare. Il saldo non cambia.</p>
+      <p className="market-note">Titoli, movimenti dei titoli e valori inseriti per {bucket.name} si cancellano e non si possono recuperare. Il saldo non cambia.</p>
       {stop.isError&&<p className="form-error" role="alert">Operazione non riuscita. Riprova.</p>}
       <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={stop.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>stop.mutate()} disabled={stop.isPending}>{stop.isPending?'Cancellazione…':'Cancella tutto'}</button></div>
     </div></Modal>}

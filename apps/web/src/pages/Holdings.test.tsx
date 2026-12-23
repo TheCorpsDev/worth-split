@@ -4,8 +4,9 @@ import { cleanup,fireEvent,screen,waitFor,within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { renderPage } from '../test/renderPage';
-import type { Bucket,Holding } from '../types';
+import type { Bucket,Holding,HoldingMovement } from '../types';
 import { HoldingCashback,HoldingEditor,HoldingPurchase } from './Holdings';
+import { HoldingMovements } from './HoldingMovements';
 import { MarketValue } from './MarketValue';
 
 const id='00000000-0000-4000-8000-000000000001';
@@ -16,14 +17,16 @@ const apple:Holding={id:'h2',isin:'US0378331005',name:'Apple',quantity:'0.5',cos
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../lib/api',()=>({api:apiMock,ApiError:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 
-function show(path:string,holdings:Holding[],value:Bucket['marketValue']=null){
+const securities=[{isin:world.isin,name:world.name},{isin:apple.isin,name:apple.name}];
+function show(path:string,holdings:Holding[],value:Bucket['marketValue']=null,movements:HoldingMovement[]=[]){
   apiMock.mockImplementation((url:string,init?:RequestInit)=>Promise.resolve(
     init?.method?undefined
     :url==='/dashboard'?{totalCents:'100000',monthlyChangeCents:'0',buckets:[{...bucket,valueTracking:value?'automatic':null,marketValue:value}]}
     :url.endsWith('/holdings')?{holdings}
+    :url.includes('/movements?')?{movements:movements.filter(row=>!url.includes('isin=')||url.includes(`isin=${row.isin}`)),hasMore:false,securities}
     :url.endsWith('/valuations')?{valuations:[]}
     :{isin:'IE00B4L5Y983',name:'iShares Core MSCI World UCITS ETF USD (Acc)',priceEur:'131.03',pricedAt}));
-  return renderPage({path,routes:{'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/titoli/nuovo':<HoldingEditor/>,'/bucket/:id/valore/titoli/acquisto':<HoldingPurchase/>,'/bucket/:id/valore/titoli/cashback':<HoldingCashback/>,'/bucket/:id/valore/titoli/:holdingId':<HoldingEditor/>,'/':<p>Home</p>}});
+  return renderPage({path,routes:{'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/movimenti':<HoldingMovements/>,'/bucket/:id/valore/titoli/nuovo':<HoldingEditor/>,'/bucket/:id/valore/titoli/acquisto':<HoldingPurchase/>,'/bucket/:id/valore/titoli/cashback':<HoldingCashback/>,'/bucket/:id/valore/titoli/:holdingId':<HoldingEditor/>,'/':<p>Home</p>}});
 }
 const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)),{target:{value}});
 const body=(method:string)=>JSON.parse((apiMock.mock.calls.find(([,init])=>init?.method===method)![1] as RequestInit).body as string);
@@ -112,26 +115,52 @@ describe('securities',()=>{
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h1`,{method:'DELETE'}));
   });
 
-  it('records a purchase for the securities filled in, with what it saw',async()=>{
+  it('records a purchase once the whole amount is divided, with what it saw',async()=>{
     show(`/bucket/${id}/valore/titoli/acquisto`,[world,apple]);
-    expect(await screen.findByText('Da investire €350,00')).toBeInTheDocument();
-    expect(screen.getByRole('button',{name:'Registra €0,00'})).toBeDisabled();
-    type('Speso per MSCI World','400');
+    // Starts from the money still to invest.
+    expect(await screen.findByLabelText('Totale investito')).toHaveValue('350');
+    expect(screen.getByRole('button',{name:'Registra €350,00'})).toBeDisabled();
+    type('Totale investito','400');
+    type('Importo per MSCI World','300');
+    expect(screen.getByRole('button',{name:'Registra €400,00'})).toBeDisabled();
     expect(screen.getByText(/Superi di €50,00/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €100,00'}));
+    expect(screen.getByRole('status')).toHaveTextContent('Scegli il titolo');
+    fireEvent.click(screen.getByRole('button',{name:'Metti €100,00 in MSCI World'}));
+    expect(screen.getByLabelText('Importo per MSCI World')).toHaveValue('400');
     fireEvent.click(screen.getByRole('button',{name:'Registra €400,00'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/purchases`,expect.objectContaining({method:'POST'})));
     expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'40000',costCents:'60000'}]});
   });
 
-  it('offers the split of the last purchase again, to confirm or change',async()=>{
-    show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'2500'},apple]);
-    expect(await screen.findByText(/la divisione dell’ultima volta/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Speso per MSCI World')).toHaveValue('25');
-    expect(screen.getByLabelText('Speso per Apple')).toHaveValue('');
-    type('Speso per Apple','10');
-    fireEvent.click(screen.getByRole('button',{name:'Registra €35,00'}));
+  it('offers the split of the last purchase again, with the rest to assign',async()=>{
+    show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'2500'},{...apple,lastPurchaseCents:'30000'}]);
+    expect(await screen.findByLabelText('Importo per MSCI World')).toHaveValue('25');
+    expect(screen.getByLabelText('Importo per Apple')).toHaveValue('300');
+    fireEvent.click(screen.getByRole('button',{name:'Assegna €25,00'}));
+    fireEvent.click(screen.getByRole('button',{name:'Metti €25,00 in Apple'}));
+    fireEvent.click(screen.getByRole('button',{name:'Registra €350,00'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/purchases`,expect.objectContaining({method:'POST'})));
-    expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'2500',costCents:'60000'},{holdingId:'h2',amountCents:'1000',costCents:'5000'}]});
+    expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'2500',costCents:'60000'},{holdingId:'h2',amountCents:'32500',costCents:'5000'}]});
+  });
+
+  it('opens ready to confirm when the last split is more than the money left',async()=>{
+    show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'40000'},apple]);
+    expect(await screen.findByRole('button',{name:'Registra €400,00'})).toBeEnabled();
+    expect(screen.getByText(/Superi di €50,00/)).toBeInTheDocument();
+  });
+
+  it('divides a purchase by percentage and leaves out a security without a price',async()=>{
+    show(`/bucket/${id}/valore/titoli/acquisto`,[world,apple,{...apple,id:'h3',isin:'GB0005405286',name:'HSBC',priceEur:null,valueCents:null}]);
+    type('Totale investito',await screen.findByLabelText('Totale investito')&&'100,01');
+    fireEvent.click(screen.getByRole('button',{name:'%'}));
+    type('Percentuale per MSCI World','50');
+    type('Percentuale per Apple','50');
+    expect(screen.queryByLabelText('Percentuale per HSBC')).not.toBeInTheDocument();
+    expect(screen.getByText('Prezzo in arrivo per HSBC.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Registra €100,01'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/purchases`,expect.objectContaining({method:'POST'})));
+    expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'5001',costCents:'60000'},{holdingId:'h2',amountCents:'5000',costCents:'5000'}]});
   });
 
   it('records cashback on the security that usually gets it',async()=>{
@@ -142,5 +171,19 @@ describe('securities',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Registra €5,20'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h2/cashback`,expect.objectContaining({method:'POST'})));
     expect(body('POST')).toEqual({amountCents:'520',cashbackCents:'700'});
+  });
+
+  it('shows how each purchase was split, also for one security alone',async()=>{
+    const line=(row:Holding,amountCents:string):HoldingMovement=>({id:row.id,kind:'purchase',isin:row.isin,name:row.name,quantity:'0.5',amountCents,priceEur:'50',createdAt:'2026-12-23T10:00:00.000Z'});
+    show(`/bucket/${id}/valore/movimenti`,[world,apple],null,[line(world,'2500'),line(apple,'1000')]);
+    const event=await screen.findByRole('article');
+    expect(event).toHaveTextContent('Acquisto');
+    expect(event).toHaveTextContent('2 titoli');
+    expect(event).toHaveTextContent('+€35,00');
+    expect(within(event).getAllByRole('listitem').map(row=>row.textContent)).toEqual(['MSCI World0,5 quote a €50,00€25,00','Apple0,5 quote a €50,00€10,00']);
+    fireEvent.click(screen.getByRole('button',{name:'Apple'}));
+    await waitFor(()=>expect(screen.getByRole('article')).toHaveTextContent('+€10,00'));
+    expect(screen.getByRole('article')).not.toHaveTextContent('MSCI World');
+    expect(screen.getByRole('button',{name:'Apple'})).toHaveAttribute('aria-pressed','true');
   });
 });

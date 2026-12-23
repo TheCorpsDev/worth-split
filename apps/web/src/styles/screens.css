@@ -787,6 +787,29 @@
   font-size: 13px;
   text-align: center;
 }
+.holdings-history {
+  min-height: 52px;
+  border-radius: 22px;
+  background: var(--sf);
+}
+.holdings-history strong {
+  flex: 1;
+}
+.holding-event .op-sub {
+  overflow: visible;
+  white-space: normal;
+}
+.holding-line {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.holding-line small {
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+}
 .holdings-foot {
   flex-direction: row;
 }
@@ -841,35 +864,23 @@
   align-self: flex-start;
   color: var(--neg);
 }
-.purchase-list {
+.purchase-split {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-.purchase-row {
-  display: flex;
-  align-items: center;
   gap: 12px;
-  padding: 10px 12px 10px 18px;
-  border-radius: 22px;
-  background: var(--sf);
 }
-.purchase-row > span:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.purchase-row strong {
-  display: block;
+/* Securities of the same company differ only at the end of the name. */
+.purchase-split .dist-name {
+  overflow: visible;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
-.purchase-row small {
-  color: var(--mu);
-  font-size: 13px;
-}
-.purchase-row .input {
-  flex: none;
-  width: 124px;
+/* On the narrowest phones the name needs the room of the share. */
+@media (max-width: 359px) {
+  .purchase-split .dist-pct {
+    display: none;
+  }
 }
 
 /* ---------- Move money ---------- */

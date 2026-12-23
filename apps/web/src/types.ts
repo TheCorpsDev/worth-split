@@ -12,6 +12,8 @@ export type Valuation = { valuedOn:string; valueCents:string; balanceCents:strin
 export type Instrument = { isin:string; name:string|null; priceEur:string; pricedAt:string };
 /** Shares of a security in a bucket. quantity and priceEur are decimal strings; value and price are null until a price arrives. */
 export type Holding = { id:string; isin:string; name:string; quantity:string; costCents:string; /** Its part of the latest purchase, offered again next time. */ lastPurchaseCents:string|null; /** Received as cashback: in the value, not in the cost. */ cashbackCents:string; valueCents:string|null; priceEur:string|null; pricedAt:string|null };
+/** One line of the history of the securities; the lines of a purchase share createdAt. */
+export type HoldingMovement = { id:string; kind:'added'|'purchase'|'cashback'|'edited'|'removed'; isin:string; name:string; quantity:string; amountCents:string; priceEur:string|null; createdAt:string };
 export type NotificationSettings = { emailAvailable:boolean; staleReminder:boolean; plannedDue:boolean; balanceReminder:boolean };
 export type Dashboard = { totalCents:string; monthlyChangeCents:string; buckets:Bucket[] };
 export type OperationEntry = { bucketId:string; bucketName:string; bucketIcon:string; bucketType:Bucket['type']; amountCents:string; balanceAfterCents:string };
