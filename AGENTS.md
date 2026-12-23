@@ -123,6 +123,7 @@
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.
 - Le immagini di produzione aggiornano i pacchetti di sistema a ogni pubblicazione (`apk upgrade`) e quella dell’API non contiene `npm`: comandi, migrazioni e controlli di salute usano `node`. nginx resta sul ramo stabile (numero pari): un ramo dispari smette presto di ricevere correzioni.
 - Un riavvio del database non deve spegnere l’API: `db/connectionLoss.ts`, collegato in `server.ts`, ascolta gli errori di ogni connessione del pool, ferma o in uso. Finché il database manca, `/health` risponde 503 e le richieste falliscono; poi l’API si ricollega da sola.
+- Ogni lunedì `.github/workflows/scan-images.yml` cerca con Trivy (`scripts/scan-images.sh`) le falle gravi già correggibili nelle immagini di produzione; se ne trova fallisce. Dopo ogni aggiornamento del database sul server va aggiornata l’impronta `RUNNING_DATABASE` in quel file. I registri sono pubblici: solo conteggi, l’elenco si legge in locale con `--details`. Trivy gira senza chiavi e fissato per impronta: non usare la sua azione già pronta.
 - In locale: `npm run dev`; migrazioni e bootstrap: `npm run migrate -w @worth-split/api` e `npm run bootstrap -w @worth-split/api`.
 - La PWA memorizza soltanto la shell statica. Le API sono `NetworkOnly`: nessuna mutazione finanziaria offline o riconciliazione conflitti nell'MVP.
 

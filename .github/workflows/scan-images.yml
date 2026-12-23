@@ -1,0 +1,54 @@
+name: Scan production images
+
+# Una volta a settimana cerca falle gravi già correggibili nelle immagini in produzione. Se ne trova
+# fallisce, e GitHub avvisa per email. È separata dalla pubblicazione per non bloccarla mai.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+  # Per provare il controllo quando cambia.
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/scan-images.yml, scripts/scan-images.sh]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPOSITORY }}:${{ vars.DOCKERHUB_IMAGE_PREFIX }}
+  # Quella che gira davvero sul server, che da qui non si vede: va cambiata dopo ogni aggiornamento
+  # del database. Se si dimentica, l'avviso continua ad arrivare.
+  RUNNING_DATABASE: postgres@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd
+  CURRENT_DATABASE: postgres:18-alpine
+
+jobs:
+  scan:
+    # I fork non hanno le chiavi per scaricare le immagini.
+    if: >-
+      vars.DOCKERHUB_REPOSITORY != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Pull the images, then log out
+        run: |
+          for image in "$IMAGE-web-production" "$IMAGE-api-production" "$RUNNING_DATABASE" "$CURRENT_DATABASE"; do
+            docker pull --quiet "$image"
+          done
+          docker logout
+
+      - name: Scan
+        run: >-
+          bash scripts/scan-images.sh
+          web="$IMAGE-web-production"
+          api="$IMAGE-api-production"
+          --database "$RUNNING_DATABASE" "$CURRENT_DATABASE"

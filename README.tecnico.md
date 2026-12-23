@@ -200,7 +200,7 @@ Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubb
 
 Non sono servizi ufficiali e possono smettere di rispondere: in quel caso resta l’ultimo valore conosciuto e il resto dell’app funziona come sempre.
 
-Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/publish-images.yml`). Le decisioni architetturali sono in [docs/architecture.md](docs/architecture.md).
+Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/publish-images.yml`). Ogni lunedì `.github/workflows/scan-images.yml` le controlla con Trivy e fallisce se una falla grave ha già una correzione. Le decisioni architetturali sono in [docs/architecture.md](docs/architecture.md).
 
 ## Sicurezza
 
