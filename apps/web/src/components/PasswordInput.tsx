@@ -1,5 +1,6 @@
 import { useLayoutEffect,useRef,useState,type InputHTMLAttributes,type PointerEvent } from 'react';
 import { Eye,EyeOff } from 'lucide-react';
+import { components as t } from '../i18n/components';
 
 export function PasswordInput(props:Omit<InputHTMLAttributes<HTMLInputElement>,'type'>){
   const [visible,setVisible]=useState(false);
@@ -21,5 +22,5 @@ export function PasswordInput(props:Omit<InputHTMLAttributes<HTMLInputElement>,'
     setVisible(value=>!value);
   }
 
-  return <div className="password-control"><input {...props} ref={inputRef} type={visible?'text':'password'}/><button type="button" onPointerDown={keepInputFocused} onClick={toggleVisibility} aria-label={visible?'Nascondi password':'Mostra password'} title={visible?'Nascondi password':'Mostra password'}>{visible?<EyeOff/>:<Eye/>}</button></div>;
+  return <div className="password-control"><input {...props} ref={inputRef} type={visible?'text':'password'}/><button type="button" onPointerDown={keepInputFocused} onClick={toggleVisibility} aria-label={visible?t.hidePassword:t.showPassword} title={visible?t.hidePassword:t.showPassword}>{visible?<EyeOff/>:<Eye/>}</button></div>;
 }

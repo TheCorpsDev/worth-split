@@ -9,7 +9,7 @@ vi.mock('../src/auth.js',async()=>{
   const actual=await vi.importActual<typeof import('../src/auth.js')>('../src/auth.js');
   return {
     ...actual,
-    requireAdmin:async(request:{userId:string;userRole:string})=>{request.userId='00000000-0000-4000-8000-000000000001';request.userRole='admin'},
+    requireAdmin:async(request:{userId:string;userRole:string;locale:string})=>{request.userId='00000000-0000-4000-8000-000000000001';request.userRole='admin';request.locale='it-IT'},
     authenticate:async(request:{userId:string})=>{request.userId='00000000-0000-4000-8000-000000000003'},
   };
 });
@@ -59,7 +59,7 @@ describe('password links by e-mail',()=>{
   });
 
   it('e-mails a reset link to an active account without revealing it in the response',async()=>{
-    database([['FROM users WHERE email=$1',[{id:userId,email:'anna@example.it',firstName:'Anna'}]]]);
+    database([['FROM users WHERE email=$1',[{id:userId,email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const}]]]);
     const app=await authApp();
 
     const response=await app.inject({method:'POST',url:'/api/auth/password-reset/request',payload:{email:'ANNA@example.it'}});
@@ -90,7 +90,7 @@ describe('password links by e-mail',()=>{
   });
 
   it('sends at most one reset link per minute to the same account',async()=>{
-    database([['FROM users WHERE email=$1',[{id:userId,email:'anna@example.it',firstName:null}]],["interval '1 minute'",[{}]]]);
+    database([['FROM users WHERE email=$1',[{id:userId,email:'anna@example.it',firstName:null,locale:'it-IT' as const}]],["interval '1 minute'",[{}]]]);
     const app=await authApp();
 
     await app.inject({method:'POST',url:'/api/auth/password-reset/request',payload:{email:'anna@example.it'}});
@@ -126,7 +126,7 @@ describe('password links by e-mail',()=>{
   });
 
   it('sets the new password, consumes every link, closes every session and sends a notice',async()=>{
-    database([['FROM password_tokens t',[{userId,role:'user',email:'anna@example.it',firstName:'Anna',purpose:'reset'}]]]);
+    database([['FROM password_tokens t',[{userId,role:'user',email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const,purpose:'reset'}]]]);
     const app=await authApp();
 
     const response=await app.inject({method:'POST',url:'/api/auth/password-reset',payload:{token,newPassword:'brand-new-pass-1'}});
@@ -142,7 +142,7 @@ describe('password links by e-mail',()=>{
   });
 
   it('sends no notice when an invited user chooses their first password',async()=>{
-    database([['FROM password_tokens t',[{userId,role:'user',email:'anna@example.it',firstName:null,purpose:'invite'}]]]);
+    database([['FROM password_tokens t',[{userId,role:'user',email:'anna@example.it',firstName:null,locale:'it-IT' as const,purpose:'invite'}]]]);
     const app=await authApp();
 
     const response=await app.inject({method:'POST',url:'/api/auth/password-reset',payload:{token,newPassword:'brand-new-pass-1'}});
@@ -165,7 +165,7 @@ describe('invitations from the administrator',()=>{
   const adminApp=async(withMailer=mailer)=>{const app=Fastify();registerAdminUserRoutes(app,{mailer:withMailer,appOrigin:config.APP_ORIGIN});await app.ready();return app};
 
   it('creates an account without a temporary password and e-mails a 7-day invitation',async()=>{
-    database([['INSERT INTO users',[{id:userId,email:'nuovo@example.it',firstName:'Luca',mustChangePassword:true}]]]);
+    database([['INSERT INTO users',[{id:userId,email:'nuovo@example.it',firstName:'Luca',locale:'it-IT' as const,mustChangePassword:true}]]]);
     const app=await adminApp();
 
     const response=await app.inject({method:'POST',url:'/api/admin/users',payload:{email:'nuovo@example.it',firstName:'Luca'}});
@@ -182,7 +182,7 @@ describe('invitations from the administrator',()=>{
   });
 
   it('keeps the account and reports it when the invitation cannot be delivered',async()=>{
-    database([['INSERT INTO users',[{id:userId,email:'nuovo@example.it',firstName:null}]]]);
+    database([['INSERT INTO users',[{id:userId,email:'nuovo@example.it',firstName:null,locale:'it-IT' as const}]]]);
     sendMock.mockRejectedValue(new Error('smtp down'));
     const app=await adminApp();
 
@@ -204,7 +204,7 @@ describe('invitations from the administrator',()=>{
   });
 
   it('e-mails a new password link to an active regular account',async()=>{
-    database([["AND role='user' AND is_active=true",[{email:'anna@example.it',firstName:'Anna'}]]]);
+    database([["AND role='user' AND is_active=true",[{email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const}]]]);
     const app=await adminApp();
 
     const response=await app.inject({method:'POST',url:`/api/admin/users/${userId}/password-link`,payload:{purpose:'invite'}});
@@ -215,7 +215,7 @@ describe('invitations from the administrator',()=>{
   });
 
   it('reports a failed delivery of the password link',async()=>{
-    database([["AND role='user' AND is_active=true",[{email:'anna@example.it',firstName:null}]]]);
+    database([["AND role='user' AND is_active=true",[{email:'anna@example.it',firstName:null,locale:'it-IT' as const}]]]);
     sendMock.mockRejectedValue(new Error('smtp down'));
     const app=await adminApp();
 
@@ -236,7 +236,7 @@ describe('invitations from the administrator',()=>{
   });
 
   it('warns the user when the administrator resets the password',async()=>{
-    database([['UPDATE users SET password_hash',[{email:'anna@example.it',firstName:'Anna'}]]]);
+    database([['UPDATE users SET password_hash',[{email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const}]]]);
     const app=await adminApp();
 
     const response=await app.inject({method:'POST',url:`/api/admin/users/${userId}/reset-password`,payload:{temporaryPassword:'temporary-pass-123'}});
@@ -261,7 +261,7 @@ describe('password change notice',()=>{
   });
 
   const change=async(mustChangePassword:boolean)=>{
-    poolQueryMock.mockResolvedValue({rows:[{passwordHash:'old-hash',email:'anna@example.it',firstName:'Anna',mustChangePassword}]});
+    poolQueryMock.mockResolvedValue({rows:[{passwordHash:'old-hash',email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const,mustChangePassword}]});
     const app=Fastify();await app.register(cookie);registerProfileRoutes(app,mailer);await app.ready();
     const response=await app.inject({method:'POST',url:'/api/profile/password',payload:{currentPassword:'current-password',newPassword:'brand-new-pass-1'}});
     await app.close();
@@ -288,7 +288,7 @@ describe('password change notice',()=>{
 
 describe('e-mail templates',()=>{
   it('escapes user-provided names in the HTML body',()=>{
-    const message=inviteEmail({email:'x@example.it',firstName:'<script>alert(1)</script>'},'https://worth.example.it/reimposta-password#token=abc');
+    const message=inviteEmail({email:'x@example.it',firstName:'<script>alert(1)</script>',locale:'it-IT' as const},'https://worth.example.it/reimposta-password#token=abc');
     expect(message.html).not.toContain('<script>');
     expect(message.html).toContain('&#60;script&#62;');
   });

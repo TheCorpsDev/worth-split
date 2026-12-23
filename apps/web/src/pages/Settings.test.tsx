@@ -211,7 +211,7 @@ describe('Settings',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Crea account'}));
 
     expect(await screen.findByRole('heading',{name:'Account creato'})).toBeInTheDocument();
-    expect(apiMock).toHaveBeenCalledWith('/admin/users',{method:'POST',body:JSON.stringify({email:'NUOVO@example.it',temporaryPassword:password.value,firstName:'Giulia',lastName:null,role:'admin'})});
+    expect(apiMock).toHaveBeenCalledWith('/admin/users',{method:'POST',body:JSON.stringify({email:'NUOVO@example.it',temporaryPassword:password.value,firstName:'Giulia',lastName:null,role:'admin',locale:'it-IT'})});
     fireEvent.click(screen.getByRole('button',{name:'Copia tutte le credenziali'}));
     await waitFor(()=>expect(writeTextMock).toHaveBeenCalledWith(`Link app: ${window.location.origin}\nEmail: nuovo@example.it\nPassword temporanea: ${password.value}`));
     expect(await screen.findByRole('status')).toHaveTextContent('Copiato negli appunti.');
@@ -232,7 +232,7 @@ describe('Settings',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Crea e invia invito'}));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Abbiamo inviato un invito a nuovo@example.it');
-    expect(apiMock).toHaveBeenCalledWith('/admin/users',{method:'POST',body:JSON.stringify({email:'nuovo@example.it',firstName:null,lastName:null,role:'user'})});
+    expect(apiMock).toHaveBeenCalledWith('/admin/users',{method:'POST',body:JSON.stringify({email:'nuovo@example.it',firstName:null,lastName:null,role:'user',locale:'it-IT'})});
   });
 
   it('warns when the invitation could not be delivered',async()=>{

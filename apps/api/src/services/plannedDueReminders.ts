@@ -1,7 +1,8 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
 import type { Mailer, MailMessage } from './mailer.js';
-import { greeting, message, type Recipient } from './passwordLinks.js';
+import { emailTexts } from '../i18n/emails.js';
+import { message, type Recipient } from './passwordLinks.js';
 import { dueDateFor, isActiveInMonth, type PlanForPayment } from './plannedSchedule.js';
 import { isSendingHours } from './reminders.js';
 
@@ -14,7 +15,6 @@ export type DueExpense = { plannedExpenseId: string; name: string; month: string
 /** Today's date in Italy as YYYY-MM-DD: the calendar the user lives in, not the server's. */
 export const romeDate = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(date);
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-const dayFormatter = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 type Row = Omit<PlanForPayment, 'archivedAt' | 'amountCents' | 'bucketId'> & { occurrenceDueDate: string | null };
 
@@ -61,31 +61,28 @@ export async function findDueExpenses(db: Pick<Pool, 'query'>, userId: string, n
 }
 
 /** Names and days, never amounts. */
-export const plannedDueEmail = (recipient: Recipient, expenses: DueExpense[], appOrigin: string, now: Date): MailMessage => {
+export function plannedDueEmail(recipient: Recipient, expenses: DueExpense[], appOrigin: string, now: Date): MailMessage {
+  const texts = emailTexts(recipient.locale);
   const today = romeDate(now);
-  const when = (day: string) => day === today ? 'oggi' : dayFormatter.format(new Date(`${day}T00:00:00Z`));
-  const many = expenses.length > 1;
+  const day = new Intl.DateTimeFormat(recipient.locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const when = (date: string) => date === today ? texts.plannedDue.today : day.format(new Date(`${date}T00:00:00Z`));
   return message(
     'planned_due',
-    recipient.email,
-    many ? `${expenses.length} spese in scadenza` : 'Una spesa in scadenza',
-    [
-      greeting(recipient),
-      many ? 'Queste spese previste scadono nei prossimi giorni e risultano ancora da pagare:' : 'Questa spesa prevista scade nei prossimi giorni e risulta ancora da pagare:',
-      ...expenses.map((expense) => `• ${expense.name} — ${when(expense.scheduledDate)}`),
-    ],
-    { label: 'Apri Worth Split', url: appOrigin.replace(/\/+$/, '') },
-    'Ricevi questa email perché hai attivato gli avvisi sulle scadenze. Puoi disattivarli da Impostazioni → Notifiche.',
+    recipient,
+    texts.plannedDue.title(expenses.length),
+    [texts.plannedDue.body(expenses.length), ...expenses.map((expense) => `• ${expense.name} — ${when(expense.scheduledDate)}`)],
+    { label: texts.openApp, url: appOrigin.replace(/\/+$/, '') },
+    texts.plannedDue.footer,
     { fallbackLink: false },
   );
-};
+}
 
 /** One pass: one e-mail per user with something due, then the expenses are marked as announced. */
 export async function runPlannedDueReminders(deps: { db: Pick<Pool, 'query'>; mailer: Mailer; log: FastifyBaseLogger; appOrigin: string; now?: Date }): Promise<number> {
   const now = deps.now ?? new Date();
   if (!deps.mailer.enabled || !isSendingHours(now)) return 0;
   const users = await deps.db.query<Recipient & { userId: string }>(
-    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName"
+    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName", s.locale
        FROM users u JOIN user_settings s ON s.user_id = u.id
       WHERE s.notify_planned_due AND u.is_active AND NOT u.must_change_password
       ORDER BY u.id LIMIT $1`,

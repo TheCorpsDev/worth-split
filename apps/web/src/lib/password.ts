@@ -1,3 +1,5 @@
+import { labels } from '../i18n/labels';
+
 // No 0/O, 1/l/I: temporary passwords are often read aloud or retyped.
 const alphabet='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -16,14 +18,13 @@ export function generatePassword(groups=4,groupLength=4){
 }
 
 export const MIN_PASSWORD_LENGTH=12;
-const strengthLabels=['Troppo corta','Debole','Discreta','Buona','Ottima'] as const;
 
 /** Rough 0–4 score used only for the visual meter; the server enforces the real rules. */
 export function passwordStrength(value:string){
-  if(value.length<MIN_PASSWORD_LENGTH)return {score:0,label:strengthLabels[0]};
+  if(value.length<MIN_PASSWORD_LENGTH)return {score:0,label:labels.passwordStrength[0]!};
   let score=1;
   if(value.length>=16)score++;
   if(/[a-z]/.test(value)&&/[A-Z]/.test(value)&&/\d/.test(value))score++;
   if(/[^A-Za-z0-9]/.test(value))score++;
-  return {score,label:strengthLabels[score]!};
+  return {score,label:labels.passwordStrength[score]!};
 }

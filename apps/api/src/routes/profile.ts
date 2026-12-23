@@ -3,9 +3,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, hasPinColumn, passwordSchema, presentedSessionTokens, requireAuth, sessionDigest } from '../auth.js';
 import { pool } from '../db/pool.js';
+import { localeColumn } from '../i18n/locale.js';
 import { AvatarError,avatarVersionColumn,parseAvatarDataUrl } from '../services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from '../services/mailer.js';
-import { passwordChangedEmail } from '../services/passwordLinks.js';
+import { passwordChangedEmail, type Recipient } from '../services/passwordLinks.js';
 
 const optionalName = z.union([z.string().trim().max(60), z.null()]);
 const profileInput = z.object({
@@ -18,7 +19,7 @@ const passwordInput = z.object({ currentPassword: z.string().min(1).max(128), ne
 const avatarInput = z.object({ image: z.string().max(720_000) });
 const userId = z.string().uuid();
 const profileFields = `id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn}`;
+  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn},${localeColumn}`;
 
 const clean = (value: string | null) => value?.trim() || null;
 
@@ -84,8 +85,8 @@ export function registerProfileRoutes(app: FastifyInstance, mailer: Mailer = dis
     config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
   }, async (request, reply) => {
     const input = passwordInput.parse(request.body);
-    const user = (await pool.query<{ passwordHash: string; email: string; firstName: string | null; mustChangePassword: boolean }>(
-      `SELECT password_hash AS "passwordHash",email,first_name AS "firstName",must_change_password AS "mustChangePassword"
+    const user = (await pool.query<Recipient & { passwordHash: string; mustChangePassword: boolean }>(
+      `SELECT password_hash AS "passwordHash",email,first_name AS "firstName",must_change_password AS "mustChangePassword",${localeColumn}
        FROM users WHERE id=$1`,
       [request.userId],
     )).rows[0];

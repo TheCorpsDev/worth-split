@@ -109,7 +109,7 @@ describe('API security',()=>{
   });
 
   it('only interpolates code constants into SQL text',()=>{
-    const allowed=new Set(['userFields','userSelection','profileFields','avatarVersionColumn','hasPinColumn','bucketLogoVersionColumn','bucketLogoVersionColumnB','marketValueColumnB']);
+    const allowed=new Set(['userFields','userSelection','profileFields','avatarVersionColumn','hasPinColumn','localeColumn','localeColumnU','settingsFields','bucketLogoVersionColumn','bucketLogoVersionColumnB','marketValueColumnB']);
     const interpolated=sourceFiles(sourceDir).flatMap((file)=>{
       const source=readFileSync(file,'utf8');
       return [...source.matchAll(/\.query(?:<[^>]*>)?\(\s*`([^`]*)`/g)].flatMap((match)=>[...match[1]!.matchAll(/\$\{([^}]+)\}/g)].map((value)=>`${file}: ${value[1]}`));

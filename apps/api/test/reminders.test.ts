@@ -3,7 +3,7 @@ import type { Mailer } from '../src/services/mailer.js';
 import { inviteEmail,setEmailBrandOrigin } from '../src/services/passwordLinks.js';
 import { findStaleReminderRecipients,runStaleReminders,staleReminderEmail,STALE_DAYS } from '../src/services/reminders.js';
 
-const recipient={userId:'00000000-0000-4000-8000-000000000002',email:'anna@example.it',firstName:'Anna'};
+const recipient={userId:'00000000-0000-4000-8000-000000000002',email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const};
 // 10:30 and 03:30 in Italy (winter time, UTC+1).
 const daytime=new Date('2026-12-21T09:30:00.000Z');
 const night=new Date('2026-12-21T02:30:00.000Z');

@@ -1,9 +1,11 @@
+import { labels } from '../i18n/labels';
 import type { PlannedExpense,PlannedExpenseBase } from '../types';
+import { dateFormat } from './language';
 
-const monthFormatter=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric'});
-const monthNameFormatter=new Intl.DateTimeFormat('it-IT',{month:'long'});
-const shortMonthFormatter=new Intl.DateTimeFormat('it-IT',{month:'short'});
-const dateFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short'});
+const monthFormatter=dateFormat({month:'long',year:'numeric'});
+const monthNameFormatter=dateFormat({month:'long'});
+const shortMonthFormatter=dateFormat({month:'short'});
+const dateFormatter=dateFormat({day:'numeric',month:'short'});
 
 export function todayMonth(){const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`}
 /** The month of an address ("?mese=2027-03"), or empty when it is not one. */
@@ -16,7 +18,14 @@ export function shiftMonth(value:string,direction:number){
 function monthDate(value:string){return new Date(`${value}-01T12:00:00`)}
 export function formatMonth(value:string){return capitalize(monthFormatter.format(monthDate(value)))}
 export function monthName(value:string){return capitalize(monthNameFormatter.format(monthDate(value)))}
-export function shortMonth(value:string){return capitalize(shortMonthFormatter.format(monthDate(value)).replace('.',''))}
+export function shortMonth(value:string){return capitalize(shortMonthInText(value))}
+/** Dentro una frase: "dicembre" in italiano, "December" in inglese. */
+export function monthInText(value:string){return monthNameFormatter.format(monthDate(value))}
+export function monthYearInText(value:string){return monthFormatter.format(monthDate(value))}
+/** Tre lettere in tutte e due le lingue: l'inglese britannico scriverebbe "Sept". */
+export function shortMonthInText(value:string){return shortMonthFormatter.format(monthDate(value)).slice(0,3)}
+/** I dodici mesi, da gennaio. */
+export function monthNames(){return Array.from({length:12},(_,index)=>monthName(`2026-${String(index+1).padStart(2,'0')}`))}
 export function capitalize(value:string){return value.charAt(0).toUpperCase()+value.slice(1)}
 export function daysInMonth(value:string){const [year,month]=value.split('-').map(Number);return new Date(year??0,month??1,0).getDate()}
 
@@ -52,18 +61,13 @@ export function dueDayOf(expense:Pick<PlannedExpenseBase,'frequency'|'dueRule'|'
 
 export function dueDescription(expense:Pick<PlannedExpenseBase,'frequency'|'dueRule'|'dueDay'|'dueDate'>){
   if(expense.dueDate)return dateFormatter.format(new Date(`${expense.dueDate}T12:00:00`)).replace('.','');
-  if(expense.dueRule==='month')return 'nel mese';
-  if(expense.dueRule==='start')return 'inizio mese';
-  if(expense.dueRule==='mid')return 'metà mese';
-  if(expense.dueRule==='end')return 'fine mese';
-  if(expense.frequency!=='once')return `giorno ${expense.dueDay??1}`;
-  return 'data da definire';
+  if(expense.dueRule==='month')return labels.dueInMonth;
+  if(expense.dueRule==='start')return labels.dueStart;
+  if(expense.dueRule==='mid')return labels.dueMiddle;
+  if(expense.dueRule==='end')return labels.dueEnd;
+  if(expense.frequency!=='once')return labels.dueOnDay(expense.dueDay??1);
+  return labels.dueUndefined;
 }
-
-export const categoryLabels={subscription:'Abbonamento',installment:'Acquisto a rate',one_time:'Una tantum',other:'Altro'} as const;
-export const frequencyLabels={monthly:'Mensile',bimonthly:'Bimestrale',quarterly:'Trimestrale',semiannual:'Semestrale',annual:'Annuale',once:'Una tantum'} as const;
-export function categoryLabel(category:PlannedExpenseBase['category']){return categoryLabels[category]}
-export function frequencyLabel(frequency:PlannedExpenseBase['frequency']){return frequencyLabels[frequency]}
 
 export type BucketExpenseGroup={bucketId:string;bucketName:string;bucketColor:string|null;expenses:PlannedExpense[];total:bigint};
 

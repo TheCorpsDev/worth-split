@@ -5,6 +5,8 @@ import { usePin,type PinAttempt } from '../lib/pin';
 import { usePinExit } from '../lib/usePinExit';
 import type { CurrentUser } from '../types';
 import { PinPad } from './PinPad';
+import { common } from '../i18n/common';
+import { components as t } from '../i18n/components';
 
 /** Asks for the current PIN, with growing pauses; after the last wrong one it signs out. */
 export function PinCheck({user,onCorrect}:{user:CurrentUser;onCorrect:(pin:string)=>void}){
@@ -48,17 +50,16 @@ export function PinCheck({user,onCorrect}:{user:CurrentUser;onCorrect:(pin:strin
       // The session ended meanwhile: asking again who is signed in shows the login.
       if(caught instanceof ApiError&&caught.status===401)void qc.refetchQueries({queryKey:['me']});
       setLeft(null);
-      setFailure(caught instanceof ApiError&&caught.status===429?'Troppe richieste. Riprova tra un minuto.':'Serve la connessione per controllare il PIN.');
+      setFailure(caught instanceof ApiError&&caught.status===429?t.pinRateLimited:t.pinOffline);
     }finally{setChecking(false)}
   }
 
   if(exhausted)return <div className="pin-status">
-    <p role="alert">{exit.isError?'Troppi tentativi. Serve la connessione per uscire dall’account.':'Troppi tentativi: uscita dall’account…'}</p>
-    {exit.isError&&<button type="button" className="btn" onClick={()=>leave('exhausted')}>Riprova</button>}
+    <p role="alert">{exit.isError?t.pinExhaustedOffline:t.pinExhausted}</p>
+    {exit.isError&&<button type="button" className="btn" onClick={()=>leave('exhausted')}>{common.retry}</button>}
   </div>;
-  const mistakes=left===null?'':`PIN errato, ${left===1?'ultimo tentativo':`${left} tentativi rimasti`}. `;
   return <>
-    <p className="pin-message" role="status">{failure||`${mistakes}${seconds>0?`Riprova tra ${seconds} s.`:''}`}</p>
+    <p className="pin-message" role="status">{failure||[left!==null&&t.pinWrong(left),seconds>0&&t.pinWait(seconds)].filter(Boolean).join(' ')}</p>
     <PinPad label="PIN" disabled={checking||seconds>0} onComplete={pin=>void check(pin)}/>
   </>;
 }

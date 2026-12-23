@@ -7,12 +7,15 @@ import { centsToInput,eurosToCents,formatEuro,formatEuroCompact } from '../lib/m
 import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
-import { asMonth,frequencyLabel,pendingAmount,todayMonth } from '../lib/planned';
+import { asMonth,pendingAmount,todayMonth } from '../lib/planned';
+import { labels } from '../i18n/labels';
 import type { PlannedExpense,PlannedExpensesResponse } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
 import { Facts } from '../components/Facts';
+import { common } from '../i18n/common';
+import { planned as t } from '../i18n/planned';
 
 export function PlannedPayment(){
   const {id}=useParams();
@@ -43,7 +46,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
   const mutation=useMutation({
     mutationFn:({amountCents,idempotencyKey}:{amountCents:string;idempotencyKey:string})=>api(`/planned-expenses/${expense.id}/payments`,{method:'POST',body:JSON.stringify({month,amountCents,complete:fixed,idempotencyKey,...(note.trim()?{note:note.trim()}:{})})}),
     onSuccess:()=>{refreshFinancialData(qc);void qc.invalidateQueries({queryKey:['planned-expenses']});done()},
-    onError:()=>setError('Impossibile registrare l’addebito. Controlla il saldo del bucket e riprova.'),
+    onError:()=>setError(t.chargeFailed),
   });
   const completeWithoutPayment=useMutation({
     mutationFn:()=>api(`/planned-expenses/${expense.id}/complete`,{method:'POST',body:JSON.stringify({month})}),
@@ -54,7 +57,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
       void qc.invalidateQueries({queryKey:['planned-expenses']});
       done();
     },
-    onError:()=>setError('Impossibile completare la spesa. Riprova.'),
+    onError:()=>setError(t.completeFailed),
   });
   let cents:bigint|null=null;
   try{cents=amount?BigInt(eurosToCents(amount)):null}catch{cents=null}
@@ -64,33 +67,33 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
     setError('');
     try{
       const amountCents=eurosToCents(amount);
-      if(BigInt(amountCents)<=0n){setError('L’importo deve essere maggiore di zero.');return}
+      if(BigInt(amountCents)<=0n){setError(t.amountPositive);return}
       mutation.mutate({amountCents,idempotencyKey:paymentKey.current});
     }catch(cause){setError((cause as Error).message)}
   }
   const busy=mutation.isPending||completeWithoutPayment.isPending;
-  const label=fixed?(cents&&cents>0n?`Salda ${formatEuro(cents,hidden)}`:'Salda'):(cents&&cents>0n?`Registra ${formatEuro(cents,hidden)}`:'Registra addebito');
+  const label=fixed?(cents&&cents>0n?t.settleAmount(formatEuro(cents,hidden)):t.settleShort):(cents&&cents>0n?t.recordAmount(formatEuro(cents,hidden)):t.recordCharge);
   const paidShare=planned>0n?Number((alreadyPaid>planned?planned:alreadyPaid)*1000n/planned)/10:0;
 
   return <form className="flow payment" onSubmit={submit}>
-    <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap"><Facts items={[fixed?'Fissa':'Stimata',frequencyLabel(expense.frequency)]}/></span>}/>
+    <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap"><Facts items={[fixed?common.fixed:common.estimated,labels.frequency[expense.frequency]]}/></span>}/>
     <section className="tile payment-card">
       <div className="row-between"><h1>{expense.name}</h1><span className="payment-bucket"><i className="dot" style={{background:expense.bucketColor??'var(--ink)'}}/>{expense.bucketName}</span></div>
       {!partial
-        ?<div className="row-between mono payment-meta"><span className="mu">Importo fisso</span><span>{formatEuro(planned,hidden)}</span></div>
-        :<><div className="split-bar" aria-hidden="true">{paidShare>0&&<span className="paid" style={{flex:paidShare}}/>}{paidShare<100&&<span style={{flex:100-paidShare}}/>}</div><div className="row-between mono payment-meta"><span className="pos">● {formatEuro(alreadyPaid,hidden)} registrati</span><span className="mu">{fixed?'importo':'stima'} {formatEuro(planned,hidden)}</span></div></>}
+        ?<div className="row-between mono payment-meta"><span className="mu">{common.fixedAmount}</span><span>{formatEuro(planned,hidden)}</span></div>
+        :<><div className="split-bar" aria-hidden="true">{paidShare>0&&<span className="paid" style={{flex:paidShare}}/>}{paidShare<100&&<span style={{flex:100-paidShare}}/>}</div><div className="row-between mono payment-meta"><span className="pos">● {t.recordedSoFar(formatEuro(alreadyPaid,hidden))}</span><span className="mu">{fixed?t.ofAmount(formatEuro(planned,hidden)):t.ofEstimate(formatEuro(planned,hidden))}</span></div></>}
     </section>
-    <div className="payment-amount"><div className="cap center">Addebito</div><AmountEntry label={fixed?'Importo da addebitare':'Importo reale'} value={amount} onChange={change} autoFocus/></div>
+    <div className="payment-amount"><div className="cap center">{t.charge}</div><AmountEntry label={fixed?t.amountToCharge:t.realAmount} value={amount} onChange={change} autoFocus/></div>
     <div className="chip-center">{!partial
-      ?<button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>Importo fisso {formatEuroCompact(planned,hidden)}</button>
-      :<><button type="button" className="chip mono" aria-pressed={cents===residual&&residual>0n} onClick={()=>change(centsToInput(residual.toString()))} disabled={residual<=0n}>Residuo {formatEuroCompact(residual,hidden)}</button><button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>{fixed?'Importo fisso':'Stima'} {formatEuroCompact(planned,hidden)}</button></>}</div>
-    <label className="pill-input"><PencilLine aria-hidden="true"/><input placeholder="Nota (facoltativa)" aria-label="Nota" value={note} maxLength={300} onChange={event=>{paymentKey.current=newKey();setNote(event.currentTarget.value)}}/></label>
+      ?<button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>{t.chipFixed(formatEuroCompact(planned,hidden))}</button>
+      :<><button type="button" className="chip mono" aria-pressed={cents===residual&&residual>0n} onClick={()=>change(centsToInput(residual.toString()))} disabled={residual<=0n}>{t.chipRest(formatEuroCompact(residual,hidden))}</button><button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>{fixed?t.chipFixed(formatEuroCompact(planned,hidden)):t.chipEstimate(formatEuroCompact(planned,hidden))}</button></>}</div>
+    <label className="pill-input"><PencilLine aria-hidden="true"/><input placeholder={t.noteOptional} aria-label={common.note} value={note} maxLength={300} onChange={event=>{paymentKey.current=newKey();setNote(event.currentTarget.value)}}/></label>
     <Keypad value={amount} onChange={change} disabled={busy}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
-      <button className="btn" disabled={busy}>{mutation.isPending?'Registrazione…':label}</button>
-      {alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?'Chiusura…':'Chiudi senza nuovo addebito'}</button>}
+      <button className="btn" disabled={busy}>{mutation.isPending?t.recording:label}</button>
+      {alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?t.closing:t.closeWithoutCharge}</button>}
     </div>
   </form>;
 }

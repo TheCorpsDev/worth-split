@@ -8,14 +8,16 @@ import { displayName } from '../lib/user';
 import { Avatar } from './Avatar';
 import type { CurrentUser } from '../types';
 import { BrandMark } from './BrandMark';
+import { common } from '../i18n/common';
+import { components as t } from '../i18n/components';
 
 type NavItem={to:string;label:string;icon:LucideIcon;end?:boolean};
-const items:NavItem[]=[
-  {to:'/',label:'Home',icon:House,end:true},
-  {to:'/storico',label:'Movimenti',icon:HistoryIcon},
-  {to:'/previsioni',label:'Previsioni',icon:CalendarClock},
-  {to:'/andamento',label:'Andamento',icon:ChartNoAxesCombined},
-  {to:'/impostazioni',label:'Impostazioni',icon:SlidersHorizontal},
+const navItems=():NavItem[]=>[
+  {to:'/',label:t.home,icon:House,end:true},
+  {to:'/storico',label:common.operations,icon:HistoryIcon},
+  {to:'/previsioni',label:common.planned,icon:CalendarClock},
+  {to:'/andamento',label:common.trends,icon:ChartNoAxesCombined},
+  {to:'/impostazioni',label:common.settings,icon:SlidersHorizontal},
 ];
 
 // Task screens (bucket detail, move money, payments, the expense wizard,
@@ -70,15 +72,15 @@ export function Layout({user}:{user:CurrentUser}){
   },[]);
 
   return <div className={`app-shell${isFlowPath(location.pathname)?' is-flow':''}`}>
-    <nav className="app-nav" aria-label="Navigazione principale">
-      <Link to="/" className="nav-brand" aria-label="WorthSplit, vai alla Home"><BrandMark/></Link>
-      <div className="nav-links">{items.map(item=>{
+    <nav className="app-nav" aria-label={t.navigation}>
+      <Link to="/" className="nav-brand" aria-label={t.brandHome}><BrandMark/></Link>
+      <div className="nav-links">{navItems().map(item=>{
         const Icon=item.icon;
         return <NavLink key={item.to} to={item.to} end={item.end} className="nav-link" aria-label={item.label} title={item.label}><Icon aria-hidden="true"/><span>{item.label}</span></NavLink>;
       })}</div>
-      <Link to="/impostazioni" className="nav-user" aria-label={`Profilo di ${displayName(user)}`} title={displayName(user)}><Avatar user={user} className="avatar-fill"/></Link>
+      <Link to="/impostazioni" className="nav-user" aria-label={t.profileOf(displayName(user))} title={displayName(user)}><Avatar user={user} className="avatar-fill"/></Link>
     </nav>
     <main ref={main}><Outlet/></main>
-    {!online&&<div className="offline" aria-live="polite">Offline: modifiche non disponibili</div>}
+    {!online&&<div className="offline" aria-live="polite">{t.offline}</div>}
   </div>;
 }

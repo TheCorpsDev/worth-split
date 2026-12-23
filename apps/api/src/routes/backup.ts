@@ -3,6 +3,7 @@ import type { FastifyInstance,FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { requireAuth,requireAuthBeforeBody } from '../auth.js';
+import { defaultLocale } from '../i18n/locale.js';
 import { pool } from '../db/pool.js';
 import { parseBackup,summarizeBackup } from '../services/backupFormat.js';
 import { resetUserData } from '../services/dataReset.js';
@@ -149,7 +150,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
     const client=await pool.connect();
     const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,holdingMovements,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
-      currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
+      currency:'EUR',locale:defaultLocale,theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
     };
     const backup={

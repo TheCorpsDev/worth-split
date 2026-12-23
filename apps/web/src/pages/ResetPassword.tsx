@@ -8,6 +8,8 @@ import { api,ApiError } from '../lib/api';
 import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { resetSessionData } from '../lib/queryInvalidation';
 import { useMobileLayout } from '../lib/useMobileLayout';
+import { common } from '../i18n/common';
+import { access as t } from '../i18n/access';
 
 // The link carries the token in the fragment (#token=…). Reading it must stay
 // free of side effects: React may render the page, throw that render away and
@@ -35,17 +37,17 @@ export function ResetPassword(){
     event.preventDefault();
     const data=new FormData(event.currentTarget);
     const newPassword=String(data.get('newPassword')??'');
-    if(newPassword!==String(data.get('confirmation')??'')){setError('Le password non coincidono.');return}
+    if(newPassword!==String(data.get('confirmation')??'')){setError(t.mismatch);return}
     setBusy(true);setError('');
     try{
       await api('/auth/password-reset',{method:'POST',body:JSON.stringify({token,newPassword})});
       setDone(true);
     }catch(caught){
       setError(caught instanceof ApiError&&caught.code==='PASSWORD_TOKEN_INVALID'
-        ?'Il link non è valido o è scaduto. Richiedi un nuovo link dalla pagina di accesso.'
+        ?t.linkExpired
         :caught instanceof ApiError&&caught.status===429
-          ?'Troppi tentativi. Riprova tra qualche minuto.'
-          :'Non è stato possibile salvare la password.');
+          ?t.tooManyAttempts
+          :t.passwordNotSaved);
     }finally{setBusy(false)}
   }
 
@@ -57,35 +59,35 @@ export function ResetPassword(){
   }
 
   const card=done?<div className="login-card">
-    <div><span className="cap">Fatto</span><h2>Password salvata</h2></div>
-    <p className="login-note left" role="status">Ora puoi accedere con la nuova password.</p>
-    <button type="button" className="btn with-arrow" onClick={goToLogin}>Vai all’accesso<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    <div><span className="cap">{common.done}</span><h2>{t.passwordSaved}</h2></div>
+    <p className="login-note left" role="status">{t.nowSignIn}</p>
+    <button type="button" className="btn with-arrow" onClick={goToLogin}>{t.goToSignIn}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
   </div>:!token?<div className="login-card">
-    <div><span className="cap">Link non valido</span><h2>Link incompleto</h2></div>
-    <p className="login-note left" role="alert">Apri il link esattamente come arrivato nell’email, oppure richiedine uno nuovo dalla pagina di accesso.</p>
-    <button type="button" className="btn outline" onClick={goToLogin}>Vai all’accesso</button>
+    <div><span className="cap">{t.linkInvalid}</span><h2>{t.linkIncomplete}</h2></div>
+    <p className="login-note left" role="alert">{t.linkHint}</p>
+    <button type="button" className="btn outline" onClick={goToLogin}>{t.goToSignIn}</button>
   </div>:<form className="login-card" onSubmit={submit}>
-    <div><span className="cap">Password</span><h2>Scegli la password</h2></div>
-    <label className="field"><span className="cap">Nuova password</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required/><small className="mu">Almeno {MIN_PASSWORD_LENGTH} caratteri.</small></label>
-    <label className="field"><span className="cap">Ripeti la password</span><PasswordInput name="confirmation" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required/></label>
+    <div><span className="cap">{common.password}</span><h2>{t.choosePassword}</h2></div>
+    <label className="field"><span className="cap">{t.newPassword}</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required/><small className="mu">{t.atLeast(MIN_PASSWORD_LENGTH)}</small></label>
+    <label className="field"><span className="cap">{t.repeatPassword}</span><PasswordInput name="confirmation" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required/></label>
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <button className="btn with-arrow" disabled={busy}>{busy?'Salvataggio…':'Salva password'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
-    <button type="button" className="text-btn center" onClick={goToLogin}>Vai all’accesso</button>
+    <button className="btn with-arrow" disabled={busy}>{busy?common.saving:t.savePassword}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+    <button type="button" className="text-btn center" onClick={goToLogin}>{t.goToSignIn}</button>
   </form>;
 
   if(mobile)return <main className="login login-mobile">
     <div className="login-brand"><BrandMark className="brand-mark"/><span className="cap">WorthSplit</span></div>
-    <h1>Una nuova<br/><span className="highlight">password.</span></h1>
-    <p className="login-lead">Scegline una che usi solo qui.</p>
+    <h1>{t.aNew}<br/><span className="highlight">{t.passwordWord}</span></h1>
+    <p className="login-lead">{t.onlyHere}</p>
     <div className="flow-spacer"/>
     {card}
   </main>;
 
   return <main className="login login-desktop">
     <section className="login-hero">
-      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">Privato, per invito</span></div>
-      <h1>Una nuova<br/>password.</h1>
-      <p className="login-hero-lead">Scegline una che usi solo qui: almeno {MIN_PASSWORD_LENGTH} caratteri.</p>
+      <div className="login-hero-top"><span className="login-wordmark">WorthSplit</span><span className="cap">{common.privateByInvitation}</span></div>
+      <h1>{t.aNew}<br/>{t.passwordWord}</h1>
+      <p className="login-hero-lead">{t.onlyHereLong(MIN_PASSWORD_LENGTH)}</p>
     </section>
     <section className="login-form-side">{card}</section>
   </main>;

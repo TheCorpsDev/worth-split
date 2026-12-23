@@ -8,6 +8,7 @@ import { App } from './App';
 import { UpdateBanner } from './components/UpdateBanner';
 import { installViewportEnvironment } from './lib/viewport';
 import { installTheme } from './lib/theme';
+import { installLanguage } from './lib/language';
 import { installErrorReports,reportError } from './lib/errorReports';
 import './styles/foundation.css';
 import './styles/components.css';
@@ -17,6 +18,7 @@ import './styles/settings.css';
 
 installErrorReports();
 installTheme();
+installLanguage();
 installViewportEnvironment();
 
 const client=new QueryClient({defaultOptions:{queries:{staleTime:15_000,retry:1}}});

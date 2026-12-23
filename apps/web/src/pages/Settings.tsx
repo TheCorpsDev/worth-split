@@ -20,9 +20,12 @@ import { AccountCreatePage,AccountDetailPage,AccountsPage,UserAvatar } from './s
 import { BackupPage,ResetPage } from './settings/BackupSection';
 import { SecurityPage } from './settings/SecuritySection';
 import { pinActive } from '../lib/pin';
+import { currentLocale,dateFormat,localeNames,locales } from '../lib/language';
+import { settings as t,type SettingsNotice } from '../i18n/settings';
+import { common } from '../i18n/common';
 
-const themeOptions=[{value:'light',label:'Chiaro',icon:Sun},{value:'dark',label:'Scuro',icon:Moon},{value:'system',label:'Automatico',icon:null}] as const;
-const createdFormatter=new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
+const themeOptions=[{value:'light',icon:Sun},{value:'dark',icon:Moon},{value:'system',icon:null}] as const;
+const createdFormatter=dateFormat({day:'2-digit',month:'2-digit',year:'numeric'});
 
 /**
  * Settings home plus its sub-pages (/impostazioni/<sezione>). Phones show a
@@ -64,7 +67,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const qc=useQueryClient();
   const mobile=useMobileLayout();
   const location=useLocation();
-  const {theme,setTheme,hidden,toggle,isUpdating}=useAmountPrivacy();
+  const {theme,setTheme,setLocale,hidden,toggle,isUpdating}=useAmountPrivacy();
   const admin=user.role==='admin';
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
   const templates=useQuery({queryKey:['templates'],queryFn:({signal})=>api<{templates:DistributionTemplate[]}>('/templates',{signal})});
@@ -72,73 +75,75 @@ function SettingsHome({user}:{user:CurrentUser}){
   const users=useQuery({queryKey:['admin-users'],queryFn:({signal})=>api<{users:ManagedUser[]}>('/admin/users',{signal}),enabled:admin});
   const notifications=useQuery({queryKey:['notifications'],queryFn:({signal})=>api<NotificationSettings>('/notifications',{signal})});
   const logout=useMutation({mutationFn:()=>api('/auth/logout',{method:'POST'}),onSuccess:()=>closeSession(qc)});
-  const message=(location.state as {message?:string}|null)?.message;
+  const notice=(location.state as {notice?:SettingsNotice}|null)?.notice;
 
   const bucketCount=dashboard.data?.buckets.length;
   const institutionCount=dashboard.data&&new Set(dashboard.data.buckets.map(bucket=>bucket.institution).filter(Boolean)).size;
   const activePlans=plans.data?.expenses.filter(expense=>!expense.archivedAt).length;
   const templateCount=templates.data?.templates.length;
-  const count=(value:number|undefined,one:string,many:string)=>value===undefined?'…':`${value} ${value===1?one:many}`;
-  const notificationsMeta=notifications.data?(notifications.data.staleReminder||notifications.data.plannedDue||(notifications.data.balanceReminder&&dashboard.data?.buckets.some(bucket=>bucket.updateReminder))?'Attive':'Spente'):'…';
-  const pinMeta=pinActive(user)?'PIN attivo':'PIN spento';
-  const themeChoice=<div className="pills theme-pills" role="radiogroup" aria-label="Tema">{themeOptions.map(option=>{const Icon=option.icon;return <button key={option.value} type="button" role="radio" aria-checked={theme===option.value} onClick={()=>setTheme(option.value)}>{Icon&&<Icon className="i16" aria-hidden="true"/>}{option.label}</button>})}</div>;
-  const privacySwitch=<button type="button" className="switch-row" role="switch" aria-checked={hidden} onClick={toggle} disabled={isUpdating}><span>Nascondi importi</span><i aria-hidden="true"/></button>;
-  const statusMessage=message&&<p className="status-message" role="status">{message}</p>;
+  const count=(value:number|undefined,text:(count:number)=>string)=>value===undefined?'…':text(value);
+  const notificationsMeta=notifications.data?(notifications.data.staleReminder||notifications.data.plannedDue||(notifications.data.balanceReminder&&dashboard.data?.buckets.some(bucket=>bucket.updateReminder))?t.on:t.off):'…';
+  const pinMeta=pinActive(user)?t.pinOn:t.pinOff;
+  const themeChoice=<div className="pills theme-pills" role="radiogroup" aria-label={t.theme}>{themeOptions.map(option=>{const Icon=option.icon;return <button key={option.value} type="button" role="radio" aria-checked={theme===option.value} onClick={()=>setTheme(option.value)}>{Icon&&<Icon className="i16" aria-hidden="true"/>}{t[option.value]}</button>})}</div>;
+  // Ogni lingua con il suo nome, così la riconosce anche chi non legge l'altra.
+  const languageChoice=<div className="pills theme-pills" role="radiogroup" aria-label={common.appLanguage}>{locales.map(locale=><button key={locale} type="button" role="radio" lang={locale} aria-checked={currentLocale()===locale} onClick={()=>setLocale(locale)}>{localeNames[locale]}</button>)}</div>;
+  const privacySwitch=<button type="button" className="switch-row" role="switch" aria-checked={hidden} onClick={toggle} disabled={isUpdating}><span>{common.hideAmounts}</span><i aria-hidden="true"/></button>;
+  const statusMessage=notice&&<p className="status-message" role="status">{t.notice[notice]}</p>;
 
   if(mobile)return <div className="screen settings">
-    <h1 className="screen-title">Impostazioni</h1>
-    <Link className="hero-tile settings-profile" to="/impostazioni/profilo" aria-label={`I tuoi dati: ${displayName(user)}`}><Avatar user={user} className="settings-avatar"/><span className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small></span>{admin&&<span className="cap">Admin</span>}</Link>
-    <div className="theme-box">{themeChoice}</div>
+    <h1 className="screen-title">{common.settings}</h1>
+    <Link className="hero-tile settings-profile" to="/impostazioni/profilo" aria-label={t.yourDetails(displayName(user))}><Avatar user={user} className="settings-avatar"/><span className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small></span>{admin&&<span className="cap">{common.admin}</span>}</Link>
+    <div className="theme-box">{themeChoice}{languageChoice}</div>
     {statusMessage}
     <div className="tile-grid two settings-tiles">
-      <SettingsTile icon={PiggyBank} title="Bucket" meta={count(bucketCount,'attivo','attivi')} to="/impostazioni/bucket"/>
-      <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
-      <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
-      <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
-      <SettingsTile icon={hidden?EyeOff:Eye} title="Privacy importi" meta={hidden?'Nascosti':'Visibili'} onClick={toggle} pressed={hidden}/>
-      <SettingsTile icon={KeyRound} title="Password" meta="Cambia" to="/impostazioni/password"/>
-      <SettingsTile icon={ShieldCheck} title="Sicurezza" meta={pinMeta} to="/impostazioni/sicurezza"/>
-      {admin&&<SettingsTile icon={Users} title="Account" meta={count(users.data?.users.length,'utente','utenti')} to="/impostazioni/account"/>}
-      <SettingsTile icon={Bell} title="Notifiche" meta={notificationsMeta} to="/impostazioni/notifiche"/>
-      <SettingsTile icon={Download} title="Backup" meta="Esporta o importa" to="/impostazioni/backup"/>
-      <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
-      <SettingsTile icon={LogOut} title="Esci" meta="Termina sessione" danger onClick={()=>logout.mutate()}/>
+      <SettingsTile icon={PiggyBank} title={t.buckets} meta={count(bucketCount,t.active)} to="/impostazioni/bucket"/>
+      <SettingsTile icon={Landmark} title={t.institutions} meta={count(institutionCount,t.institutionCount)} to="/impostazioni/istituti"/>
+      <SettingsTile icon={CalendarClock} title={common.plannedExpenses} meta={count(activePlans,t.activePlans)} to="/impostazioni/spese"/>
+      <SettingsTile icon={LayoutTemplate} title={t.templates} meta={count(templateCount,t.saved)} to="/impostazioni/template"/>
+      <SettingsTile icon={hidden?EyeOff:Eye} title={t.amountPrivacy} meta={hidden?t.hidden:t.visible} onClick={toggle} pressed={hidden}/>
+      <SettingsTile icon={KeyRound} title={common.password} meta={t.change} to="/impostazioni/password"/>
+      <SettingsTile icon={ShieldCheck} title={t.security} meta={pinMeta} to="/impostazioni/sicurezza"/>
+      {admin&&<SettingsTile icon={Users} title={t.accounts} meta={count(users.data?.users.length,t.users)} to="/impostazioni/account"/>}
+      <SettingsTile icon={Bell} title={t.notifications} meta={notificationsMeta} to="/impostazioni/notifiche"/>
+      <SettingsTile icon={Download} title={t.backup} meta={t.exportImport} to="/impostazioni/backup"/>
+      <SettingsTile icon={RotateCcw} title={t.reset} meta={t.irreversible} danger to="/impostazioni/azzera"/>
+      <SettingsTile icon={LogOut} title={t.signOut} meta={t.endSession} danger onClick={()=>logout.mutate()}/>
     </div>
   </div>;
 
   return <div className="screen settings settings-desktop">
-    <h1 className="screen-title">Impostazioni</h1>
+    <h1 className="screen-title">{common.settings}</h1>
     {statusMessage}
     <div className="bento">
       <section className="hero-tile s6 settings-profile-desk">
         <Avatar user={user} className="settings-avatar big"/>
-        <div className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small><small>{admin?'Amministratore':'Utente'}</small></div>
-        <div className="settings-profile-actions"><Link className="btn sm inverse" to="/impostazioni/profilo">Modifica profilo</Link><button type="button" className="btn sm inverse ghost" onClick={()=>logout.mutate()}><LogOut aria-hidden="true"/>Esci</button></div>
+        <div className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small><small>{admin?t.administrator:t.user}</small></div>
+        <div className="settings-profile-actions"><Link className="btn sm inverse" to="/impostazioni/profilo">{t.editProfile}</Link><button type="button" className="btn sm inverse ghost" onClick={()=>logout.mutate()}><LogOut aria-hidden="true"/>{t.signOut}</button></div>
       </section>
-      <section className="tile s6"><div className="cap tile-head">Tema</div>{themeChoice}{privacySwitch}</section>
+      <section className="tile s6"><div className="theme-rows"><div><div className="cap">{t.theme}</div>{themeChoice}</div><div><div className="cap">{common.appLanguage}</div>{languageChoice}</div></div>{privacySwitch}</section>
       <div className="s12 settings-tile-row">
-        <SettingsTile icon={PiggyBank} title="Bucket" meta={count(bucketCount,'attivo','attivi')} to="/impostazioni/bucket"/>
-        <SettingsTile icon={Landmark} title="Istituti" meta={count(institutionCount,'istituto','istituti')} to="/impostazioni/istituti"/>
-        <SettingsTile icon={CalendarClock} title="Spese previste" meta={count(activePlans,'attiva','attive')} to="/impostazioni/spese"/>
-        <SettingsTile icon={LayoutTemplate} title="Template" meta={count(templateCount,'salvato','salvati')} to="/impostazioni/template"/>
-        <SettingsTile icon={Bell} title="Notifiche" meta={notificationsMeta} to="/impostazioni/notifiche"/>
-        <SettingsTile icon={ShieldCheck} title="Sicurezza" meta={pinMeta} to="/impostazioni/sicurezza"/>
-        <SettingsTile icon={Download} title="Backup e dati" meta="Esporta o importa" to="/impostazioni/backup"/>
-        <SettingsTile icon={RotateCcw} title="Azzera dati" meta="Irreversibile" danger to="/impostazioni/azzera"/>
+        <SettingsTile icon={PiggyBank} title={t.buckets} meta={count(bucketCount,t.active)} to="/impostazioni/bucket"/>
+        <SettingsTile icon={Landmark} title={t.institutions} meta={count(institutionCount,t.institutionCount)} to="/impostazioni/istituti"/>
+        <SettingsTile icon={CalendarClock} title={common.plannedExpenses} meta={count(activePlans,t.activePlans)} to="/impostazioni/spese"/>
+        <SettingsTile icon={LayoutTemplate} title={t.templates} meta={count(templateCount,t.saved)} to="/impostazioni/template"/>
+        <SettingsTile icon={Bell} title={t.notifications} meta={notificationsMeta} to="/impostazioni/notifiche"/>
+        <SettingsTile icon={ShieldCheck} title={t.security} meta={pinMeta} to="/impostazioni/sicurezza"/>
+        <SettingsTile icon={Download} title={t.backupAndData} meta={t.exportImport} to="/impostazioni/backup"/>
+        <SettingsTile icon={RotateCcw} title={t.reset} meta={t.irreversible} danger to="/impostazioni/azzera"/>
       </div>
       {admin&&<section className="tile s12 users-tile">
-        <div className="row-between tile-head"><div><div className="cap">Amministrazione</div><h2>Gestione account</h2></div><Link className="btn sm" to="/impostazioni/account/nuovo"><Plus aria-hidden="true"/>Crea account</Link></div>
+        <div className="row-between tile-head"><div><div className="cap">{t.administration}</div><h2>{t.manageAccounts}</h2></div><Link className="btn sm" to="/impostazioni/account/nuovo"><Plus aria-hidden="true"/>{t.createAccount}</Link></div>
         <div className="table-scroll"><table className="users-table">
-          <thead><tr><th className="cap">Utente</th><th className="cap">Ruolo</th><th className="cap">Stato</th><th className="cap">Creato</th><th className="cap right">Azioni</th></tr></thead>
+          <thead><tr><th className="cap">{t.user}</th><th className="cap">{t.role}</th><th className="cap">{t.status}</th><th className="cap">{t.created}</th><th className="cap right">{t.actions}</th></tr></thead>
           <tbody>{(users.data?.users??[]).map(item=><tr key={item.id}>
             <td><span className="user-cell"><UserAvatar user={item} size={36}/><span><strong>{displayName(item)}</strong>{(item.firstName||item.lastName)&&<small className="mu">{item.email}</small>}</span></span></td>
-            <td>{item.role==='admin'?'Amministratore':'Utente'}</td>
+            <td>{item.role==='admin'?t.administrator:t.user}</td>
             <td><AccountStatusCell user={item}/></td>
             <td className="mono mu">{createdFormatter.format(new Date(item.createdAt))}</td>
-            <td className="right">{item.id===user.id?<span className="mu">Tu</span>:<Link className="btn outline sm" to={`/impostazioni/account/${item.id}`} aria-label={`Gestisci ${displayName(item)}`}>Gestisci</Link>}</td>
+            <td className="right">{item.id===user.id?<span className="mu">{t.you}</span>:<Link className="btn outline sm" to={`/impostazioni/account/${item.id}`} aria-label={t.manageAccount(displayName(item))}>{t.manage}</Link>}</td>
           </tr>)}</tbody>
         </table></div>
-        <p className="note">L’amministratore gestisce gli accessi ma non vede i dati finanziari degli altri utenti.</p>
+        <p className="note">{t.adminNote}</p>
       </section>}
     </div>
   </div>;

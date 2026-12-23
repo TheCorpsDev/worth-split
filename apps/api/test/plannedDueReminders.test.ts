@@ -2,7 +2,7 @@ import { beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Mailer } from '../src/services/mailer.js';
 import { DUE_WINDOW_DAYS,plannedDueEmail,romeDate,runPlannedDueReminders,type DueExpense } from '../src/services/plannedDueReminders.js';
 
-const recipient={email:'anna@example.it',firstName:'Anna'};
+const recipient={email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const};
 const now=new Date('2026-12-21T09:30:00.000Z'); // Monday 21 December, 10:30 in Italy
 const night=new Date('2026-12-21T02:30:00.000Z');
 const expense=(name:string,scheduledDate:string):DueExpense=>({plannedExpenseId:`id-${name}`,name,month:scheduledDate.slice(0,7),scheduledDate});

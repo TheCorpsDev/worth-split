@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { enterModal,leaveModal } from '../lib/motion';
 import { isEditableElement } from '../lib/viewport';
+import { common } from '../i18n/common';
 
 const focusableSelector='button:not([disabled]),a[href],input:not([type="hidden"]):not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -100,7 +101,7 @@ export function Modal({title,onClose,actions,children,variant='sheet',eyebrow,fo
   return createPortal(
     <div className={`modal-backdrop${variant==='drawer'?' drawer-backdrop':''}`} role="presentation" onPointerDown={handleBackdropPointerDown} onClick={handleBackdropClick}>
       <section ref={dialogRef} className={`modal${variant==='drawer'?' drawer':''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onPointerDown={keepPointerInside}>
-        <header>{eyebrow?<div className="modal-heading"><span className="cap">{eyebrow}</span><h2 id={titleId}>{title}</h2></div>:<h2 id={titleId}>{title}</h2>}<div className="modal-header-actions">{actions}<button className={variant==='drawer'?'ib':'icon-button'} onClick={onClose} aria-label="Chiudi" title="Chiudi"><X/></button></div></header>
+        <header>{eyebrow?<div className="modal-heading"><span className="cap">{eyebrow}</span><h2 id={titleId}>{title}</h2></div>:<h2 id={titleId}>{title}</h2>}<div className="modal-header-actions">{actions}<button className={variant==='drawer'?'ib':'icon-button'} onClick={onClose} aria-label={common.close} title={common.close}><X/></button></div></header>
         {variant==='drawer'?<div className="drawer-body">{children}</div>:children}
         {footer&&<footer className="drawer-foot">{footer}</footer>}
       </section>

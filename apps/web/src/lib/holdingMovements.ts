@@ -1,3 +1,4 @@
+import { labels } from '../i18n/labels';
 import type { HoldingMovement } from '../types';
 import { formatPrice,formatQuantity } from './holdings';
 
@@ -19,8 +20,8 @@ export function groupMovements(movements:HoldingMovement[],more=false):MovementE
 
 /** "12,34567 quote a €50,00"; the price only where the shares were bought at it. Shares by price is the amount, so they hide with it. */
 export function movementShares({kind,quantity,priceEur}:Pick<HoldingMovement,'kind'|'quantity'|'priceEur'>,hidden=false):string{
-  if(!/[1-9]/.test(quantity))return 'Quote invariate';
+  if(!/[1-9]/.test(quantity))return labels.sharesUnchanged;
   const size=hidden?'••••':formatQuantity(quantity.replace('-',''));
   const sign=quantity.startsWith('-')?'−':kind==='edited'?'+':'';
-  return `${sign}${size} ${size==='1'?'quota':'quote'}${priceEur&&(kind==='purchase'||kind==='cashback')?` a ${formatPrice(priceEur)}`:''}`;
+  return labels.shares(`${sign}${size}`,priceEur&&(kind==='purchase'||kind==='cashback')?formatPrice(priceEur):undefined);
 }

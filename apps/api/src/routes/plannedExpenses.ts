@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../auth.js';
+import { noteTexts } from '../i18n/records.js';
 import { pool } from '../db/pool.js';
 import { sendDomainError } from '../http/errors.js';
 import { monthSchema, positiveCentsSchema } from '../http/validation.js';
@@ -669,7 +670,7 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
         request.userId,
         'adjustment',
         [{ bucketId: plan.bucketId, amountCents: (-delta).toString() }],
-        input.note || `Rettifica spesa prevista: ${plan.name}`,
+        input.note || noteTexts(request.locale).plannedCorrection(plan.name),
         input.idempotencyKey,
       );
       const payment = await client.query<{ id: string }>(
@@ -737,13 +738,13 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
         request.userId,
         'adjustment',
         [{ bucketId: plan.bucketId, amountCents: amount.toString() }],
-        `Annullamento spesa prevista: ${plan.name}`,
+        noteTexts(request.locale).plannedCancellation(plan.name),
         input.idempotencyKey,
       );
       const payment = await client.query<{ id: string }>(
         `INSERT INTO planned_expense_payments(occurrence_id,user_id,operation_id,amount_cents,note,idempotency_key)
          VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [occurrence.id, request.userId, operationId, (-amount).toString(), 'Annullamento completo', input.idempotencyKey],
+        [occurrence.id, request.userId, operationId, (-amount).toString(), noteTexts(request.locale).fullCancellation, input.idempotencyKey],
       );
       await client.query(
         `UPDATE planned_expense_occurrences
@@ -826,7 +827,7 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
         request.userId,
         'adjustment',
         [{ bucketId: plan.bucketId, amountCents: `-${input.amountCents}` }],
-        input.note || `Spesa prevista: ${plan.name}`,
+        input.note || noteTexts(request.locale).plannedPayment(plan.name),
         input.idempotencyKey,
       );
       const payment = await client.query<{ id: string }>(

@@ -2,7 +2,7 @@ import { beforeEach,describe,expect,it,vi } from 'vitest';
 import type { Mailer } from '../src/services/mailer.js';
 import { balanceReminderEmail,occurrence,occurrencesAround,reminderState,runBalanceReminders,updateReminderInput,withReminder } from '../src/services/balanceReminders.js';
 
-const recipient={email:'anna@example.it',firstName:'Anna'};
+const recipient={email:'anna@example.it',firstName:'Anna',locale:'it-IT' as const};
 const now=new Date('2026-12-22T09:30:00.000Z');
 const night=new Date('2026-12-22T02:30:00.000Z');
 

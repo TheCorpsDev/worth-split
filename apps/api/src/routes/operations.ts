@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../auth.js';
+import { csvTexts, noteTexts } from '../i18n/records.js';
 import { pool } from '../db/pool.js';
 import { withReminder } from '../services/balanceReminders.js';
 import { romeDate } from '../services/plannedDueReminders.js';
@@ -76,7 +77,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
       const byId = new Map(result.rows.map((bucket) => [bucket.id, bucket]));
       const buckets = input.bucketIds.map((bucketId) => byId.get(bucketId)!);
       const entries = rebalanceEntries(buckets, input.targetTotalCents);
-      const operationId = await recordOperation(client, request.userId, 'rebalance', entries, input.note ?? 'Ribilanciamento smart', input.idempotencyKey);
+      const operationId = await recordOperation(client, request.userId, 'rebalance', entries, input.note ?? noteTexts(request.locale).rebalance, input.idempotencyKey);
       await client.query('COMMIT');
       return reply.code(201).send({ operationId });
     } catch (error: any) {
@@ -170,8 +171,8 @@ export function registerOperationRoutes(app: FastifyInstance): void {
     const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date());
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
-      .header('content-disposition', `attachment; filename="movimenti-${stamp}.csv"`)
-      .send(movementsCsv(result.rows));
+      .header('content-disposition', `attachment; filename="${csvTexts(request.locale).fileName}-${stamp}.csv"`)
+      .send(movementsCsv(result.rows, request.locale));
   });
   app.get('/api/trends', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query<{ month: string; buckets: any[] }>(

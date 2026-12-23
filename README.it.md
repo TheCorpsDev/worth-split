@@ -16,6 +16,8 @@
 
 WorthSplit è un’app web personale, mobile-first e installabile, per dividere il patrimonio in **bucket** e tenere sotto controllo dove si trova ogni euro. Non è un’app di budgeting: al centro ci sono i saldi, gli spostamenti tra bucket, le spese che arriveranno e quanto valgono oggi i tuoi investimenti, con una panoramica chiara sia dal telefono sia dal computer.
 
+> L’app è in italiano e in inglese: ogni account sceglie la sua lingua nelle Impostazioni, e le email la seguono.
+
 <p align="center">
   <img src="docs/media/screenshots/dark-home.webp" width="250" alt="Home con patrimonio netto, spese del mese e bucket">
   <img src="docs/media/screenshots/dark-distribute.webp" width="250" alt="Distribuzione di uno stipendio con il template a percentuali">

@@ -1,5 +1,6 @@
 import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from 'react';
 import { Check,ChevronDown } from 'lucide-react';
+import { components as t } from '../i18n/components';
 
 type Option={value:string;label:string;disabled?:boolean;color?:string};
 type MenuPlacement='above'|'below';
@@ -26,7 +27,7 @@ function visibleBounds(root:HTMLElement){
   return {top,bottom:Math.max(top,bottom),modal};
 }
 
-export function SelectControl({name,options,value,defaultValue,placeholder='Seleziona',ariaLabel,onChange}:{name?:string;options:Option[];value?:string;defaultValue?:string;placeholder?:string;/** Accessible name when the control has no visible label around it. */ariaLabel?:string;onChange?:(value:string)=>void}){
+export function SelectControl({name,options,value,defaultValue,placeholder=t.select,ariaLabel,onChange}:{name?:string;options:Option[];value?:string;defaultValue?:string;placeholder?:string;/** Accessible name when the control has no visible label around it. */ariaLabel?:string;onChange?:(value:string)=>void}){
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const menu=useRef<HTMLDivElement>(null);

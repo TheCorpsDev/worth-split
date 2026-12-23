@@ -1,4 +1,8 @@
-import { describe,expect,it } from 'vitest';
+// @vitest-environment jsdom
+
+import { afterEach,describe,expect,it } from 'vitest';
+import { applyLanguage } from './language';
+import { shownDecimal } from './money';
 import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName,worthCents } from './holdings';
 
 describe('quantities',()=>{
@@ -39,4 +43,25 @@ it('says when prices were read, Italian time',()=>{
   expect(latestPrice([{pricedAt:'2026-12-10T09:00:00Z'},{pricedAt:null},{pricedAt:'2026-12-23T09:43:00Z'}])).toBe('2026-12-23T09:43:00Z');
   expect(isLate('2026-12-10T09:00:00Z','2026-12-23T09:43:00Z')).toBe(true);
   expect(isLate('2026-12-22T09:00:00Z','2026-12-23T09:43:00Z')).toBe(false);
+});
+
+describe('quantities in the two languages',()=>{
+  afterEach(()=>applyLanguage('it-IT',{remember:false}));
+  it('never takes a lone separator for thousands: 1.250 shares are one and a quarter',()=>{
+    for(const locale of ['it-IT','en-GB'] as const){
+      applyLanguage(locale,{remember:false});
+      expect(['1.250','1,250'].map(typed=>parseQuantity(sanitizeQuantityInput(typed)))).toEqual(['1.250','1.250']);
+      expect(['1.250,5','1,250.5'].map(typed=>parseQuantity(sanitizeQuantityInput(typed)))).toEqual(['1250.5','1250.5']);
+      expect(parseQuantity(sanitizeQuantityInput('1.250.000'))).toBe('1250000');
+    }
+  });
+  it('shows quantities, prices and times in English',()=>{
+    applyLanguage('en-GB',{remember:false});
+    expect(formatQuantity('1234.5')).toBe('1,234.5');
+    expect(shownDecimal(sanitizeQuantityInput('12.34567'))).toBe('12.34567');
+    expect(['131.03','1234.56789'].map(formatPrice)).toEqual(['€131.03','€1,234.5678']);
+    const now=new Date('2026-12-23T12:00:00Z');
+    expect(formatPriceTime('2026-12-23T09:43:00Z',now)).toMatch(/today at 10:43$/);
+    expect(formatPriceTime('2026-12-22T16:35:00Z',now)).toMatch(/22 December at 17:35$/);
+  });
 });

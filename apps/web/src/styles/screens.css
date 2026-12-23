@@ -1852,6 +1852,8 @@
   text-overflow: ellipsis;
 }
 .theme-box {
+  display: grid;
+  gap: 6px;
   padding: 6px;
   border-radius: 22px;
   background: var(--sf);
@@ -2773,6 +2775,12 @@
 }
 .settings-desktop .settings-tile-main strong {
   font-size: 17px;
+}
+/* Tema e lingua affiancati: tre scelte da una parte, due dall'altra. */
+.theme-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
 }
 .settings-tile-row {
   display: grid;

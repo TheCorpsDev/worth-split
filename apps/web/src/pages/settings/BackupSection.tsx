@@ -8,17 +8,21 @@ import { downloadMovementsCsv,exportErrorMessage } from '../../lib/downloadCsv';
 import { refreshFinancialData } from '../../lib/queryInvalidation';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import type { DistributionTemplate } from '../../lib/templates';
+import { dateFormat,numberFormat } from '../../lib/language';
+import { formatEuro } from '../../lib/money';
+import type { SettingsNotice } from '../../i18n/settings';
 import { Modal } from '../../components/Modal';
 import { TextInputModal } from '../../components/TextInputModal';
 import type { Dashboard,ManagedPlannedExpense } from '../../types';
 import { SETTINGS_PATH,SettingsPanel } from './SettingsPanel';
 import { Facts } from '../../components/Facts';
+import { common } from '../../i18n/common';
+import { backup as t } from '../../i18n/backup';
 
 type Summary={buckets:number;archivedBuckets:number;operations:number;templates:number;plannedExpenses:number;plannedExpenseOccurrences:number;plannedExpensePayments:number};
 type ImportFile={name:string;size:number;encrypted:boolean};
 type BackupExport={id:string;createdAt:string;protected:boolean;sizeBytes:number;bucketCount:number;operationCount:number;plannedExpenseCount:number;templateCount:number};
 type ResetMode='partial'|'total';
-const RESET_WORD='AZZERA';
 
 /** Counts of what the account holds now, shared by the backup and reset pages. */
 function useCurrentCounts(){
@@ -31,16 +35,19 @@ function useCurrentCounts(){
     planned:plans.data?.expenses.filter(expense=>!expense.archivedAt).length,
   };
 }
-const show=(value:number|undefined)=>value===undefined?'…':value.toLocaleString('it-IT');
-const fileSize=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1024*1024?`${Math.round(bytes/1024)} KB`:`${(bytes/1024/1024).toLocaleString('it-IT',{maximumFractionDigits:1})} MB`;
+const whole=numberFormat({});
+const oneDecimal=numberFormat({maximumFractionDigits:1});
+const show=(value:number|undefined)=>value===undefined?'…':whole.format(value);
+const fileSize=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1024*1024?`${Math.round(bytes/1024)} KB`:`${oneDecimal.format(bytes/1024/1024)} MB`;
 const today=()=>new Date().toISOString().slice(0,10);
 // The server runs one export, import or reset per account at a time.
-const BUSY_MESSAGE='È già in corso un’altra operazione sul backup. Riprova tra qualche secondo.';
 const busy=(error:unknown)=>error instanceof ApiError&&error.code==='BACKUP_IN_PROGRESS';
-const TOO_LARGE_MESSAGE='Il file è troppo grande: il massimo è 20 MB.';
 const tooLarge=(error:unknown)=>error instanceof ApiError&&error.status===413;
-const exportDate=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const exportFileName=(entry:BackupExport)=>`worth-split-${entry.createdAt.slice(0,10)}.wsbackup`;
+const exportDate=dateFormat({day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const backupName=(day:string)=>`worth-split-${day}.wsbackup`;
+const exportFileName=(entry:BackupExport)=>backupName(entry.createdAt.slice(0,10));
+
+const noticeState=(notice:SettingsNotice)=>({notice});
 
 function refreshAll(qc:ReturnType<typeof useQueryClient>){
   refreshFinancialData(qc);
@@ -70,16 +77,16 @@ export function BackupPage(){
       const url=URL.createObjectURL(new Blob([JSON.stringify(output)],{type:'application/json'}));
       const anchor=document.createElement('a');
       anchor.href=url;
-      anchor.download=`worth-split-${today()}.wsbackup`;
+      anchor.download=backupName(today());
       anchor.click();
       URL.revokeObjectURL(url);
-      setMessage({text:password?'Backup cifrato esportato. Conserva la password separatamente.':'Backup esportato senza password. Chiunque abbia il file può leggerne i dati.'});
+      setMessage({text:password?t.exportedEncrypted:t.exportedPlain});
       setSheet(null);
-    }catch(error){setMessage({text:busy(error)?BUSY_MESSAGE:(error as Error).message||'Esportazione non riuscita.',error:true});setSheet(null)}
+    }catch(error){setMessage({text:busy(error)?t.busy:(error as Error).message||t.exportFailed,error:true});setSheet(null)}
   }
   async function exportMovements(){
     setMessage(null);
-    try{await downloadMovementsCsv();setMessage({text:'File dei movimenti scaricato. Si apre con Excel, Numbers o Fogli Google.'})}
+    try{await downloadMovementsCsv();setMessage({text:t.csvDone})}
     catch(error){setMessage({text:exportErrorMessage(error),error:true})}
   }
   async function validate(data:unknown){
@@ -96,11 +103,11 @@ export function BackupPage(){
       setFile({name:selected.name,size:selected.size,encrypted});
       if(encrypted){setPending(data);setSheet('import-password')}
       else await validate(data);
-    }catch(error){setFile(null);setMessage({text:tooLarge(error)?TOO_LARGE_MESSAGE:'Il file non è un backup valido.',error:true})}
+    }catch(error){setFile(null);setMessage({text:tooLarge(error)?t.tooLarge:t.invalidFile,error:true})}
   }
   async function unlock(password:string){
     try{await validate(await decryptBackup(pending,password))}
-    catch(error){setFile(null);setPending(undefined);setSheet(null);setMessage({text:tooLarge(error)?TOO_LARGE_MESSAGE:'Password o file non validi.',error:true})}
+    catch(error){setFile(null);setPending(undefined);setSheet(null);setMessage({text:tooLarge(error)?t.tooLarge:t.invalidPassword,error:true})}
   }
   function cancelImport(){setFile(null);setPending(undefined);setSummary(null);setSheet(null)}
   async function confirmImport(){
@@ -108,72 +115,74 @@ export function BackupPage(){
     try{
       await api('/backup/import',{method:'POST',body:JSON.stringify(pending)});
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{replace:true,state:{message:'Backup importato correttamente.'}});
+      // Con i dati arrivano anche le preferenze del backup, lingua compresa.
+      void qc.invalidateQueries({queryKey:['settings']});
+      navigate(SETTINGS_PATH,{replace:true,state:noticeState('imported')});
     }catch(error){
       setSheet(null);
-      setMessage({text:busy(error)?BUSY_MESSAGE:tooLarge(error)?TOO_LARGE_MESSAGE:'Importazione non riuscita. I dati attuali non sono stati modificati.',error:true});
+      setMessage({text:busy(error)?t.busy:tooLarge(error)?t.tooLarge:t.importFailed,error:true});
     }finally{setImporting(false)}
   }
 
   const fileInput=<input ref={input} hidden type="file" accept=".wsbackup,.json,application/json" onChange={event=>{const selected=event.target.files?.[0];event.target.value='';if(selected)void readFile(selected)}}/>;
   const status=message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>;
 
-  if(file&&summary)return <SettingsPanel section="Backup" title="Importa backup" back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>Sostituisci i dati</button>}>
+  if(file&&summary)return <SettingsPanel section={t.backup} title={t.importBackup} back="/impostazioni/backup" onBack={cancelImport} closeIcon footer={<button type="button" className="btn danger" onClick={()=>setSheet('import-confirm')}><Upload aria-hidden="true"/>{t.replaceData}</button>}>
     {fileInput}
-    <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono"><Facts items={[fileSize(file.size),file.encrypted&&'cifrato']}/></small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>Cambia</button></div>
-    <span className="cap sub-section">Verifica del file</span>
+    <div className="file-card"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{file.name}</strong><small className="mono"><Facts items={[fileSize(file.size),file.encrypted&&t.encrypted]}/></small></span><button type="button" className="chip" onClick={()=>input.current?.click()}>{t.change}</button></div>
+    <span className="cap sub-section">{t.fileCheck}</span>
     <ul className="check-card">
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Formato Worth Split valido</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Bucket{summary.archivedBuckets?' (con archiviati)':''}</span><span className="mono">{summary.buckets-summary.archivedBuckets}{summary.archivedBuckets?` + ${summary.archivedBuckets}`:''}</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Operazioni</span><span className="mono">{summary.operations.toLocaleString('it-IT')}</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Spese previste</span><span className="mono">{summary.plannedExpenses}</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Pagamenti delle spese</span><span className="mono">{summary.plannedExpensePayments}</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Template</span><span className="mono">{summary.templates}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{t.validFormat}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{t.bucketRow(summary.archivedBuckets>0)}</span><span className="mono">{summary.buckets-summary.archivedBuckets}{summary.archivedBuckets?` + ${summary.archivedBuckets}`:''}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{t.operations}</span><span className="mono">{whole.format(summary.operations)}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{common.plannedExpenses}</span><span className="mono">{summary.plannedExpenses}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{t.expensePayments}</span><span className="mono">{summary.plannedExpensePayments}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">{t.templates}</span><span className="mono">{summary.templates}</span></li>
     </ul>
     <div className="compare">
-      <div><span className="cap">Dati attuali</span><b className="mono">{show(counts.buckets)} bucket</b><small><Facts items={[`${show(counts.planned)} spese`,`${show(counts.templates)} template`]}/></small></div>
+      <div><span className="cap">{t.currentData}</span><b className="mono">{t.bucketCount(show(counts.buckets))}</b><small><Facts items={[t.expenseCount(show(counts.planned)),t.templateCount(show(counts.templates))]}/></small></div>
       <ChevronRight aria-hidden="true"/>
-      <div className="next"><span className="cap">Dal backup</span><b className="mono">{summary.buckets} bucket</b><small><Facts items={[`${summary.plannedExpenses} spese`,`${summary.templates} template`]}/></small></div>
+      <div className="next"><span className="cap">{t.fromBackup}</span><b className="mono">{t.bucketCount(show(summary.buckets))}</b><small><Facts items={[t.expenseCount(show(summary.plannedExpenses)),t.templateCount(show(summary.templates))]}/></small></div>
     </div>
-    <p className="notice neg"><TriangleAlert aria-hidden="true"/>L’import sostituisce tutti i dati attuali, comprese le preferenze. Se vuoi conservarli, esporta prima un backup.</p>
+    <p className="notice neg"><TriangleAlert aria-hidden="true"/>{t.replaceWarning}</p>
     {status}
-    {sheet==='import-confirm'&&<Modal title="Importare il backup?" onClose={()=>!importing&&setSheet(null)}><div className="confirm-sheet">
+    {sheet==='import-confirm'&&<Modal title={t.importTitle} onClose={()=>!importing&&setSheet(null)}><div className="confirm-sheet">
       <span className="confirm-icon danger"><Upload aria-hidden="true"/></span>
-      <p>I dati attuali saranno sostituiti completamente.</p>
-      <small>Il backup contiene {summary.buckets} bucket, {summary.templates} template, {summary.plannedExpenses} spese previste e {summary.operations} operazioni.</small>
-      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={importing}>Annulla</button><button type="button" className="btn danger" onClick={()=>void confirmImport()} disabled={importing}>{importing?'Importazione…':'Importa'}</button></div>
+      <p>{t.importHint}</p>
+      <small>{t.contains(summary.buckets,summary.templates,summary.plannedExpenses,summary.operations)}</small>
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={importing}>{common.cancel}</button><button type="button" className="btn danger" onClick={()=>void confirmImport()} disabled={importing}>{importing?t.importing:t.import}</button></div>
     </div></Modal>}
-    <button type="button" className="text-btn center" onClick={cancelImport}>Annulla importazione</button>
+    <button type="button" className="text-btn center" onClick={cancelImport}>{t.cancelImport}</button>
   </SettingsPanel>;
 
-  return <SettingsPanel title="Backup e dati">
+  return <SettingsPanel title={t.title}>
     {fileInput}
     <section className="hero-tile stat-hero four">
-      <div className="wide row-between"><span className="cap">Ultimo backup</span><span className="mono hero-meta">{history.isLoading?'…':lastExport?exportDate.format(new Date(lastExport.createdAt)):'Mai'}</span></div>
-      <div><b className="mono">{show(counts.buckets)}</b><small>bucket</small></div>
-      <div><b className="mono">{show(counts.planned)}</b><small>spese</small></div>
-      <div><b className="mono">{show(counts.templates)}</b><small>template</small></div>
+      <div className="wide row-between"><span className="cap">{t.lastBackup}</span><span className="mono hero-meta">{history.isLoading?'…':lastExport?exportDate.format(new Date(lastExport.createdAt)):t.never}</span></div>
+      <div><b className="mono">{show(counts.buckets)}</b><small>{t.bucketsWord}</small></div>
+      <div><b className="mono">{show(counts.planned)}</b><small>{t.expensesWord}</small></div>
+      <div><b className="mono">{show(counts.templates)}</b><small>{t.templatesWord}</small></div>
     </section>
     {status}
     <div className="action-grid">
-      <button type="button" className="big-action" onClick={()=>setSheet('export')}><span className="big-action-icon lime"><Download aria-hidden="true"/></span><span className="grow"><strong>Esporta backup</strong><small>Scarica un file con tutti i tuoi dati</small></span><ChevronRight aria-hidden="true"/></button>
-      <button type="button" className="big-action" onClick={()=>input.current?.click()}><span className="big-action-icon"><Upload aria-hidden="true"/></span><span className="grow"><strong>Importa backup</strong><small>Ripristina da un file esportato in precedenza</small></span><ChevronRight aria-hidden="true"/></button>
-      <button type="button" className="big-action wide" onClick={()=>void exportMovements()}><span className="big-action-icon"><FileSpreadsheet aria-hidden="true"/></span><span className="grow"><strong>Esporta movimenti (CSV)</strong><small>Tutti i movimenti in un file per Excel o Numbers (non serve per ripristinare)</small></span><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="big-action" onClick={()=>setSheet('export')}><span className="big-action-icon lime"><Download aria-hidden="true"/></span><span className="grow"><strong>{t.exportBackup}</strong><small>{t.exportHint}</small></span><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="big-action" onClick={()=>input.current?.click()}><span className="big-action-icon"><Upload aria-hidden="true"/></span><span className="grow"><strong>{t.importBackup}</strong><small>{t.restoreHint}</small></span><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="big-action wide" onClick={()=>void exportMovements()}><span className="big-action-icon"><FileSpreadsheet aria-hidden="true"/></span><span className="grow"><strong>{t.exportCsv}</strong><small>{t.csvHint}</small></span><ChevronRight aria-hidden="true"/></button>
     </div>
-    <span className="cap sub-section">Esportazioni recenti</span>
-    {history.isError?<p className="sub-note">Impossibile caricare lo storico delle esportazioni.</p>:history.data&&history.data.exports.length===0?<p className="sub-note">Non hai ancora esportato un backup.</p>:<ul className="export-list">{(history.data?.exports??[]).slice(0,5).map(entry=><li key={entry.id}>
-      {entry.protected?<LockKeyhole aria-label="Protetto da password"/>:<FileText aria-hidden="true"/>}
-      <span className="grow"><strong>{exportFileName(entry)}</strong><small><Facts items={[exportDate.format(new Date(entry.createdAt)),`${entry.bucketCount} bucket`,`${entry.operationCount.toLocaleString('it-IT')} operazioni`]}/></small></span>
+    <span className="cap sub-section">{t.recentExports}</span>
+    {history.isError?<p className="sub-note">{t.historyFailed}</p>:history.data&&history.data.exports.length===0?<p className="sub-note">{t.noExports}</p>:<ul className="export-list">{(history.data?.exports??[]).slice(0,5).map(entry=><li key={entry.id}>
+      {entry.protected?<LockKeyhole aria-label={t.passwordProtected}/>:<FileText aria-hidden="true"/>}
+      <span className="grow"><strong>{exportFileName(entry)}</strong><small><Facts items={[exportDate.format(new Date(entry.createdAt)),t.bucketCount(show(entry.bucketCount)),t.operationCount(show(entry.operationCount))]}/></small></span>
       <span className="mono mu">{fileSize(entry.sizeBytes)}</span>
     </li>)}</ul>}
-    {sheet==='export'&&<Modal title="Esporta backup" onClose={()=>setSheet(null)}><div className="sheet-list">
-      <div className="file-card flat"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>worth-split-{today()}.wsbackup</strong><small className="mono">Bucket, operazioni, spese previste, pagamenti, template e preferenze</small></span></div>
-      <p className="note">Il file non contiene la tua password. Scegli come salvarlo.</p>
-      <button type="button" className="sheet-option" onClick={()=>setSheet('export-password')}><LockKeyhole aria-hidden="true"/><span>Proteggi con password<small>Il file sarà cifrato: servirà la password per aprirlo</small></span></button>
-      <button type="button" className="sheet-option" onClick={()=>void exportData()}><Download aria-hidden="true"/><span>Esporta senza password<small>Pronto da importare, ma leggibile da chiunque abbia il file</small></span></button>
+    {sheet==='export'&&<Modal title={t.exportBackup} onClose={()=>setSheet(null)}><div className="sheet-list">
+      <div className="file-card flat"><span className="file-icon"><FileText aria-hidden="true"/></span><span className="grow"><strong>{backupName(today())}</strong><small className="mono">{t.fileContents}</small></span></div>
+      <p className="note">{t.noPasswordInside}</p>
+      <button type="button" className="sheet-option" onClick={()=>setSheet('export-password')}><LockKeyhole aria-hidden="true"/><span>{t.protect}<small>{t.protectHint}</small></span></button>
+      <button type="button" className="sheet-option" onClick={()=>void exportData()}><Download aria-hidden="true"/><span>{t.plain}<small>{t.plainHint}</small></span></button>
     </div></Modal>}
-    {sheet==='export-password'&&<TextInputModal title="Proteggi backup" label="Password di cifratura" type="password" minLength={12} submitLabel="Esporta backup protetto" onSubmit={exportData} onClose={()=>setSheet(null)}/>}
-    {sheet==='import-password'&&<TextInputModal title="Apri backup" label="Password del backup" type="password" submitLabel="Continua" onSubmit={unlock} onClose={cancelImport}/>}
+    {sheet==='export-password'&&<TextInputModal title={t.protectTitle} label={t.encryptionPassword} type="password" minLength={12} submitLabel={t.exportProtected} onSubmit={exportData} onClose={()=>setSheet(null)}/>}
+    {sheet==='import-password'&&<TextInputModal title={t.openTitle} label={t.backupPassword} type="password" submitLabel={common.continue} onSubmit={unlock} onClose={cancelImport}/>}
   </SettingsPanel>;
 }
 
@@ -189,34 +198,32 @@ export function ResetPage(){
     mutationFn:()=>api('/backup/reset',{method:'POST',body:JSON.stringify({mode,confirmation:mode==='partial'?'RESET_PARTIAL':'RESET_TOTAL'})}),
     onSuccess:()=>{
       refreshAll(qc);
-      navigate(SETTINGS_PATH,{replace:true,state:{message:mode==='partial'
-        ?'Reset parziale completato: movimenti e pagamenti pianificati eliminati, bucket azzerati.'
-        :'Reset totale completato: bucket, template, spese previste e movimenti eliminati.'}});
+      navigate(SETTINGS_PATH,{replace:true,state:noticeState(mode)});
     },
   });
-  const ready=word.trim().toUpperCase()===RESET_WORD;
+  const ready=word.trim().toUpperCase()===t.resetWord;
   const removed=mode==='partial'
-    ?[{label:'Tutti i movimenti',value:'storico completo'},{label:'Pagamenti delle spese previste',value:'tutti'},{label:'Valori di mercato e titoli',value:'tutti'},{label:'Saldi dei bucket',value:'portati a €0,00'}]
-    :[{label:'Bucket e saldi',value:show(counts.buckets)},{label:'Movimenti',value:'storico completo'},{label:'Spese previste',value:show(counts.planned)},{label:'Valori di mercato e titoli',value:'tutti'},{label:'Template',value:show(counts.templates)}];
-  const kept=mode==='partial'?'Restano bucket, template, spese previste, il tuo account e le preferenze.':'Restano il tuo account, la password e le preferenze.';
+    ?[{label:t.allOperations,value:t.fullHistory},{label:t.plannedPayments,value:t.all},{label:t.valuesAndSecurities,value:t.all},{label:t.bucketBalances,value:t.setTo(formatEuro('0'))}]
+    :[{label:t.bucketsAndBalances,value:show(counts.buckets)},{label:common.operations,value:t.fullHistory},{label:common.plannedExpenses,value:show(counts.planned)},{label:t.valuesAndSecurities,value:t.all},{label:t.templates,value:show(counts.templates)}];
+  const kept=mode==='partial'?t.keptPartial:t.keptTotal;
 
-  return <SettingsPanel title="Azzera dati" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
-    <div className="reset-modes" role="radiogroup" aria-label="Tipo di reset">
-      <button type="button" role="radio" aria-checked={mode==='partial'} className="reset-mode" onClick={()=>setMode('partial')}><RotateCcw aria-hidden="true"/><strong>Reset parziale</strong><small>Elimina i movimenti e azzera i saldi</small></button>
-      <button type="button" role="radio" aria-checked={mode==='total'} className="reset-mode" onClick={()=>setMode('total')}><Trash2 aria-hidden="true"/><strong>Reset totale</strong><small>Elimina bucket, template e tutto lo storico</small></button>
+  return <SettingsPanel title={t.resetTitle} lead={t.resetLead} footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?t.resetTitle:t.deleteAll}</button>}>
+    <div className="reset-modes" role="radiogroup" aria-label={t.resetType}>
+      <button type="button" role="radio" aria-checked={mode==='partial'} className="reset-mode" onClick={()=>setMode('partial')}><RotateCcw aria-hidden="true"/><strong>{t.partial}</strong><small>{t.partialHint}</small></button>
+      <button type="button" role="radio" aria-checked={mode==='total'} className="reset-mode" onClick={()=>setMode('total')}><Trash2 aria-hidden="true"/><strong>{t.total}</strong><small>{t.totalHint}</small></button>
     </div>
-    <span className="cap sub-section">Verranno eliminati</span>
+    <span className="cap sub-section">{t.willBeDeleted}</span>
     <ul className="check-card">{removed.map(item=><li key={item.label}><span className="rule-dot bad" aria-hidden="true"><Trash2/></span><span className="grow">{item.label}</span><span className="mono">{item.value}</span></li>)}</ul>
     <p className="sub-note with-icon"><UserRound aria-hidden="true"/>{kept}</p>
-    <Link className="export-first" to="/impostazioni/backup"><Download aria-hidden="true"/><span className="grow">Esporta prima un backup</span><ChevronRight aria-hidden="true"/></Link>
-    <label className="field"><span className="cap">Scrivi <b>{RESET_WORD}</b> per confermare</span><span className="input on-surface"><input value={word} onChange={event=>setWord(event.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder={RESET_WORD}/></span></label>
-    {!mobile&&<p className="sub-note">Il pulsante si attiva quando la parola di conferma è corretta.</p>}
-    {confirming&&<Modal title={mode==='partial'?'Confermare il reset parziale?':'Confermare il reset totale?'} onClose={()=>!reset.isPending&&setConfirming(false)}><div className="confirm-sheet">
+    <Link className="export-first" to="/impostazioni/backup"><Download aria-hidden="true"/><span className="grow">{t.exportFirst}</span><ChevronRight aria-hidden="true"/></Link>
+    <label className="field"><span className="cap">{t.typeToConfirm(t.resetWord)}</span><span className="input on-surface"><input value={word} onChange={event=>setWord(event.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder={t.resetWord}/></span></label>
+    {!mobile&&<p className="sub-note">{t.buttonHint}</p>}
+    {confirming&&<Modal title={mode==='partial'?t.confirmPartial:t.confirmTotal} onClose={()=>!reset.isPending&&setConfirming(false)}><div className="confirm-sheet">
       <span className="confirm-icon danger"><TriangleAlert aria-hidden="true"/></span>
-      <p>{mode==='partial'?'Stai per eliminare l’intero storico dei movimenti e portare a zero il saldo di ogni bucket.':'Stai per eliminare tutti i bucket, i template, le spese previste e l’intero storico dei movimenti.'}</p>
-      <small>L’operazione è irreversibile.</small>
-      {reset.isError&&<p className="form-error" role="alert">Reset non riuscito. Ricarica la pagina prima di riprovare.</p>}
-      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setConfirming(false)} disabled={reset.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>reset.mutate()} disabled={reset.isPending}>{reset.isPending?'Reset in corso…':'Azzera definitivamente'}</button></div>
+      <p>{mode==='partial'?t.partialWarning:t.totalWarning}</p>
+      <small>{t.irreversible}</small>
+      {reset.isError&&<p className="form-error" role="alert">{t.resetFailed}</p>}
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setConfirming(false)} disabled={reset.isPending}>{common.cancel}</button><button type="button" className="btn danger" onClick={()=>reset.mutate()} disabled={reset.isPending}>{reset.isPending?t.resetting:t.resetForever}</button></div>
     </div></Modal>}
   </SettingsPanel>;
 }

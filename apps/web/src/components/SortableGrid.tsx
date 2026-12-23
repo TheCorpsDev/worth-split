@@ -3,6 +3,7 @@ import { DndContext,DragOverlay,KeyboardSensor,MouseSensor,TouchSensor,closestCe
 import { SortableContext,arrayMove,rectSortingStrategy,sortableKeyboardCoordinates,useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Link } from 'react-router-dom';
+import { components as t } from '../i18n/components';
 
 /** How long to press before a tile lifts: shorter would get in the way of scrolling. */
 const HOLD_MS=220;
@@ -38,16 +39,16 @@ export function SortableGrid({items,arranging,onReorder}:{items:SortableItem[];/
     const to=ids.indexOf(String(over.id));
     if(from>=0&&to>=0)onReorder(arrayMove(ids,from,to));
   }
-  const place=(id:string|number)=>`posizione ${ids.indexOf(String(id))+1} di ${ids.length}`;
+  const place=(id:string|number)=>t.position(ids.indexOf(String(id))+1,ids.length);
   const nameOf=(id:string|number)=>items.find(item=>item.id===id)?.name??'';
   const announcements:Announcements={
-    onDragStart:({active:item})=>`${nameOf(item.id)} sollevato, ${place(item.id)}.`,
-    onDragOver:({active:item,over})=>over?`${nameOf(item.id)} in ${place(over.id)}.`:undefined,
-    onDragEnd:({active:item,over})=>over?`${nameOf(item.id)} lasciato in ${place(over.id)}.`:undefined,
-    onDragCancel:({active:item})=>`Spostamento annullato: ${nameOf(item.id)} resta dov’era.`,
+    onDragStart:({active:item})=>t.dragLifted(nameOf(item.id),place(item.id)),
+    onDragOver:({active:item,over})=>over?t.dragOver(nameOf(item.id),place(over.id)):undefined,
+    onDragEnd:({active:item,over})=>over?t.dragDropped(nameOf(item.id),place(over.id)):undefined,
+    onDragCancel:({active:item})=>t.dragCancelled(nameOf(item.id)),
   };
 
-  return <DndContext sensors={sensors} collisionDetection={closestCenter} accessibility={{announcements,screenReaderInstructions:{draggable:'Per spostare il bucket premi Spazio, usa le frecce e premi di nuovo Spazio. Esc annulla.'}}}
+  return <DndContext sensors={sensors} collisionDetection={closestCenter} accessibility={{announcements,screenReaderInstructions:{draggable:t.dragHelp}}}
     onDragStart={event=>{moved.current=true;setActiveId(String(event.active.id));navigator.vibrate?.(10)}} onDragCancel={release} onDragEnd={drop}>
     <SortableContext items={ids} strategy={rectSortingStrategy}>
       <div className={`bucket-grid${arranging?' is-arranging':''}${active?' is-moving':''}`}>{items.map(item=><Tile key={item.id} item={item} arranging={arranging}/>)}</div>
@@ -58,6 +59,6 @@ export function SortableGrid({items,arranging,onReorder}:{items:SortableItem[];/
 
 function Tile({item,arranging}:{item:SortableItem;arranging:boolean}){
   const {attributes,listeners,setNodeRef,transform,transition,isDragging}=useSortable({id:item.id,transition:{duration:300,easing}});
-  return <Link ref={setNodeRef} to={item.to} draggable={false} className={`${item.className}${isDragging?' is-lifted':''}`} aria-label={item.label} aria-describedby={attributes['aria-describedby']} aria-roledescription={arranging?'bucket spostabile':undefined}
+  return <Link ref={setNodeRef} to={item.to} draggable={false} className={`${item.className}${isDragging?' is-lifted':''}`} aria-label={item.label} aria-describedby={attributes['aria-describedby']} aria-roledescription={arranging?t.draggable:undefined}
     style={{transform:CSS.Translate.toString(transform),transition}} {...listeners} onClick={event=>{if(arranging)event.preventDefault()}} onContextMenu={event=>{if(arranging)event.preventDefault()}}>{item.content}</Link>;
 }

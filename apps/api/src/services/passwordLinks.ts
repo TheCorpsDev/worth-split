@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { emailTexts } from '../i18n/emails.js';
+import { defaultLocale, type Locale } from '../i18n/locale.js';
 import type { MailKind, MailMessage } from './mailer.js';
 
 export type PasswordTokenPurpose = 'invite' | 'reset';
@@ -22,12 +24,14 @@ export async function issuePasswordToken(client: Pick<PoolClient, 'query'>, user
 
 // The token travels in the fragment: browsers never send it to the server, so
 // it cannot end up in proxy access logs or in a Referer header.
-export const passwordLink = (appOrigin: string, token: string) => `${appOrigin.replace(/\/+$/, '')}/reimposta-password#token=${token}`;
+// The page has no session to ask for the language of the account: a link
+// without one is Italian, like every link sent before there was a choice.
+export const passwordLink = (appOrigin: string, token: string, locale: Locale) =>
+  `${appOrigin.replace(/\/+$/, '')}/reimposta-password#token=${token}${locale === defaultLocale ? '' : `&lang=${locale.slice(0, 2)}`}`;
 
-export type Recipient = { email: string; firstName: string | null };
+export type Recipient = { email: string; firstName: string | null; /** Lingua in cui arriva l'email. */ locale: Locale };
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-export const greeting = (recipient: Recipient) => recipient.firstName ? `Ciao ${recipient.firstName},` : 'Ciao,';
 
 // The logo is fetched from the application itself, so it only shows when the
 // public address is known (set once at start-up).
@@ -41,68 +45,46 @@ const brandHeader = () => brandOrigin
 
 type MessageOptions = { /** Show the link as text under the button; useless when the link is just the app address. */ fallbackLink?: boolean };
 
-function layout(title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options: MessageOptions = {}): string {
+function layout(locale: Locale, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options: MessageOptions = {}): string {
   const body = paragraphs.map((text) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155">${escapeHtml(text)}</p>`).join('');
   const fallback = options.fallbackLink === false ? '' : `
-       <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#64748b">Se il pulsante non funziona, copia questo link nel browser:<br><span style="word-break:break-all">${escapeHtml(action?.url ?? '')}</span></p>`;
+       <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(emailTexts(locale).fallbackLink)}<br><span style="word-break:break-all">${escapeHtml(action?.url ?? '')}</span></p>`;
   const button = action
     ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px">${escapeHtml(action.label)}</a></p>${fallback}`
     : '';
   const note = footer ? `<p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#94a3b8">${escapeHtml(footer)}</p>` : '';
-  return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  return `<!DOCTYPE html><html lang="${locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:32px 16px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
 <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
 ${brandHeader()}<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escapeHtml(title)}</h1>${body}${button}${note}
 </div></body></html>`;
 }
 
-export function message(kind: MailKind, to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
+/** Un'email nella lingua di chi la riceve; il saluto lo mette lei. */
+export function message(kind: MailKind, recipient: Recipient, title: string, body: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
+  const paragraphs = [emailTexts(recipient.locale).greeting(recipient.firstName), ...body];
   const text = [...paragraphs, ...(action ? [`${action.label}: ${action.url}`] : []), ...(footer ? [footer] : [])].join('\n\n');
-  return { kind, to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer, options) };
+  return { kind, to: recipient.email, subject: `${title} — Worth Split`, text, html: layout(recipient.locale, title, paragraphs, action, footer, options) };
 }
 
-export const inviteEmail = (recipient: Recipient, url: string) => message(
-  'invite',
-  recipient.email,
-  'Il tuo account è pronto',
-  [greeting(recipient), 'È stato creato per te un account su Worth Split. Scegli la tua password per iniziare: il link è valido per 7 giorni e può essere usato una sola volta.'],
-  { label: 'Scegli la password', url },
-  'Se non ti aspettavi questo invito, puoi ignorare questa email.',
-);
+/** Un'email con un solo messaggio e il pulsante che porta alla scelta della password. */
+function linkEmail(kind: MailKind, recipient: Recipient, texts: { title: string; body: string; action: string; footer: string }, url: string): MailMessage {
+  return message(kind, recipient, texts.title, [texts.body], { label: texts.action, url }, texts.footer);
+}
+export const inviteEmail = (recipient: Recipient, url: string) => linkEmail('invite', recipient, emailTexts(recipient.locale).invite, url);
+export const resetEmail = (recipient: Recipient, url: string) => linkEmail('password_reset', recipient, emailTexts(recipient.locale).reset, url);
 
-export const resetEmail = (recipient: Recipient, url: string) => message(
-  'password_reset',
-  recipient.email,
-  'Reimposta la password',
-  [greeting(recipient), 'Abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link è valido per 1 ora e può essere usato una sola volta.'],
-  { label: 'Reimposta la password', url },
-  'Se non hai richiesto tu il reset, ignora questa email: la tua password resta invariata.',
-);
-
-const changedAt = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' });
+const changedAt = (locale: Locale, when: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(when);
 
 // Sent to the previous address: the new one is left out, so a mailbox that
 // is no longer the owner's does not learn where the account went.
-export const emailChangedEmail = (recipient: Recipient, when = new Date()) => message(
-  'email_changed',
-  recipient.email,
-  'Email di accesso modificata',
-  [
-    greeting(recipient),
-    `Il ${changedAt.format(when)} un amministratore ha cambiato l’indirizzo email con cui accedi al tuo account. Questo indirizzo non è più collegato all’account e tutte le sessioni sono state chiuse.`,
-    'Se non te lo aspettavi, contatta subito l’amministratore.',
-  ],
-);
+export function emailChangedEmail(recipient: Recipient, when = new Date()): MailMessage {
+  const texts = emailTexts(recipient.locale).emailChanged;
+  return message('email_changed', recipient, texts.title, [texts.body(changedAt(recipient.locale, when)), texts.unexpected]);
+}
 
-export const passwordChangedEmail = (recipient: Recipient, by: 'user' | 'admin', when = new Date()) => message(
-  'password_changed',
-  recipient.email,
-  'Password modificata',
-  [
-    greeting(recipient),
-    by === 'admin'
-      ? `Il ${changedAt.format(when)} un amministratore ha reimpostato la password del tuo account con una password temporanea. Tutte le sessioni sono state chiuse.`
-      : `Il ${changedAt.format(when)} la password del tuo account è stata modificata.`,
-    'Se non sei stato tu, contatta subito l’amministratore.',
-  ],
-);
+export function passwordChangedEmail(recipient: Recipient, by: 'user' | 'admin', when = new Date()): MailMessage {
+  const texts = emailTexts(recipient.locale).passwordChanged;
+  const at = changedAt(recipient.locale, when);
+  return message('password_changed', recipient, texts.title, [by === 'admin' ? texts.byAdmin(at) : texts.byUser(at), texts.unexpected]);
+}

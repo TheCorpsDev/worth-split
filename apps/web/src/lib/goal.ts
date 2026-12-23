@@ -1,3 +1,5 @@
+import { dateFormat } from './language';
+
 /** Progress towards a goal bucket's target. Amounts stay in integer cents (bigint). */
 export type GoalProgress={
   /** Whole percent, 0 to 100 (rounded down, so 100 means the target is really reached). */
@@ -35,7 +37,7 @@ export function goalProgress(balanceCents:string,targetCents:string,goalDate?:st
   return {percent,remainingCents,reached,overdue,monthlyCents};
 }
 
-const dateFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const dateFormatter=dateFormat({day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 export function formatGoalDate(value:string){return dateFormatter.format(new Date(`${value}T00:00:00Z`))}
 
 /** Whether a bucket has a goal worth showing: it is a goal bucket and a target is set. */

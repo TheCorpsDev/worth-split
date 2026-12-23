@@ -1,27 +1,25 @@
-import { useMemo,useState } from 'react';
+import { useState } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { ArrowRight,ChevronLeft,X } from 'lucide-react';
 import { Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { centsToInput,eurosToCents,sanitizeDecimalInput } from '../lib/money';
-import { asMonth,categoryLabels,formatMonth,shiftMonth,todayMonth } from '../lib/planned';
+import { centsToInput,eurosToCents,sanitizeDecimalInput,shownDecimal } from '../lib/money';
+import { dateFormat } from '../lib/language';
+import { labels } from '../i18n/labels';
+import { asMonth,formatMonth,monthYearInText,shiftMonth,todayMonth } from '../lib/planned';
 import type { Bucket,Dashboard,ManagedPlannedExpense,PlannedExpenseAmountMode,PlannedExpenseCategory,PlannedExpenseDueRule,PlannedExpenseFrequency,PlannedExpenseInput } from '../types';
 import { useGoBack } from '../lib/useGoBack';
 import { BackLink } from '../components/BackLink';
 import { Calendar,MonthPicker } from '../components/Calendar';
 import { Modal } from '../components/Modal';
 import { Facts } from '../components/Facts';
+import { common } from '../i18n/common';
+import { planned as t } from '../i18n/planned';
 
 const categories:PlannedExpenseCategory[]=['subscription','installment','one_time','other'];
-const frequencies:{value:PlannedExpenseFrequency;label:string;hint:string}[]=[
-  {value:'monthly',label:'Mensile',hint:'×12'},{value:'bimonthly',label:'Bimestrale',hint:'×6'},{value:'quarterly',label:'Trimestrale',hint:'×4'},
-  {value:'semiannual',label:'Semestrale',hint:'×2'},{value:'annual',label:'Annuale',hint:'×1'},{value:'once',label:'Una tantum',hint:'1 volta'},
-];
-const dueRules:{value:PlannedExpenseDueRule;label:string;hint:string}[]=[
-  {value:'month',label:'Nel mese',hint:'Senza un giorno preciso'},{value:'exact',label:'Data precisa',hint:'Scegli il giorno'},
-  {value:'start',label:'Inizio mese',hint:'Nei primi giorni'},{value:'mid',label:'Metà mese',hint:'Verso il 15'},{value:'end',label:'Fine mese',hint:'Negli ultimi giorni'},
-];
-const titles=['Che spesa è?','Quanto e ogni quanto?','Ultimi dettagli'];
+const frequencies:PlannedExpenseFrequency[]=['monthly','bimonthly','quarterly','semiannual','annual','once'];
+const dueRules:PlannedExpenseDueRule[]=['month','exact','start','mid','end'];
+const dayAndMonth=dateFormat({day:'numeric',month:'long'});
 
 function defaultFrequency(category:PlannedExpenseCategory):PlannedExpenseFrequency|undefined{return category==='subscription'||category==='installment'?'monthly':category==='one_time'?'once':undefined}
 
@@ -71,7 +69,7 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
       void qc.invalidateQueries({queryKey:['planned-expenses']});
       goBack();
     },
-    onError:()=>setError('Impossibile salvare la spesa prevista. Riprova.'),
+    onError:()=>setError(t.saveFailed),
   });
 
   function chooseCategory(value:PlannedExpenseCategory){
@@ -82,18 +80,18 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
   }
   function validate(target:number){
     if(target>=0){
-      if(!name.trim())return 'Inserisci un nome per la spesa.';
-      if(!bucketId)return 'Seleziona il bucket da cui verrà addebitata la spesa.';
+      if(!name.trim())return t.enterName;
+      if(!bucketId)return t.pickBucket;
     }
     if(target>=1){
       let cents:bigint;
-      try{cents=BigInt(eurosToCents(amount))}catch{return 'Inserisci un importo valido.'}
-      if(cents<=0n)return 'L’importo deve essere maggiore di zero.';
-      if(dueRule==='exact'&&recurring){const day=Number(dueDay);if(!Number.isInteger(day)||day<1||day>31)return 'Inserisci un giorno compreso tra 1 e 31.'}
-      if(exactOnce&&!/^\d{4}-\d{2}-\d{2}$/.test(dueDate))return 'Seleziona una data valida.';
-      if(!exactOnce&&!startMonth)return 'Seleziona il mese di inizio.';
+      try{cents=BigInt(eurosToCents(amount))}catch{return t.enterAmount}
+      if(cents<=0n)return t.amountPositive;
+      if(dueRule==='exact'&&recurring){const day=Number(dueDay);if(!Number.isInteger(day)||day<1||day>31)return t.enterDay}
+      if(exactOnce&&!/^\d{4}-\d{2}-\d{2}$/.test(dueDate))return t.pickDate;
+      if(!exactOnce&&!startMonth)return t.pickMonth;
     }
-    if(target>=2&&frequency==='monthly'&&!unlimited){const months=Number(durationMonths);if(!Number.isInteger(months)||months<1)return 'Inserisci una durata di almeno un mese oppure scegli senza scadenza.'}
+    if(target>=2&&frequency==='monthly'&&!unlimited){const months=Number(durationMonths);if(!Number.isInteger(months)||months<1)return t.enterDuration}
     return '';
   }
   function next(){
@@ -116,65 +114,62 @@ function WizardForm({expense,buckets}:{expense?:ManagedPlannedExpense;buckets:Bu
       durationMonths:frequency==='monthly'&&!unlimited?Number(durationMonths):null,
     });
   }
-  const dueLabel=useMemo(()=>{
-    if(dueRule==='exact')return recurring?`Il giorno ${dueDay||'—'}`:new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long'}).format(new Date(`${dueDate}T12:00:00`));
-    return dueRules.find(rule=>rule.value===dueRule)?.label??'Nel mese';
-  },[dueDate,dueDay,dueRule,recurring]);
+  const dueLabel=dueRule!=='exact'?t.dueRule[dueRule]:recurring?t.onDay(dueDay||'—'):dayAndMonth.format(new Date(`${dueDate}T12:00:00`));
   const finalMonth=frequency==='monthly'&&!unlimited&&Number(durationMonths)>0?formatMonth(shiftMonth(startMonth,Number(durationMonths)-1)):null;
 
   return <div className="flow wizard">
     <header className="flow-header">
-      {step===0?<BackLink to={exitTo} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>:<button type="button" className="ib" onClick={()=>{setStep(step-1);setError('')}} aria-label="Passo precedente"><ChevronLeft aria-hidden="true"/></button>}
-      <span className="cap"><Facts items={[editing?'Modifica spesa':'Nuova spesa',`${step+1} di 3`]}/></span>
-      <BackLink to={exitTo} label="Annulla"><X aria-hidden="true"/></BackLink>
+      {step===0?<BackLink to={exitTo} label={common.back}><ChevronLeft aria-hidden="true"/></BackLink>:<button type="button" className="ib" onClick={()=>{setStep(step-1);setError('')}} aria-label={t.previousStep}><ChevronLeft aria-hidden="true"/></button>}
+      <span className="cap"><Facts items={[editing?t.editExpense:common.newExpense,t.stepOf(step+1)]}/></span>
+      <BackLink to={exitTo} label={common.cancel}><X aria-hidden="true"/></BackLink>
     </header>
     <div className="steps" aria-hidden="true">{[0,1,2].map(index=><span key={index} className={index<=step?'on':''}/>)}</div>
-    {step>0&&<div className="chip-row summary-chips"><span className="chip static">{name}</span><span className="chip static">{categoryLabels[category]}</span>{bucket&&<span className="chip static"><i className="dot" style={{background:bucket.color}}/>{bucket.name}</span>}</div>}
-    <h1 className="wizard-title">{titles[step]}</h1>
+    {step>0&&<div className="chip-row summary-chips"><span className="chip static">{name}</span><span className="chip static">{labels.category[category]}</span>{bucket&&<span className="chip static"><i className="dot" style={{background:bucket.color}}/>{bucket.name}</span>}</div>}
+    <h1 className="wizard-title">{t.steps[step]}</h1>
 
     {step===0&&<>
-      <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>{setName(event.currentTarget.value);setError('')}} placeholder="Es. Bolletta gas" maxLength={80} aria-label="Nome della spesa" autoFocus enterKeyHint="next"/></span></label>
-      <div className="field"><span className="cap">Tipo</span><div className="tile-grid two">{categories.map(value=><button type="button" key={value} className={`option-tile${category===value?' on':''}`} aria-pressed={category===value} onClick={()=>chooseCategory(value)}>{categoryLabels[value]}</button>)}</div></div>
-      <div className="field"><span className="cap">Addebitata su</span>{buckets.length?<div className="chip-row">{buckets.map(item=><button type="button" key={item.id} className="chip" aria-pressed={bucketId===item.id} onClick={()=>{setBucketId(item.id);setError('')}}><i className="dot" style={{background:item.color}}/>{item.name}</button>)}</div>:<p className="note">Crea prima un bucket per registrare la spesa.</p>}</div>
+      <label className="field"><span className="cap">{common.name}</span><span className="input on-surface"><input value={name} onChange={event=>{setName(event.currentTarget.value);setError('')}} placeholder={t.nameExample} maxLength={80} aria-label={t.expenseName} autoFocus enterKeyHint="next"/></span></label>
+      <div className="field"><span className="cap">{common.type}</span><div className="tile-grid two">{categories.map(value=><button type="button" key={value} className={`option-tile${category===value?' on':''}`} aria-pressed={category===value} onClick={()=>chooseCategory(value)}>{labels.category[value]}</button>)}</div></div>
+      <div className="field"><span className="cap">{t.chargedTo}</span>{buckets.length?<div className="chip-row">{buckets.map(item=><button type="button" key={item.id} className="chip" aria-pressed={bucketId===item.id} onClick={()=>{setBucketId(item.id);setError('')}}><i className="dot" style={{background:item.color}}/>{item.name}</button>)}</div>:<p className="note">{t.bucketFirst}</p>}</div>
     </>}
 
     {step===1&&<>
-      <div className="pills" role="group" aria-label="Tipo di importo"><button type="button" aria-pressed={amountMode==='fixed'} onClick={()=>setAmountMode('fixed')}>Importo fisso</button><button type="button" aria-pressed={amountMode==='estimated'} onClick={()=>setAmountMode('estimated')}>Stimato</button></div>
-      <label className="tile wizard-amount"><span className="cap">{amountMode==='fixed'?'Importo per occorrenza':'Stima per occorrenza'}</span><span className="wizard-amount-input mono"><span className="mu">€</span><input inputMode="decimal" placeholder="0,00" value={amount} onChange={event=>{setAmount(sanitizeDecimalInput(event.currentTarget.value));setError('')}} aria-label={amountMode==='fixed'?'Importo fisso':'Importo stimato'}/></span></label>
-      <div className="field"><span className="cap">Frequenza</span><div className="tile-grid three">{frequencies.map(item=><button type="button" key={item.value} className={`option-tile${frequency===item.value?' on':''}`} aria-pressed={frequency===item.value} onClick={()=>{setFrequency(item.value);setError('')}}>{item.label}<span className="mono mu">{item.hint}</span></button>)}</div></div>
+      <div className="pills" role="group" aria-label={t.amountType}><button type="button" aria-pressed={amountMode==='fixed'} onClick={()=>setAmountMode('fixed')}>{common.fixedAmount}</button><button type="button" aria-pressed={amountMode==='estimated'} onClick={()=>setAmountMode('estimated')}>{t.estimatedShort}</button></div>
+      <label className="tile wizard-amount"><span className="cap">{amountMode==='fixed'?t.amountEach:t.estimateEach}</span><span className="wizard-amount-input mono"><span className="mu">€</span><input inputMode="decimal" placeholder={shownDecimal('0,00')} value={shownDecimal(amount)} onChange={event=>{setAmount(sanitizeDecimalInput(event.currentTarget.value));setError('')}} aria-label={amountMode==='fixed'?common.fixedAmount:common.estimatedAmount}/></span></label>
+      <div className="field"><span className="cap">{common.frequency}</span><div className="tile-grid three">{frequencies.map(item=><button type="button" key={item} className={`option-tile${frequency===item?' on':''}`} aria-pressed={frequency===item} onClick={()=>{setFrequency(item);setError('')}}>{labels.frequency[item]}<span className="mono mu">{t.frequencyHint[item]}</span></button>)}</div></div>
       <div className="tile-grid two">
-        <button type="button" className="option-tile left" onClick={()=>setSheet('due')}><span className="cap">Scadenza</span>{dueLabel}</button>
-        {!exactOnce&&<button type="button" className="option-tile left" onClick={()=>setSheet('month')}><span className="cap">{recurring?'Dal mese':'Mese previsto'}</span>{formatMonth(startMonth)}</button>}
+        <button type="button" className="option-tile left" onClick={()=>setSheet('due')}><span className="cap">{common.due}</span>{dueLabel}</button>
+        {!exactOnce&&<button type="button" className="option-tile left" onClick={()=>setSheet('month')}><span className="cap">{recurring?t.fromMonth:t.plannedMonth}</span>{formatMonth(startMonth)}</button>}
       </div>
     </>}
 
     {step===2&&<>
-      <label className="field"><span className="cap">Descrizione (facoltativa)</span><span className="input on-surface"><textarea value={description} onChange={event=>setDescription(event.currentTarget.value)} placeholder="Es. Accesso mensile alla palestra" maxLength={300} aria-label="Descrizione"/></span></label>
-      {frequency==='monthly'&&<div className="field"><span className="cap">Durata</span><div className="pills" role="group" aria-label="Durata"><button type="button" aria-pressed={unlimited} onClick={()=>setUnlimited(true)}>Senza scadenza</button><button type="button" aria-pressed={!unlimited} onClick={()=>setUnlimited(false)}>Numero di mesi</button></div>{!unlimited&&<span className="input on-surface"><input type="number" min="1" step="1" inputMode="numeric" value={durationMonths} onChange={event=>{setDurationMonths(event.currentTarget.value);setError('')}} placeholder="Es. 12" aria-label="Numero di mesi"/></span>}{finalMonth&&<small className="mu">Ultima occorrenza: <strong>{finalMonth}</strong></small>}</div>}
+      <label className="field"><span className="cap">{t.descriptionOptional}</span><span className="input on-surface"><textarea value={description} onChange={event=>setDescription(event.currentTarget.value)} placeholder={t.descriptionExample} maxLength={300} aria-label={common.description}/></span></label>
+      {frequency==='monthly'&&<div className="field"><span className="cap">{t.duration}</span><div className="pills" role="group" aria-label={t.duration}><button type="button" aria-pressed={unlimited} onClick={()=>setUnlimited(true)}>{t.noEnd}</button><button type="button" aria-pressed={!unlimited} onClick={()=>setUnlimited(false)}>{t.monthCount}</button></div>{!unlimited&&<span className="input on-surface"><input type="number" min="1" step="1" inputMode="numeric" value={durationMonths} onChange={event=>{setDurationMonths(event.currentTarget.value);setError('')}} placeholder={t.countExample} aria-label={t.monthCount}/></span>}{finalMonth&&<small className="mu">{t.lastTime} <strong>{finalMonth}</strong></small>}</div>}
       <section className="tile wizard-review">
-        <span className="cap">Riepilogo</span>
-        <p className="row-between"><strong>{name}</strong><span>{categoryLabels[category]}</span></p>
-        <p className="row-between mono"><span>{amountMode==='fixed'?'Fisso':'Stimato'} €{amount||'0'}</span><span>{frequencies.find(item=>item.value===frequency)?.label}</span></p>
-        <p className="mu"><Facts items={[bucket?.name,dueLabel,!exactOnce&&`da ${formatMonth(startMonth).toLowerCase()}`]}/></p>
-        {amountMode==='estimated'&&<p className="note">La stima è un riferimento: ogni addebito reale potrà avere un importo diverso.</p>}
+        <span className="cap">{t.review}</span>
+        <p className="row-between"><strong>{name}</strong><span>{labels.category[category]}</span></p>
+        <p className="row-between mono"><span>{amountMode==='fixed'?t.fixedOf(`€${shownDecimal(amount||'0')}`):t.estimatedOf(`€${shownDecimal(amount||'0')}`)}</span><span>{labels.frequency[frequency]}</span></p>
+        <p className="mu"><Facts items={[bucket?.name,dueLabel,!exactOnce&&t.since(monthYearInText(startMonth))]}/></p>
+        {amountMode==='estimated'&&<p className="note">{t.estimateHint}</p>}
       </section>
     </>}
 
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
-      <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?'Salvataggio…':step<2?'Continua':editing?'Salva modifiche':'Crea spesa'}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
+      <button type="button" className="btn with-arrow" onClick={next} disabled={mutation.isPending||!buckets.length}>{mutation.isPending?common.saving:step<2?common.continue:editing?common.saveChanges:t.createExpense}<span className="btn-arrow" aria-hidden="true"><ArrowRight/></span></button>
     </div>
 
-    {sheet==='due'&&<Modal title="Scadenza" onClose={()=>setSheet(null)}><div className="stack">
-      <div className="sheet-list">{dueRules.map(rule=><button type="button" key={rule.value} className="sheet-option" aria-pressed={dueRule===rule.value} onClick={()=>setDueRule(rule.value)}><span>{rule.label}<small>{rule.hint}</small></span></button>)}</div>
-      {dueRule==='exact'&&recurring&&<label>Giorno del mese<input type="number" min="1" max="31" inputMode="numeric" value={dueDay} onChange={event=>setDueDay(event.currentTarget.value)}/></label>}
+    {sheet==='due'&&<Modal title={common.due} onClose={()=>setSheet(null)}><div className="stack">
+      <div className="sheet-list">{dueRules.map(rule=><button type="button" key={rule} className="sheet-option" aria-pressed={dueRule===rule} onClick={()=>setDueRule(rule)}><span>{t.dueRule[rule]}<small>{t.dueRuleHint[rule]}</small></span></button>)}</div>
+      {dueRule==='exact'&&recurring&&<label>{t.dayOfMonth}<input type="number" min="1" max="31" inputMode="numeric" value={dueDay} onChange={event=>setDueDay(event.currentTarget.value)}/></label>}
       {dueRule==='exact'&&!recurring&&<Calendar value={dueDate} onChange={value=>{setDueDate(value);setStartMonth(value.slice(0,7))}}/>}
-      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)}>Fatto</button></div>
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)}>{common.done}</button></div>
     </div></Modal>}
-    {sheet==='month'&&<Modal title={recurring?'Dal mese':'Mese previsto'} onClose={()=>setSheet(null)}><div className="stack">
+    {sheet==='month'&&<Modal title={recurring?t.fromMonth:t.plannedMonth} onClose={()=>setSheet(null)}><div className="stack">
       <MonthPicker value={startMonth} onChange={setStartMonth}/>
-      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>Fatto</button></div>
+      <div className="flow-foot"><button type="button" className="primary" onClick={()=>setSheet(null)} disabled={!startMonth}>{common.done}</button></div>
     </div></Modal>}
   </div>;
 }

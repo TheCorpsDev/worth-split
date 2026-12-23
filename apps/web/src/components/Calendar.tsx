@@ -2,8 +2,8 @@ import { useRef,useState,type KeyboardEvent } from 'react';
 import { ChevronDown,ChevronLeft,ChevronRight } from 'lucide-react';
 import { addDays,formatLongDay,monthGrid,todayDay } from '../lib/calendar';
 import { formatMonth,shiftMonth,shortMonth } from '../lib/planned';
+import { components as t } from '../i18n/components';
 
-const weekdays=['lu','ma','me','gi','ve','sa','do'];
 const arrows:Record<string,number>={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
 
 /** Year and its twelve months. Values are YYYY-MM. */
@@ -12,9 +12,9 @@ export function MonthPicker({value,min,onChange}:{value:string;min?:string;onCha
   const months=Array.from({length:12},(_,index)=>`${year}-${String(index+1).padStart(2,'0')}`);
   return <div className="calendar">
     <div className="calendar-head">
-      <button type="button" className="ib" onClick={()=>setYear(year-1)} disabled={Boolean(min&&`${year}-01`<=min)} aria-label="Anno precedente"><ChevronLeft aria-hidden="true"/></button>
+      <button type="button" className="ib" onClick={()=>setYear(year-1)} disabled={Boolean(min&&`${year}-01`<=min)} aria-label={t.previousYear}><ChevronLeft aria-hidden="true"/></button>
       <strong aria-live="polite">{year}</strong>
-      <button type="button" className="ib" onClick={()=>setYear(year+1)} aria-label="Anno successivo"><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="ib" onClick={()=>setYear(year+1)} aria-label={t.nextYear}><ChevronRight aria-hidden="true"/></button>
     </div>
     <div className="calendar-months">{months.map(month=><button type="button" key={month} aria-label={formatMonth(month)} aria-pressed={month===value} className={month===todayDay().slice(0,7)?'today':undefined} disabled={Boolean(min&&month<min)} onClick={()=>onChange(month)}>{shortMonth(month)}</button>)}</div>
   </div>;
@@ -48,11 +48,11 @@ export function Calendar({value,min,onChange}:{value:string;min?:string;onChange
   if(choosingMonth)return <MonthPicker value={month} min={min?.slice(0,7)} onChange={show}/>;
   return <div className="calendar">
     <div className="calendar-head">
-      <button type="button" className="ib" onClick={()=>setMonth(shiftMonth(month,-1))} disabled={Boolean(min&&month<=min.slice(0,7))} aria-label="Mese precedente"><ChevronLeft aria-hidden="true"/></button>
-      <button type="button" className="calendar-title" onClick={()=>setChoosingMonth(true)} aria-label={`${formatMonth(month)}, scegli mese e anno`}>{formatMonth(month)}<ChevronDown aria-hidden="true"/></button>
-      <button type="button" className="ib" onClick={()=>setMonth(shiftMonth(month,1))} aria-label="Mese successivo"><ChevronRight aria-hidden="true"/></button>
+      <button type="button" className="ib" onClick={()=>setMonth(shiftMonth(month,-1))} disabled={Boolean(min&&month<=min.slice(0,7))} aria-label={t.previousMonth}><ChevronLeft aria-hidden="true"/></button>
+      <button type="button" className="calendar-title" onClick={()=>setChoosingMonth(true)} aria-label={t.pickMonthAndYear(formatMonth(month))}>{formatMonth(month)}<ChevronDown aria-hidden="true"/></button>
+      <button type="button" className="ib" onClick={()=>setMonth(shiftMonth(month,1))} aria-label={t.nextMonth}><ChevronRight aria-hidden="true"/></button>
     </div>
-    <div className="calendar-grid" aria-hidden="true">{weekdays.map(day=><span className="cap" key={day}>{day}</span>)}</div>
+    <div className="calendar-grid" aria-hidden="true">{t.weekdays.map(day=><span className="cap" key={day}>{day}</span>)}</div>
     <div className="calendar-grid days" ref={grid} role="group" aria-label={formatMonth(month)} onKeyDown={move}>{days.map((day,index)=>day
       ?<button type="button" key={day} data-day={day} tabIndex={day===reachable?0:-1} data-auto-focus={day===reachable||undefined} aria-label={formatLongDay(day)} aria-pressed={day===value} aria-current={day===today?'date':undefined} className={day===today?'today':undefined} disabled={!allowed(day)} onClick={()=>onChange(day)}>{Number(day.slice(8))}</button>
       :<span key={`empty-${index}`}/>)}</div>
