@@ -35,7 +35,7 @@ async function readSnapshot(client:PoolClient,userId:string){
     const buckets=await client.query(
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
               monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
-              institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",withdrawal_protected AS "withdrawalProtected",
+              institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",withdrawal_protected AS "withdrawalProtected",value_tracking AS "valueTracking",
               CASE WHEN update_reminder_months IS NULL THEN NULL
                 ELSE json_build_object('everyMonths',update_reminder_months,'startOn',to_char(update_reminder_start_on,'YYYY-MM-DD')) END AS "updateReminder",
               balance_confirmed_at AS "balanceConfirmedAt",
@@ -96,13 +96,29 @@ async function readSnapshot(client:PoolClient,userId:string){
        ORDER BY institution`,
       [userId],
     );
+    const bucketValuations=await client.query(
+      `SELECT v.bucket_id AS "bucketLegacyId",to_char(v.valued_on,'YYYY-MM-DD') AS "valuedOn",v.value_cents::text AS "valueCents",
+              v.balance_cents::text AS "balanceCents",v.valued_at AS "valuedAt"
+       FROM bucket_valuations v WHERE v.user_id=$1 ORDER BY v.valued_on,v.valued_at,v.bucket_id`,
+      [userId],
+    );
+    const bucketHoldings=await client.query(
+      `SELECT h.bucket_id AS "bucketLegacyId",h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",h.last_purchase_cents::text AS "lastPurchaseCents",h.cashback_cents::text AS "cashbackCents",h.created_at AS "createdAt"
+       FROM bucket_holdings h WHERE h.user_id=$1 ORDER BY h.created_at,h.bucket_id,h.isin`,
+      [userId],
+    );
+    const holdingMovements=await client.query(
+      `SELECT m.bucket_id AS "bucketLegacyId",m.kind,m.isin,m.name,trim_scale(m.quantity)::text AS quantity,m.amount_cents::text AS "amountCents",trim_scale(m.price_eur)::text AS "priceEur",m.created_at AS "createdAt"
+       FROM holding_movements m WHERE m.user_id=$1 ORDER BY m.created_at,m.bucket_id,m.isin,m.id`,
+      [userId],
+    );
     const settings=await client.query(
       `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",notify_balance_reminder AS "notifyBalanceReminder",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
     await client.query('COMMIT');
-    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings};
+    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,holdingMovements,settings};
   }catch(error){
     await client.query('ROLLBACK');
     throw error;
@@ -131,7 +147,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   app.get('/api/backup/export',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>exclusive(request.userId,reply,async()=>{
     const query=exportQuery.parse(request.query??{});
     const client=await pool.connect();
-    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
+    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,holdingMovements,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
@@ -147,6 +163,9 @@ export function registerBackupRoutes(app:FastifyInstance):void{
       plannedExpensePayments:plannedExpensePayments.rows,
       plannedExpenseEstimatedTotalVisibility:plannedExpenseEstimatedTotalVisibility.rows,
       institutionChecks:institutionChecks.rows,
+      bucketValuations:bucketValuations.rows,
+      bucketHoldings:bucketHoldings.rows,
+      holdingMovements:holdingMovements.rows,
       settings:userSettings,
     };
     // Serialized once: the same text is measured for the log and sent.
@@ -217,9 +236,9 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         const userId=request.userId;
 
         await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
            SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
            FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
           backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
             type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
@@ -230,7 +249,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
             institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,
             update_reminder_months:bucket.updateReminder?.everyMonths??null,update_reminder_start_on:bucket.updateReminder?.startOn??null,balance_confirmed_at:bucket.balanceConfirmedAt,
             goal_target_cents:bucket.goalTargetCents,goal_date:bucket.goalDate,
-            withdrawal_protected:bucket.withdrawalProtected,
+            withdrawal_protected:bucket.withdrawalProtected,value_tracking:bucket.valueTracking,
             archived_at:bucket.archivedAt,created_at:bucket.createdAt,updated_at:bucket.updatedAt})));
 
         await insertRows(client,`INSERT INTO operations(id,user_id,kind,note,idempotency_key,occurred_at,created_at)
@@ -300,6 +319,24 @@ export function registerBackupRoutes(app:FastifyInstance):void{
            FROM jsonb_populate_recordset(NULL::institution_checks,$1::jsonb)`,
           backup.institutionChecks.map(check=>({user_id:userId,institution:check.institution,
             actual_balance_cents:check.actualBalanceCents,checked_at:check.checkedAt})));
+
+        await insertRows(client,`INSERT INTO bucket_valuations(bucket_id,user_id,valued_on,value_cents,balance_cents,valued_at)
+           SELECT bucket_id,user_id,valued_on,value_cents,balance_cents,valued_at
+           FROM jsonb_populate_recordset(NULL::bucket_valuations,$1::jsonb)`,
+          backup.bucketValuations.map(valuation=>({bucket_id:bucketIds.get(valuation.bucketLegacyId),user_id:userId,valued_on:valuation.valuedOn,
+            value_cents:valuation.valueCents,balance_cents:valuation.balanceCents,valued_at:valuation.valuedAt})));
+
+        await insertRows(client,`INSERT INTO bucket_holdings(bucket_id,user_id,isin,name,quantity,cost_cents,last_purchase_cents,cashback_cents,created_at)
+           SELECT bucket_id,user_id,isin,name,quantity,cost_cents,last_purchase_cents,cashback_cents,created_at
+           FROM jsonb_populate_recordset(NULL::bucket_holdings,$1::jsonb)`,
+          backup.bucketHoldings.map(holding=>({bucket_id:bucketIds.get(holding.bucketLegacyId),user_id:userId,isin:holding.isin,name:holding.name,
+            quantity:holding.quantity,cost_cents:holding.costCents,last_purchase_cents:holding.lastPurchaseCents,cashback_cents:holding.cashbackCents,created_at:holding.createdAt})));
+
+        await insertRows(client,`INSERT INTO holding_movements(bucket_id,user_id,kind,isin,name,quantity,amount_cents,price_eur,created_at)
+           SELECT bucket_id,user_id,kind,isin,name,quantity,amount_cents,price_eur,created_at
+           FROM jsonb_populate_recordset(NULL::holding_movements,$1::jsonb)`,
+          backup.holdingMovements.map(movement=>({bucket_id:bucketIds.get(movement.bucketLegacyId),user_id:userId,kind:movement.kind,isin:movement.isin,name:movement.name,
+            quantity:movement.quantity,amount_cents:movement.amountCents,price_eur:movement.priceEur,created_at:movement.createdAt})));
 
         const settings=backup.settings;
         await client.query(

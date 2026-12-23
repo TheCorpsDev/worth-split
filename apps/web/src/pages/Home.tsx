@@ -13,6 +13,7 @@ import { Avatar } from '../components/Avatar';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Bucket,CurrentUser,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
+import { MarketTileLine } from '../components/MarketValue';
 import { GoalProgress } from '../components/GoalProgress';
 import { hasGoal } from '../lib/goal';
 import { SortableGrid } from '../components/SortableGrid';
@@ -91,7 +92,7 @@ export function Home(){
         return {id:bucket.id,name:bucket.name,to:`/bucket/${bucket.id}`,className:`bucket-tile${bucket.includeInTotal?'':' excluded'}`,label:`Apri ${bucket.name}${needsUpdate(bucket)?', saldo da controllare':''}`,content:<>
           <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="bucket-tile-meta">{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}<span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
-          {hasGoal(bucket)&&BigInt(bucket.plannedExpenseCents??'0')===0n?<GoalProgress bucket={bucket} hidden={hidden} variant="tile"/>:<PlannedCommitment bucket={bucket} hidden={hidden}/>}
+          {hasGoal(bucket)&&BigInt(bucket.plannedExpenseCents??'0')===0n?<GoalProgress bucket={bucket} hidden={hidden} variant="tile"/>:bucket.marketValue&&BigInt(bucket.plannedExpenseCents??'0')===0n?<MarketTileLine bucket={bucket} hidden={hidden}/>:<PlannedCommitment bucket={bucket} hidden={hidden}/>}
           {needsUpdate(bucket)&&<span className="bucket-due-dot" title="Saldo da controllare" aria-hidden="true"/>}
         </>};
       })}/>;

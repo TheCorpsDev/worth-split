@@ -97,7 +97,7 @@ function ExpenseRow({expense,hidden,onDetails,payTo}:{expense:PlannedExpense;hid
   const excluded=!expense.includedInEstimatedTotal;
   const actual=BigInt(expense.actualAmountCents);
   const shown=completed?actual:pendingAmount(expense);
-  const partial=!completed&&!fixed&&actual>0n;
+  const partial=!completed&&actual>0n;
   return <article className={`ex${completed?' is-completed':''}${excluded?' is-excluded':''}`} style={{'--stripe':expense.bucketColor??'var(--ink)'} as CSSProperties}>
     <button type="button" className="ex-main" onClick={onDetails} aria-label={`Dettagli ${expense.name}`}>
       <i className="ex-stripe" aria-hidden="true"/>

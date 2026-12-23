@@ -7,6 +7,8 @@ import type { Config } from './config.js';
 import { registerAuth } from './auth.js';
 import { registerBucketRoutes } from './routes/buckets.js';
 import { registerInstitutionRoutes } from './routes/institutions.js';
+import { registerValuationRoutes } from './routes/valuations.js';
+import { registerHoldingRoutes } from './routes/holdings.js';
 import { registerOperationRoutes } from './routes/operations.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -22,6 +24,7 @@ import { createMailer } from './services/mailer.js';
 import { setEmailBrandOrigin } from './services/passwordLinks.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { startReminderJob } from './services/reminderJob.js';
+import { startPriceJob } from './services/priceJob.js';
 
 // Fastify accepts a hop count at runtime but its typings do not, so a hop
 // count is expressed as the equivalent proxy-addr trust function.
@@ -53,15 +56,18 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
   registerAuth(app, config, mailer);
   registerBucketRoutes(app);
   registerInstitutionRoutes(app);
+  registerValuationRoutes(app);
+  registerHoldingRoutes(app);
   registerOperationRoutes(app);
   registerTemplateRoutes(app);
   registerSettingsRoutes(app);
   registerNotificationRoutes(app, mailer);
-  // Only the real server runs the periodic job; tests build the app without it.
+  // Only the real server runs the periodic jobs; tests build the app without it.
   if (options.reminders) {
     let stop = () => {};
-    app.addHook('onReady', async () => { stop = startReminderJob({ db: pool, mailer, log: app.log, appOrigin: config.APP_ORIGIN }); });
-    app.addHook('onClose', async () => { stop(); });
+    let stopPrices = () => {};
+    app.addHook('onReady', async () => { stop = startReminderJob({ db: pool, mailer, log: app.log, appOrigin: config.APP_ORIGIN }); stopPrices = startPriceJob({ db: pool, log: app.log }); });
+    app.addHook('onClose', async () => { stop(); stopPrices(); });
   }
   registerBackupRoutes(app);
   registerProfileRoutes(app, mailer);

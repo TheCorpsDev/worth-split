@@ -30,13 +30,15 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
   const qc=useQueryClient();
   const goBack=useGoBack(`/previsioni?mese=${month}`);
   const fixed=expense.amountMode==='fixed';
-  const [amount,setAmount]=useState(fixed?centsToInput(expense.amountCents):'');
   const [note,setNote]=useState('');
   const [error,setError]=useState('');
   const paymentKey=useRef(newKey());
   const alreadyPaid=BigInt(expense.actualAmountCents);
   const planned=BigInt(expense.amountCents);
   const residual=pendingAmount(expense);
+  // A fixed expense that was reopened: what is left is no longer its whole amount.
+  const partial=!fixed||alreadyPaid>0n;
+  const [amount,setAmount]=useState(fixed&&residual>0n?centsToInput(residual.toString()):'');
   const done=()=>{if(onDone)onDone();else goBack()};
   const mutation=useMutation({
     mutationFn:({amountCents,idempotencyKey}:{amountCents:string;idempotencyKey:string})=>api(`/planned-expenses/${expense.id}/payments`,{method:'POST',body:JSON.stringify({month,amountCents,complete:fixed,idempotencyKey,...(note.trim()?{note:note.trim()}:{})})}),
@@ -74,21 +76,21 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
     <FlowHeader to={`/previsioni?mese=${month}`} kind="close" title={<span className="cap"><Facts items={[fixed?'Fissa':'Stimata',frequencyLabel(expense.frequency)]}/></span>}/>
     <section className="tile payment-card">
       <div className="row-between"><h1>{expense.name}</h1><span className="payment-bucket"><i className="dot" style={{background:expense.bucketColor??'var(--ink)'}}/>{expense.bucketName}</span></div>
-      {fixed
+      {!partial
         ?<div className="row-between mono payment-meta"><span className="mu">Importo fisso</span><span>{formatEuro(planned,hidden)}</span></div>
-        :<><div className="split-bar" aria-hidden="true"><span className="paid" style={{flex:paidShare}}/><span style={{flex:100-paidShare}}/></div><div className="row-between mono payment-meta"><span className="pos">● {formatEuro(alreadyPaid,hidden)} registrati</span><span className="mu">stima {formatEuro(planned,hidden)}</span></div></>}
+        :<><div className="split-bar" aria-hidden="true">{paidShare>0&&<span className="paid" style={{flex:paidShare}}/>}{paidShare<100&&<span style={{flex:100-paidShare}}/>}</div><div className="row-between mono payment-meta"><span className="pos">● {formatEuro(alreadyPaid,hidden)} registrati</span><span className="mu">{fixed?'importo':'stima'} {formatEuro(planned,hidden)}</span></div></>}
     </section>
     <div className="payment-amount"><div className="cap center">Addebito</div><AmountEntry label={fixed?'Importo da addebitare':'Importo reale'} value={amount} onChange={change} autoFocus/></div>
-    <div className="chip-center">{fixed
+    <div className="chip-center">{!partial
       ?<button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>Importo fisso {formatEuroCompact(planned,hidden)}</button>
-      :<><button type="button" className="chip mono" aria-pressed={cents===residual&&residual>0n} onClick={()=>change(centsToInput(residual.toString()))} disabled={residual<=0n}>Residuo {formatEuroCompact(residual,hidden)}</button><button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>Stima {formatEuroCompact(planned,hidden)}</button></>}</div>
+      :<><button type="button" className="chip mono" aria-pressed={cents===residual&&residual>0n} onClick={()=>change(centsToInput(residual.toString()))} disabled={residual<=0n}>Residuo {formatEuroCompact(residual,hidden)}</button><button type="button" className="chip mono" aria-pressed={cents===planned} onClick={()=>change(centsToInput(planned.toString()))}>{fixed?'Importo fisso':'Stima'} {formatEuroCompact(planned,hidden)}</button></>}</div>
     <label className="pill-input"><PencilLine aria-hidden="true"/><input placeholder="Nota (facoltativa)" aria-label="Nota" value={note} maxLength={300} onChange={event=>{paymentKey.current=newKey();setNote(event.currentTarget.value)}}/></label>
     <Keypad value={amount} onChange={change} disabled={busy}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
       <button className="btn" disabled={busy}>{mutation.isPending?'Registrazione…':label}</button>
-      {!fixed&&alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?'Chiusura…':'Chiudi senza nuovo addebito'}</button>}
+      {alreadyPaid>0n&&<button type="button" className="btn outline" onClick={()=>completeWithoutPayment.mutate()} disabled={busy}>{completeWithoutPayment.isPending?'Chiusura…':'Chiudi senza nuovo addebito'}</button>}
     </div>
   </form>;
 }

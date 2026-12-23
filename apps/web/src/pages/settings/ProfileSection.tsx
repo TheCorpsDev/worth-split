@@ -57,6 +57,7 @@ export function ProfilePage({user}:{user:CurrentUser}){
         firstName,lastName,gender,
       })});
       qc.setQueryData(['me'],result);
+      void qc.invalidateQueries({queryKey:['admin-users']});
       setMessage(null);setSaved(true);
     }catch{setMessage({text:'Aggiornamento del profilo non riuscito.',error:true})}finally{setBusy(false)}
   }

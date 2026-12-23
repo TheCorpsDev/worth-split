@@ -77,15 +77,21 @@ describe('admin account management',()=>{
       .mockResolvedValueOnce({rows:[]})
       .mockResolvedValueOnce({rows:[]})
       .mockResolvedValueOnce({rows:[]})
+      .mockResolvedValueOnce({rows:[]})
+      .mockResolvedValueOnce({rows:[]})
+      .mockResolvedValueOnce({rows:[]})
       .mockResolvedValueOnce({rows:[{id:createdUser.id}],rowCount:1})
       .mockResolvedValueOnce({rows:[]});
 
     const response=await app.inject({method:'DELETE',url:`/api/admin/users/${createdUser.id}`});
 
     expect(response.statusCode).toBe(204);
-    expect(clientQueryMock.mock.calls.slice(2,10)).toEqual([
+    expect(clientQueryMock.mock.calls.slice(2,13)).toEqual([
       ['SELECT id FROM buckets WHERE user_id=$1 ORDER BY id FOR UPDATE',[createdUser.id]],
       ['DELETE FROM institution_checks WHERE user_id=$1',[createdUser.id]],
+      ['DELETE FROM bucket_holdings WHERE user_id=$1',[createdUser.id]],
+      ['DELETE FROM holding_movements WHERE user_id=$1',[createdUser.id]],
+      ['DELETE FROM bucket_valuations WHERE user_id=$1',[createdUser.id]],
       ['DELETE FROM planned_expense_payments WHERE user_id=$1',[createdUser.id]],
       ['DELETE FROM planned_expense_occurrences WHERE user_id=$1',[createdUser.id]],
       ['DELETE FROM planned_expenses WHERE user_id=$1',[createdUser.id]],
@@ -93,8 +99,8 @@ describe('admin account management',()=>{
       ['DELETE FROM operations WHERE user_id=$1',[createdUser.id]],
       ['DELETE FROM buckets WHERE user_id=$1',[createdUser.id]],
     ]);
-    expect(String(clientQueryMock.mock.calls[10]?.[0])).toContain("DELETE FROM users WHERE id=$1 AND role='user' AND is_active=false");
-    expect(clientQueryMock.mock.calls[11]).toEqual(['COMMIT']);
+    expect(String(clientQueryMock.mock.calls[13]?.[0])).toContain("DELETE FROM users WHERE id=$1 AND role='user' AND is_active=false");
+    expect(clientQueryMock.mock.calls[14]).toEqual(['COMMIT']);
     await app.close();
   });
 

@@ -12,7 +12,9 @@ import { BrandMark } from '../components/BrandMark';
 function loginErrorMessage(caught:unknown){
   if(caught instanceof ApiError&&caught.code==='ACCOUNT_DISABLED')return 'Questo account è stato disattivato. Contatta l’amministratore.';
   if(caught instanceof ApiError&&caught.status===429)return 'Troppi tentativi di accesso. Riprova tra qualche minuto.';
-  return 'Email o password non corretti.';
+  // Only a refusal is about the credentials: no network or a server error says nothing about them.
+  if(caught instanceof ApiError&&caught.status<500)return 'Email o password non corretti.';
+  return 'Impossibile accedere in questo momento. Controlla la connessione e riprova.';
 }
 
 export function Login(){

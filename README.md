@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/use-personal-c6f24e?style=flat-square&labelColor=0f0f10" alt="Personal use">
 </p>
 
-WorthSplit is a personal, mobile-first and installable web app that splits your net worth into **buckets** and keeps track of where every euro sits. It is not a budgeting app: it focuses on balances, moves between buckets and the expenses that are coming, with a clear overview on both phone and desktop.
+WorthSplit is a personal, mobile-first and installable web app that splits your net worth into **buckets** and keeps track of where every euro sits. It is not a budgeting app: it focuses on balances, moves between buckets, the expenses that are coming and what your investments are worth today, with a clear overview on both phone and desktop.
 
 > The app interface is in Italian, as the screenshots show.
 
@@ -31,6 +31,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - Net worth you can read at a glance, with its split across buckets.
 - Every move recorded in a history that is never rewritten.
 - This month's planned expenses set aside in advance, bucket by bucket.
+- Goals and investments followed next to the money you put in, without mixing the two.
 - Private data, synced across devices, with no analytics and no ads.
 
 ## Features
@@ -39,30 +40,55 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 
 - Net worth with its recent trend, the change this month and a composition bar.
 - Monthly summary: what is still due and what is left **after** it.
-- Bucket cards with balance, share of the total and a bar showing the part already committed to planned expenses, with what **remains** once they are paid.
+- Bucket cards with balance, share of the total and a bar showing the part already committed to planned expenses, with what **remains** once they are paid. Without expenses this month, the card shows how close the goal is or what the investment is worth.
+- Reminders for the buckets whose balance is due for an update.
 - Drag-and-drop bucket ordering, touch included.
 - On desktop: a grid view with quick transfer, latest operations and upcoming payments.
+
+### Buckets and goals
+
+- Seven types, each with its own icon and colour: spending, saving, **goal**, investment, pension fund, cash and other.
+- **Goals** with a target amount and, if you like, a date: the progress, what is still missing and how much to set aside each month.
+- **Bucket logo** (for example your bank's), with a colour suggested by the logo and a choice of background.
+- **Institutions**: note the bank, the type of product and a reference for each bucket. The Institutions page groups buckets by bank and compares their sum with the balance you read in the bank's app. If they differ, **Align** corrects the bucket you choose, only after you confirm.
+- **Protected** buckets: an extra confirmation before money leaves them, to avoid mistakes.
+- Buckets can be left out of the total net worth.
 
 ### Moving money
 
 - **Transfer** between two buckets with an on-screen keypad, 25%, 50% and All shortcuts, and both balances shown before and after.
-- **Distribute** an income across several buckets by fixed amounts or percentages, with the assigned share and the remainder updated live.
+- **Distribute** an income across several buckets by fixed amounts or percentages, with the assigned share and the remainder updated live. One tap assigns what is left, and you choose which bucket takes the odd cents.
 - Saved distribution **templates**, applied in one tap (for example "Salary" or "13th-month pay").
 - **Rebalance** buckets against the real bank balance: choose the order in which buckets absorb the difference and see, for each one, the balance before, after and the change.
 - From a bucket's detail page: add to, subtract from or set its balance directly.
+
+### Investments and pension funds
+
+- **Market value** next to the balance: what you paid in, what it is worth today, and the gain or loss in euros and percent. The balance stays the money you paid in, and it is the only figure that counts in your net worth.
+- **By hand**, for example for a pension fund: enter the value when you read it, and the chart compares it with what you paid in.
+- **Automatic**, for ETFs and shares: add them by ISIN and the value follows market prices, refreshed every 15 minutes on weekdays.
+- **Purchases** split across your securities by amount or percentage, with last time's split one tap away, and **cashback** counted as a gain.
+- A separate history of purchases, cashback and corrections, with shares and prices, filterable by security.
+- Prices come from free public sources, about 15 minutes late. If one is missing, the last known value stays, with its date.
 
 ### Planned expenses
 
 - Fixed or estimated amounts, recurring or one-off, grouped by category: subscriptions, instalments, one-off and other.
 - Monthly, bimonthly, quarterly, half-yearly and yearly frequencies, due at the start, middle or end of the month or on a given day.
-- Month-by-month view of what is open and what is already paid. For estimated expenses the amount **due** is always what remains, and what has already been charged stays visible.
+- Month-by-month view of what is open and what is already paid. The amount **due** is always what remains, and what has already been charged stays visible.
 - Partial payments, corrections and reopening an expense already closed.
 - An expense can be left out of the estimated total from a chosen month onwards.
 
 ### Operations and trends
 
-- Full history with filters by operation type and search, paginated on desktop.
-- Trends over 6 months, 1 year or the whole history, with each bucket's composition and change.
+- Full history with filters by operation type, month and bucket, plus search, paginated on desktop.
+- **CSV export** of what the filters show, or of every operation, ready for Excel in Italian format.
+- Trends over 6 months, 1 year or the whole history, with composition and change by **bucket, institution or type**.
+
+### Reminders
+
+- **E-mail notifications** you turn on or off one by one: no updates for 7 days, planned expenses about to fall due, buckets to update. They never contain amounts.
+- An **update schedule** for each bucket, from every month to once a year, with a reminder in the app as well.
 
 ### Settings
 
@@ -78,24 +104,38 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - The administrator creates accounts with name and role, either with an **e-mail invitation** (the user picks a password through a link valid for 7 days) or with a generated temporary password.
 - Editing user data, changing roles, resending the invitation or a password link, disabling and deleting users. The administrator never sees other users' financial data.
 - Forgotten password: a single-use e-mail link valid for one hour. An e-mail notice reports every password change or reset.
-- Passwords hashed with Argon2id, sessions in HttpOnly cookies and links stored only as SHA-256 digests.
+- Optional six-digit **PIN**, the same on all your devices: it covers the app when someone else picks up an unlocked phone or computer. It does not replace the password.
+- Passwords and PINs hashed with Argon2id, sessions in HttpOnly cookies and links stored only as SHA-256 digests.
 
 ### Installable app
 
 - PWA installable on iPhone and Android, with icon, launch screen and careful handling of safe areas (including the blur iOS 26 adds at the top).
 - The app shell stays available offline; financial data is always read from the server, never from a local copy.
+- A notice when a new version is ready, with one tap to update.
 
 ## Screenshots
 
 ### Phone
 
-| Home | Operations | Trends |
+| Home | Buckets | Bucket detail |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Operation history with filters"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Net worth trend over one year"> |
+| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home with net worth and this month's expenses"> | <img src="docs/media/screenshots/dark-home-bucket.webp" width="240" alt="Bucket cards with planned expenses, a goal and market values"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Bucket detail adding to the balance"> |
 
-| Transfer | Bucket detail | Settings |
+| Goal | Transfer | Operations |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Transfer between two buckets with balances before and after"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Bucket detail adding to the balance"> | <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Settings"> |
+| <img src="docs/media/screenshots/dark-obiettivo.webp" width="240" alt="Goal bucket with the progress towards a trip to Japan"> | <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Transfer between two buckets with balances before and after"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Operation history with filters"> |
+
+| Automatic value | Purchase | Securities history |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-valore.webp" width="240" alt="Market value of a bucket with ETFs priced automatically"> | <img src="docs/media/screenshots/dark-acquisto.webp" width="240" alt="Splitting a purchase across the securities"> | <img src="docs/media/screenshots/dark-movimenti-titoli.webp" width="240" alt="History of purchases and cashback of the securities"> |
+
+| Value by hand | Institutions | Trends |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-valore-manuale.webp" width="240" alt="Market value of a pension fund entered by hand, with its chart"> | <img src="docs/media/screenshots/dark-istituti.webp" width="240" alt="Buckets grouped by bank and compared with the bank balance"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Net worth trend over one year"> |
+
+| Settings | Notifications | App PIN |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Settings"> | <img src="docs/media/screenshots/dark-notifiche.webp" width="240" alt="E-mail notifications"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="PIN screen"> |
 
 | Light theme | Planned expenses (light) | Sign in |
 | :---: | :---: | :---: |
@@ -110,7 +150,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
   <img src="docs/media/screenshots/desktop-andamento.webp" width="49%" alt="Trends on desktop">
 </p>
 
-<sub>The screenshots show a demo account with fictitious data.</sub>
+<sub>The screenshots show a demo account with fictitious people, banks and amounts.</sub>
 
 ## Principles
 
@@ -118,7 +158,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - **A history you can trust.** Every correction becomes a new operation: history is never rewritten.
 - **Atomic operations.** Transfers, distributions and rebalances either complete in full or do not happen; the server recomputes everything and never trusts client previews.
 - **Mobile first.** A keypad for amounts, large touch targets, iPhone safe areas and dialogs designed around the on-screen keyboard.
-- **Self-contained.** No trackers, remote fonts, ads or external services needed to run it.
+- **Self-contained.** No trackers, remote fonts, ads or external services needed to run it. Automatic prices are optional: only the code of the security is sent out, never shares or amounts.
 
 ## Tech stack
 

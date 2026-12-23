@@ -9,7 +9,11 @@ import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { App } from './App';
 import { hasDevicePin } from './lib/devicePin';
 import { saveOldDevicePin } from './test/devicePinRecord';
+import { SESSION_REFUSED } from './lib/sessionRefused';
 import { closeSession } from './lib/queryInvalidation';
+
+// Some tests sit through the real pause after a wrong PIN: a slow machine needs more than the usual limits.
+vi.setConfig({testTimeout:20_000});
 
 const {apiMock,ApiErrorMock}=vi.hoisted(()=>({apiMock:vi.fn(),ApiErrorMock:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 vi.mock('./lib/api',()=>({api:apiMock,ApiError:ApiErrorMock,newKey:()=>'k'}));
@@ -353,6 +357,18 @@ describe('app lock',()=>{
     session='offline';
     await check();
     expect(login()).toBeInTheDocument();
+    expect(content()).not.toBeInTheDocument();
+  });
+
+  it('asks for the password as soon as a request finds the session closed, and only if it really is',async()=>{
+    renderApp();
+    await waitFor(()=>expect(content()).toBeInTheDocument());
+    act(()=>{window.dispatchEvent(new Event(SESSION_REFUSED))});
+    await waitFor(()=>expect(client.isFetching()).toBe(0));
+    expect(content()).toBeInTheDocument();
+    session='closed';
+    act(()=>{window.dispatchEvent(new Event(SESSION_REFUSED))});
+    expect(await screen.findByRole('button',{name:'Accedi'})).toBeInTheDocument();
     expect(content()).not.toBeInTheDocument();
   });
 

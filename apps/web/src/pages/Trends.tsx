@@ -54,7 +54,8 @@ export function Trends(){
     const values=visibleMonths.map(month=>BigInt(month.totalCents));
     const max=values.reduce((acc,value)=>value>acc?value:acc,0n);
     const min=values.reduce((acc,value)=>value<acc?value:acc,values[0]??0n);
-    const floor=min>0n?min-(max-min)/3n:0n;
+    // Equal months (or a single one) have no difference to enlarge: the bars start from zero.
+    const floor=min>0n&&max>min?min-(max-min)/3n:0n;
     const span=max-floor>0n?max-floor:1n;
     const bars=visibleMonths.map((month,index)=>({month,height:Math.max(3,Number((values[index]!-floor)*1000n/span)/10)}));
     const spanMonths=periodMonths.length;
@@ -79,7 +80,7 @@ export function Trends(){
     </div>
     <div className="trend-labels mono">{view.visibleMonths.map(month=><span key={month.month}>{mobile?shortMonth(month.month).charAt(0):shortMonth(month.month)}</span>)}</div>
   </>;
-  const stackBar=<div className={mobile?'stack-bar':'stack-bar comp-stack'} aria-hidden="true">{parts.map(item=><span key={item.key} style={{flex:item.share,background:item.color}} title={`${item.name}: ${formatShare(item.share)}`}/>)}</div>;
+  const stackBar=<div className={mobile?'stack-bar':'stack-bar comp-stack'} aria-hidden="true">{parts.filter(item=>item.share>0).map(item=><span key={item.key} style={{flex:item.share,background:item.color}} title={`${item.name}: ${formatShare(item.share)}`}/>)}</div>;
   const composition=<section className={mobile?'tile':'tile s12'} aria-label="Composizione del patrimonio">
     <div className="comp-head"><span className="cap">{mobile?'Composizione e variazione mese':'Composizione e variazione'}</span><div className="pills mono-pills" role="group" aria-label="Raggruppa per">{groupings.map(item=><button key={item.value} type="button" aria-pressed={grouping===item.value} onClick={()=>setGrouping(item.value)}>{item.label}</button>)}</div></div>
     {stackBar}

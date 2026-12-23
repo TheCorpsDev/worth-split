@@ -332,7 +332,8 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
       frequency: row.frequency,
       dueRule: row.dueRule,
       dueDay: row.dueDay,
-      dueDate: row.occurrenceDueDate ?? row.dueDate,
+      // The first day stored for "during the month" only orders the list: it is not a due date.
+      dueDate: row.dueRule === 'month' ? null : row.occurrenceDueDate ?? row.dueDate,
       startMonth: row.startMonth,
       durationMonths: row.durationMonths,
       period: month,
@@ -565,10 +566,8 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
         await client.query('COMMIT');
         return { status: 'completed', duplicate: true };
       }
-      if (occurrence.amountMode !== 'estimated') {
-        await client.query('ROLLBACK');
-        return reply.code(409).send({ error: 'PLANNED_EXPENSE_NOT_ESTIMATED' });
-      }
+      // A fixed expense gets here only after being reopened: its recorded
+      // charges are enough to close it again, as for an estimated one.
       const total = await occurrenceTotal(client, occurrence.id);
       if (BigInt(total.actualAmountCents) <= 0n || total.paymentCount === 0) {
         await client.query('ROLLBACK');

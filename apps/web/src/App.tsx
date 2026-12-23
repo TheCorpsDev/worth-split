@@ -2,6 +2,7 @@ import { lazy,Suspense,useEffect } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { Navigate,Route,Routes,useLocation } from 'react-router-dom';
 import { sessionQuery } from './lib/session';
+import { SESSION_REFUSED } from './lib/sessionRefused';
 import { usePinLock } from './lib/usePinLock';
 import { LockScreen } from './components/LockScreen';
 import { Layout } from './components/Layout';
@@ -16,6 +17,12 @@ const History=lazy(()=>import('./pages/History').then(module=>({default:module.H
 const Trends=lazy(()=>import('./pages/Trends').then(module=>({default:module.Trends})));
 const Settings=lazy(()=>import('./pages/Settings').then(module=>({default:module.Settings})));
 const PlannedExpenses=lazy(()=>import('./pages/PlannedExpenses').then(module=>({default:module.PlannedExpenses})));
+const MarketValue=lazy(()=>import('./pages/MarketValue').then(module=>({default:module.MarketValue})));
+const HoldingEditor=lazy(()=>import('./pages/Holdings').then(module=>({default:module.HoldingEditor})));
+const ValueEntry=lazy(()=>import('./pages/ValueEntry').then(module=>({default:module.ValueEntry})));
+const HoldingMovements=lazy(()=>import('./pages/HoldingMovements').then(module=>({default:module.HoldingMovements})));
+const HoldingCashback=lazy(()=>import('./pages/Holdings').then(module=>({default:module.HoldingCashback})));
+const HoldingPurchase=lazy(()=>import('./pages/Holdings').then(module=>({default:module.HoldingPurchase})));
 const BucketDetail=lazy(()=>import('./pages/BucketDetail').then(module=>({default:module.BucketDetail})));
 const MoveMoney=lazy(()=>import('./pages/MoveMoney').then(module=>({default:module.MoveMoney})));
 const PlannedPayment=lazy(()=>import('./pages/PlannedPayment').then(module=>({default:module.PlannedPayment})));
@@ -25,7 +32,7 @@ const ResetPassword=lazy(()=>import('./pages/ResetPassword').then(module=>({defa
 
 /** Fetched in the background once the app is open, so changing screen never waits for its code. */
 function preloadScreens(){
-  void Promise.allSettled([import('./pages/Home'),import('./pages/History'),import('./pages/Trends'),import('./pages/Settings'),import('./pages/PlannedExpenses'),import('./pages/BucketDetail'),import('./pages/MoveMoney'),import('./pages/PlannedPayment'),import('./pages/PlannedWizard')]);
+  void Promise.allSettled([import('./pages/Home'),import('./pages/History'),import('./pages/Trends'),import('./pages/Settings'),import('./pages/PlannedExpenses'),import('./pages/BucketDetail'),import('./pages/MarketValue'),import('./pages/MoveMoney'),import('./pages/PlannedPayment'),import('./pages/PlannedWizard')]);
 }
 
 function RouteFallback(){return <div className="screen"><div className="skeleton card"/></div>}
@@ -42,6 +49,12 @@ export function App(){
     if(!signedOut)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
   },[signedOut,qc]);
+  useEffect(()=>{
+    // The answer of /auth/me decides, never the refusal of another request alone.
+    const check=()=>{if(qc.getQueryData(sessionQuery.queryKey))void qc.refetchQueries({queryKey:sessionQuery.queryKey},{cancelRefetch:false})};
+    window.addEventListener(SESSION_REFUSED,check);
+    return()=>window.removeEventListener(SESSION_REFUSED,check);
+  },[qc]);
   const {locked,checking,unlock}=usePinLock(session?.user,signedOut);
   const signedIn=Boolean(session);
   useEffect(()=>{
@@ -56,5 +69,5 @@ export function App(){
   if(session===null)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;
   if(session.user.mustChangePassword)return withFallback(<RequiredPasswordChange user={session.user}/>);
   if(locked)return <LockScreen user={session.user} onUnlock={unlock}/>;
-  return <AmountPrivacyProvider><Routes><Route element={<Layout user={session.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={session.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
+  return <AmountPrivacyProvider><Routes><Route element={<Layout user={session.user}/>}><Route index element={withFallback(<Home/>)}/><Route path="previsioni" element={withFallback(<PlannedExpenses/>)}/><Route path="previsioni/nuova" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/modifica" element={withFallback(<PlannedWizard/>)}/><Route path="previsioni/:id/pagamento" element={withFallback(<PlannedPayment/>)}/><Route path="bucket/:id" element={withFallback(<BucketDetail/>)}/><Route path="bucket/:id/valore" element={withFallback(<MarketValue/>)}/><Route path="bucket/:id/valore/titoli/nuovo" element={withFallback(<HoldingEditor/>)}/><Route path="bucket/:id/valore/titoli/acquisto" element={withFallback(<HoldingPurchase/>)}/><Route path="bucket/:id/valore/aggiorna" element={withFallback(<ValueEntry/>)}/><Route path="bucket/:id/valore/movimenti" element={withFallback(<HoldingMovements/>)}/><Route path="bucket/:id/valore/titoli/cashback" element={withFallback(<HoldingCashback/>)}/><Route path="bucket/:id/valore/titoli/:holdingId" element={withFallback(<HoldingEditor/>)}/><Route path="sposta/:mode" element={withFallback(<MoveMoney/>)}/><Route path="andamento" element={withFallback(<Trends/>)}/><Route path="storico" element={withFallback(<History/>)}/><Route path="impostazioni/*" element={withFallback(<Settings user={session.user}/>)}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes></AmountPrivacyProvider>;
 }

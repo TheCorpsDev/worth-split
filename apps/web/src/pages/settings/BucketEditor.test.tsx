@@ -72,6 +72,21 @@ describe('bucket editor',()=>{
     expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'cash',icon:'💶',color:'#46C987'});
   });
 
+  it('chooses how to follow the market value, only where it makes sense',async()=>{
+    renderEditor('/impostazioni/bucket/nuovo');
+    await screen.findByRole('region',{name:'Anteprima del bucket'});
+    expect(screen.queryByRole('button',{name:'Automatico'})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Investimento'}));
+    const choice=screen.getByRole('group',{name:'Segui il valore di mercato'});
+    expect(choice).toHaveTextContent('NoA manoAutomatico');
+    fireEvent.click(screen.getByRole('button',{name:'Automatico'}));
+    expect(screen.getByText(/i prezzi arrivano dalla borsa/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Nome'),{target:{value:'ETF'}});
+    fireEvent.click(screen.getByRole('button',{name:'Crea bucket'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/buckets',expect.objectContaining({method:'POST'})));
+    expect(JSON.parse(apiMock.mock.calls.find(call=>call[0]==='/buckets')![1].body)).toMatchObject({type:'investment',valueTracking:'automatic'});
+  });
+
   it('asks for the amount and date of a goal only on a goal bucket, and saves them',async()=>{
     apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,type:'goal',goalTargetCents:'300050',goalDate:'2027-09-30'}]}):Promise.resolve({}));
     renderEditor(`/impostazioni/bucket/${bucketId}`);

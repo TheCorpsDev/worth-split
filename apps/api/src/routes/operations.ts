@@ -8,6 +8,7 @@ import { rebalanceEntries, recordOperation, transferEntries, validateDistributio
 import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { bucketLogoVersionColumnB } from '../services/bucketLogo.js';
+import { marketValueColumnB } from './valuations.js';
 import { movementsCsv, type MovementRow } from '../services/csvExport.js';
 
 /** More lines than this is refused instead of building a huge response in memory. */
@@ -220,11 +221,12 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT b.id,b.name,b.description,b.type,b.balance_cents::text AS "balanceCents",b.currency,b.icon,b.color,
               b.monthly_target_cents::text AS "monthlyTargetCents",b.sort_order AS "sortOrder",
               b.include_in_total AS "includeInTotal",
-              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected",
+              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected", b.value_tracking AS "valueTracking",
               b.update_reminder_months AS "reminderMonths",to_char(b.update_reminder_start_on,'YYYY-MM-DD') AS "reminderStartOn",
               to_char(b.balance_confirmed_at AT TIME ZONE 'Europe/Rome','YYYY-MM-DD') AS "balanceConfirmedOn",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",
               b.goal_target_cents::text AS "goalTargetCents",b.goal_date::text AS "goalDate",
+              ${marketValueColumnB},
               COALESCE(monthly.change_cents,0)::text AS "monthlyChangeCents"
               ,COALESCE((
                 SELECT SUM(GREATEST(COALESCE(o.amount_cents,p.amount_cents)-COALESCE(payments.amount_cents,0),0))

@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/uso-personale-c6f24e?style=flat-square&labelColor=0f0f10" alt="Uso personale">
 </p>
 
-WorthSplit è un’app web personale, mobile-first e installabile, per dividere il patrimonio in **bucket** e tenere sotto controllo dove si trova ogni euro. Non è un’app di budgeting: al centro ci sono i saldi, gli spostamenti tra bucket e le spese che arriveranno, con una panoramica chiara sia dal telefono sia dal computer.
+WorthSplit è un’app web personale, mobile-first e installabile, per dividere il patrimonio in **bucket** e tenere sotto controllo dove si trova ogni euro. Non è un’app di budgeting: al centro ci sono i saldi, gli spostamenti tra bucket, le spese che arriveranno e quanto valgono oggi i tuoi investimenti, con una panoramica chiara sia dal telefono sia dal computer.
 
 <p align="center">
   <img src="docs/media/screenshots/dark-home.webp" width="250" alt="Home con patrimonio netto, spese del mese e bucket">
@@ -29,6 +29,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - Un patrimonio leggibile a colpo d’occhio, con la composizione per bucket.
 - Ogni spostamento tracciato in uno storico che non si riscrive.
 - Le spese previste del mese sottratte in anticipo, bucket per bucket.
+- Obiettivi e investimenti seguiti accanto ai soldi versati, senza confondere le due cose.
 - Dati privati, sincronizzati tra dispositivi, senza analytics né pubblicità.
 
 ## Funzionalità
@@ -37,36 +38,59 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 
 - Patrimonio netto con andamento recente, variazione del mese e barra di composizione.
 - Riepilogo del mese: quanto resta da pagare e quanto ti rimane **poi**.
-- Card dei bucket con saldo, quota sul totale e una barra che mostra la parte già impegnata dalle spese previste, con sotto quanto **resta** una volta pagate.
+- Card dei bucket con saldo, quota sul totale e una barra che mostra la parte già impegnata dalle spese previste, con sotto quanto **resta** una volta pagate. Se nel mese non ci sono spese, la card mostra quanto manca all’obiettivo o quanto vale l’investimento.
+- Promemoria per i bucket con il saldo da aggiornare.
 - Riordino dei bucket con trascinamento, anche da touch.
 - Su desktop: vista a griglia con trasferimento rapido, ultimi movimenti e prossime scadenze.
+
+### Bucket e obiettivi
+
+- Sette tipi, ognuno con icona e colore: spesa, risparmio, **obiettivo**, investimento, fondo pensione, contanti e altro.
+- **Obiettivi** con una cifra da raggiungere e, se vuoi, una data: l’avanzamento, quanto manca e quanto mettere da parte ogni mese.
+- **Logo del bucket** (per esempio quello della banca), con colore suggerito dal logo e sfondo a scelta.
+- **Istituti**: per ogni bucket indichi banca, tipo di prodotto e un riferimento. La pagina Istituti raggruppa i bucket per banca e confronta la loro somma con il saldo che leggi nell’app della banca. Se non torna, **Allinea** corregge il bucket che scegli tu, solo dopo la tua conferma.
+- Bucket **protetti**: una conferma in più prima di togliere denaro, per evitare errori.
+- Un bucket si può escludere dal patrimonio totale.
 
 ### Spostare denaro
 
 - **Trasferisci** tra due bucket con il tastierino, le scorciatoie 25%, 50% e Tutto, e i saldi prima e dopo per entrambi.
-- **Distribuisci** un’entrata su più bucket a importi fissi o in percentuale, con la quota assegnata e la rimanenza in tempo reale.
+- **Distribuisci** un’entrata su più bucket a importi fissi o in percentuale, con la quota assegnata e la rimanenza in tempo reale. Con un tocco assegni quello che avanza, e scegli tu a quale bucket vanno i centesimi in più.
 - **Template** di distribuzione salvati, da applicare con un tocco (per esempio «Stipendio» o «Tredicesima»).
 - **Ribilancia** i bucket con il saldo reale del conto: scegli l’ordine di utilizzo e vedi per ogni bucket il saldo prima, quello dopo e la variazione.
 - Nel dettaglio di un bucket: aggiungi, sottrai o imposta direttamente il saldo.
+
+### Investimenti e fondi pensione
+
+- **Valore di mercato** accanto al saldo: quanto hai versato, quanto vale oggi e il guadagno o la perdita in euro e in percentuale. Il saldo resta il versato ed è l’unico che conta nel patrimonio.
+- **A mano**, per esempio per un fondo pensione: inserisci il valore quando lo leggi e il grafico lo confronta con il versato.
+- **Automatico**, per ETF e azioni: li aggiungi con l’ISIN e il valore segue i prezzi di mercato, aggiornati ogni 15 minuti nei giorni feriali.
+- **Acquisti** divisi tra i titoli per importo o percentuale, con la divisione dell’ultima volta a portata di tocco, e **cashback** contato come guadagno.
+- Uno storico separato di acquisti, cashback e correzioni, con quote e prezzi, filtrabile per titolo.
+- I prezzi arrivano da fonti pubbliche gratuite, con circa 15 minuti di ritardo. Se un prezzo manca, resta l’ultimo valore conosciuto, con la sua data.
 
 ### Spese previste
 
 - Spese a importo fisso o stimato, ricorrenti o una tantum, divise per categoria: abbonamenti, rate, una tantum e altro.
 - Frequenze mensile, bimestrale, trimestrale, semestrale e annuale, con scadenza a inizio, metà o fine mese oppure in un giorno preciso.
-- Vista mese per mese di cosa è aperto e cosa è già pagato. Per le spese stimate il **da pagare** è sempre il residuo, e resta visibile quanto è già stato registrato.
+- Vista mese per mese di cosa è aperto e cosa è già pagato. Il **da pagare** è sempre il residuo, e resta visibile quanto è già stato registrato.
 - Pagamenti parziali, correzioni e riapertura di una spesa già chiusa.
 - Possibilità di escludere una spesa dal totale stimato a partire da un mese.
 
 ### Movimenti e andamento
 
-- Storico completo con filtri per tipo di operazione e ricerca, paginato su desktop.
-- Andamento su 6 mesi, 1 anno o tutto lo storico, con la composizione e la variazione di ogni bucket.
+- Storico completo con filtri per tipo di operazione, mese e bucket, più la ricerca, paginato su desktop.
+- **Esportazione CSV** di ciò che i filtri mostrano, o di tutti i movimenti, pronta per Excel in formato italiano.
+- Andamento su 6 mesi, 1 anno o tutto lo storico, con composizione e variazione per **bucket, istituto o tipo**.
+
+### Promemoria
+
+- **Notifiche via email** da accendere o spegnere una per una: nessun aggiornamento da 7 giorni, spese previste in scadenza, bucket da aggiornare. Non contengono mai importi.
+- Un **calendario di aggiornamento** per ogni bucket, da ogni mese a una volta all’anno, con il promemoria anche nell’app.
 
 ### Impostazioni
 
 - Profilo con **foto**, nome e cambio password.
-- **Logo del bucket** (per esempio quello della banca), con colore suggerito dal logo.
-- **Istituti**: per ogni bucket indichi banca, tipo di prodotto e un riferimento; la pagina Istituti raggruppa i bucket per banca e confronta la loro somma con il saldo che leggi nell’app della banca. È solo una verifica: non modifica i saldi.
 - Gestione di bucket, spese previste e template da pagine dedicate (pannello laterale su desktop).
 - Tema chiaro, scuro o automatico, e importi nascosti con un tocco.
 - **Backup** completo esportabile in chiaro o cifrato sul dispositivo con AES-256-GCM, con lo storico delle esportazioni. L’import mostra cosa contiene il file e lo confronta con i dati attuali prima di sostituirli.
@@ -78,24 +102,38 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - L’amministratore crea gli account con nome e ruolo, mandando un **invito via email** (l’utente sceglie la password da un link valido 7 giorni) oppure consegnando una password temporanea generata.
 - Modifica dei dati, cambio di ruolo, reinvio dell’invito o del link per la password, disattivazione ed eliminazione degli utenti. L’amministratore non vede mai i dati finanziari degli altri.
 - Password dimenticata: un link monouso via email, valido un’ora. Un avviso via email segnala ogni cambio o reimpostazione della password.
-- Password protette con Argon2id, sessioni in cookie HttpOnly e link salvati solo come impronta SHA-256.
+- **PIN** facoltativo di sei cifre, uguale su tutti i tuoi dispositivi: copre l’app se qualcun altro prende in mano un telefono o un computer sbloccato. Non sostituisce la password.
+- Password e PIN protetti con Argon2id, sessioni in cookie HttpOnly e link salvati solo come impronta SHA-256.
 
 ### App installabile
 
 - PWA installabile su iPhone e Android, con icona, schermata di avvio e aree sicure curate (anche la sfocatura che iOS 26 aggiunge in alto).
 - La struttura dell’app resta disponibile anche offline; i dati finanziari sono sempre letti dal server, mai da una copia locale.
+- Un avviso quando è pronta una nuova versione, da installare con un tocco.
 
 ## Schermate
 
 ### Telefono
 
-| Home | Movimenti | Andamento |
+| Home | Bucket | Dettaglio bucket |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Storico dei movimenti con filtri"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Andamento del patrimonio su un anno"> |
+| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home con patrimonio netto e spese del mese"> | <img src="docs/media/screenshots/dark-home-bucket.webp" width="240" alt="Card dei bucket con spese previste, obiettivo e valori di mercato"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Dettaglio di un bucket con aggiunta al saldo"> |
 
-| Trasferisci | Dettaglio bucket | Impostazioni |
+| Obiettivo | Trasferisci | Movimenti |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Trasferimento tra due bucket con saldi prima e dopo"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Dettaglio di un bucket con aggiunta al saldo"> | <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Impostazioni"> |
+| <img src="docs/media/screenshots/dark-obiettivo.webp" width="240" alt="Bucket obiettivo con l’avanzamento verso un viaggio in Giappone"> | <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Trasferimento tra due bucket con saldi prima e dopo"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Storico dei movimenti con filtri"> |
+
+| Valore automatico | Acquisto | Movimenti dei titoli |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-valore.webp" width="240" alt="Valore di mercato di un bucket con ETF aggiornati da soli"> | <img src="docs/media/screenshots/dark-acquisto.webp" width="240" alt="Divisione di un acquisto tra i titoli"> | <img src="docs/media/screenshots/dark-movimenti-titoli.webp" width="240" alt="Storico degli acquisti e del cashback dei titoli"> |
+
+| Valore a mano | Istituti | Andamento |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-valore-manuale.webp" width="240" alt="Valore di un fondo pensione inserito a mano, con il grafico"> | <img src="docs/media/screenshots/dark-istituti.webp" width="240" alt="Bucket raggruppati per banca e confrontati con il saldo in banca"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Andamento del patrimonio su un anno"> |
+
+| Impostazioni | Notifiche | PIN dell’app |
+| :---: | :---: | :---: |
+| <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Impostazioni"> | <img src="docs/media/screenshots/dark-notifiche.webp" width="240" alt="Notifiche via email"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="Schermata del PIN"> |
 
 | Tema chiaro | Previsioni (chiaro) | Accesso |
 | :---: | :---: | :---: |
@@ -110,7 +148,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
   <img src="docs/media/screenshots/desktop-andamento.webp" width="49%" alt="Andamento su desktop">
 </p>
 
-<sub>Le schermate mostrano un account dimostrativo con dati fittizi.</sub>
+<sub>Le schermate mostrano un account dimostrativo: persone, banche e importi sono inventati.</sub>
 
 ## Principi del progetto
 
@@ -118,7 +156,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - **Storico affidabile.** Ogni correzione diventa un nuovo movimento: la storia non viene riscritta.
 - **Operazioni atomiche.** Trasferimenti, distribuzioni e ribilanciamenti si completano per intero oppure non avvengono; il server ricalcola tutto senza fidarsi delle anteprime.
 - **Mobile prima di tutto.** Tastierino per gli importi, controlli touch ampi, aree sicure di iPhone e finestre pensate per la tastiera virtuale.
-- **Autonomia.** Nessun tracker, font remoto, pubblicità o servizio esterno necessario al funzionamento.
+- **Autonomia.** Nessun tracker, font remoto, pubblicità o servizio esterno necessario al funzionamento. I prezzi automatici sono facoltativi: verso l’esterno va solo il codice del titolo, mai quote o importi.
 
 ## Tecnologie
 

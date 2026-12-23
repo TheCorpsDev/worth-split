@@ -58,7 +58,7 @@ function InstitutionCard({institution,buckets,hidden,onCheck,onAlign}:{instituti
   return <article className="institution-card">
     <div className="institution-head">
       {logoOwner?<BucketSquare type={logoOwner.type} color={logoOwner.color} size={40} logo={bucketLogo(logoOwner)}/>:<span className="institution-mark"><Landmark aria-hidden="true"/></span>}
-      <span className="grow"><strong className="manage-name">{institution.name}</strong><small><Facts items={[`${buckets.length} bucket`,products.join(', ')]}/></small></span>
+      <span className="grow"><strong className="manage-name"><span>{institution.name}</span></strong><small><Facts items={[`${buckets.length} bucket`,products.join(', ')]}/></small></span>
       <span className="mono manage-amount">{formatEuro(institution.balanceCents,hidden)}</span>
     </div>
     <ul className="institution-buckets">{buckets.map(bucket=><li key={bucket.id}><Link to={`/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogo(bucket)}/><span className="grow">{bucket.name}{bucket.accountReference&&<small>{bucket.accountReference}</small>}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>
@@ -134,6 +134,7 @@ function AlignSheet({institution,buckets,onClose}:{institution:Institution;bucke
       <span className="cap">Dopo l’allineamento</span>
       <span className="align-change mono"><span>{formatEuro(selected.balanceCents,hidden)}</span><ArrowRight aria-hidden="true"/><strong>{formatEuro(next,hidden)}</strong></span>
       <small className="field-note">Viene registrata una rettifica di {adding?'+':'−'}{formatEuro(amount,hidden)} con la nota «{ALIGN_NOTE}»; la trovi nello storico.</small>
+      {selected.marketValue&&<small className="field-note">La rettifica conta come versato. Se la differenza è un guadagno o una perdita, aggiorna invece il valore di mercato del bucket.</small>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="edit-actions"><button type="button" className="secondary" onClick={onClose}>Annulla</button><button type="button" className="primary" disabled={!selected||save.isPending} onClick={()=>withdrawals.length?setConfirming(true):record()}>{save.isPending?'Salvataggio…':'Registra rettifica'}</button></div>

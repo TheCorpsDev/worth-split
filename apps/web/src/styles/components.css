@@ -585,11 +585,16 @@ input[type="radio"] {
   align-items: center;
   gap: 6px;
   min-height: 76px;
-  padding: 10px 4px;
+  padding: 10px 2px;
   border: 2px solid transparent;
   border-radius: 18px;
   background: var(--sf2);
-  font-size: 12.5px;
+  font-size: 12px;
+}
+@media (max-width: 359px) {
+  .choice-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .choice.selected {
   border-color: var(--ink);
@@ -954,6 +959,12 @@ input[type="radio"] {
   /* Covers the side gutters too, without touching the layout. */
   box-shadow: -16px 0 var(--foot-bg), 16px 0 var(--foot-bg);
 }
+/* An error just above those buttons would stay hidden under them until scrolled to. */
+:root[data-mobile-ui="true"] .flow > .form-error:has(~ .flow-foot) {
+  position: sticky;
+  z-index: 5;
+  bottom: 92px;
+}
 /* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
 :root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions, .flow-foot) {
   padding-bottom: 0;
@@ -1034,6 +1045,21 @@ input[type="radio"] {
 }
 .nav-link.active span {
   display: inline;
+}
+/* On the narrowest phones the longest label would push the bar off the screen. */
+@media (max-width: 374px) {
+  .nav-links {
+    gap: 0;
+    padding: 0 6px;
+  }
+  .nav-link {
+    gap: 6px;
+    min-width: 44px;
+    font-size: 13px;
+  }
+  .nav-link.active {
+    padding: 0 12px;
+  }
 }
 .app-shell main {
   /* A screen sliding in must not make the page scroll sideways. */
@@ -1371,6 +1397,11 @@ input[type="radio"] {
 .update-banner button:disabled {
   opacity: 0.6;
 }
+/* An open window makes the page inert: the button could not be pressed, and
+   updating would lose what is being written. It comes back on closing. */
+body.modal-open .update-banner {
+  display: none;
+}
 /* Below the offline notice when both are visible. */
 .update-banner.below-offline {
   top: calc(max(10px, env(safe-area-inset-top)) + 40px);
@@ -1507,7 +1538,10 @@ input[type="radio"] {
   scale: 0.985;
 }
 
-/* Pieces of information on one line, set apart by space (never by a dot). */
-.fact:not(:last-child) {
-  margin-right: 0.6em;
+/* Pieces of information on one line: the most important first, in bold. */
+.fact {
+  font-weight: 400;
+}
+.fact.lead {
+  font-weight: 700;
 }

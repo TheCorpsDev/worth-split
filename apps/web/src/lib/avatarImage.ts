@@ -1,3 +1,5 @@
+import { readImage } from './readImage';
+
 const SIZE=512;
 // The API accepts up to 512 KB; base64 adds a third on top of the bytes.
 const MAX_DATA_URL_LENGTH=Math.floor(512*1024*4/3);
@@ -7,8 +9,7 @@ const MAX_DATA_URL_LENGTH=Math.floor(512*1024*4/3);
  * returning a JPEG data URL small enough for the profile photo endpoint.
  */
 export async function prepareAvatar(file:File):Promise<string>{
-  if(!file.type.startsWith('image/'))throw new Error('Scegli un file immagine.');
-  const bitmap=await createImageBitmap(file);
+  const bitmap=await readImage(file);
   try{
     const side=Math.min(bitmap.width,bitmap.height);
     const canvas=document.createElement('canvas');

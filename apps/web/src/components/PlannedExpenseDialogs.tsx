@@ -30,7 +30,7 @@ export function PlannedExpenseSummary({expenses,summary,month,onClose}:{expenses
 
 function BucketExpenseGroups({groups,amount,hidden,total,planned}:{groups:BucketExpenseGroup[];amount:(expense:PlannedExpense)=>bigint;hidden:boolean;total:bigint;planned:boolean}){
   return <div className="summary-groups">{groups.map(group=>{
-    const percentage=total>0n?Number((group.total*100n)/total):0;
+    const percentage=total>0n?Number((group.total*200n+total)/(total*2n)):0;
     const color=group.bucketColor??'var(--ink)';
     return <section className="summary-group" style={{'--group-color':color} as CSSProperties} key={group.bucketId}>
       <header className="row-between"><div><span className="summary-group-name"><i className="dot" style={{background:color}}/>{group.bucketName}</span><small className="mu"><Facts items={[`${group.expenses.length} ${group.expenses.length===1?'spesa':'spese'}`,`${percentage}% del totale`]}/></small></div><strong className="mono">{formatEuro(group.total,hidden)}</strong></header>

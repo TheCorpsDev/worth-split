@@ -1,16 +1,15 @@
 import { z } from 'zod';
-import { centsSchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
+import { centsSchema,daySchema,positiveCentsSchema,quantitySchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
 import { updateReminderInput } from './balanceReminders.js';
 import { goalDateSchema } from './goals.js';
+import { HOLDING_MOVEMENTS,VALUE_TRACKING } from './holdings.js';
+import { isinSchema } from './isin.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
-const date=z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine(value=>{
-  const parsed=new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
-},'Invalid date');
+const date=daySchema;
 const monthDate=z.string().regex(/^(19|20|21)\d{2}-(0[1-9]|1[0-2])-01$/);
 const uuid=z.string().uuid();
 const cents=centsSchema;
@@ -74,6 +73,7 @@ const bucketSchema=z.object({
   logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
   // Backups made before the withdrawal brake existed have no such field.
   withdrawalProtected:z.boolean().default(false),
+  valueTracking:z.enum(VALUE_TRACKING).nullable().default(null),
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),
@@ -192,6 +192,36 @@ const institutionCheckSchema=z.object({
   checkedAt:timestamp,
 });
 
+const bucketHoldingSchema=z.object({
+  bucketLegacyId:uuid,
+  isin:isinSchema,
+  name:z.string().min(1).max(80),
+  quantity:quantitySchema,
+  costCents:cents,
+  lastPurchaseCents:positiveCentsSchema.nullable().default(null),
+  cashbackCents:cents.default('0'),
+  createdAt:timestamp,
+});
+
+const holdingMovementSchema=z.object({
+  bucketLegacyId:uuid,
+  kind:z.enum(HOLDING_MOVEMENTS),
+  isin:isinSchema,
+  name:z.string().min(1).max(80),
+  quantity:z.string().regex(/^-?\d{1,9}(\.\d{1,8})?$/),
+  amountCents:z.string().regex(/^-?\d{1,15}$/),
+  priceEur:quantitySchema.nullable(),
+  createdAt:timestamp,
+});
+
+const bucketValuationSchema=z.object({
+  bucketLegacyId:uuid,
+  valuedOn:date,
+  valueCents:cents,
+  balanceCents:cents,
+  valuedAt:timestamp,
+});
+
 const backupSchema=z.object({
   format:z.literal('worth-split-backup'),
   exportedAt:timestamp,
@@ -204,6 +234,9 @@ const backupSchema=z.object({
   plannedExpensePayments:z.array(plannedExpensePaymentSchema).default([]),
   plannedExpenseEstimatedTotalVisibility:z.array(plannedExpenseEstimatedTotalVisibilitySchema).default([]),
   institutionChecks:z.array(institutionCheckSchema).default([]),
+  bucketValuations:z.array(bucketValuationSchema).default([]),
+  bucketHoldings:z.array(bucketHoldingSchema).default([]),
+  holdingMovements:z.array(holdingMovementSchema).default([]),
   settings:settingsSchema,
 }).superRefine((backup,context)=>{
   // Each legacy id names exactly one row: references could not be remapped otherwise.
@@ -241,6 +274,23 @@ const backupSchema=z.object({
     if(checked.has(check.institution))context.addIssue({code:'custom',message:'Duplicate institution check',path:['institutionChecks',checkIndex,'institution']});
     checked.add(check.institution);
   }
+  const held=new Set<string>();
+  for(const [holdingIndex,holding] of backup.bucketHoldings.entries()){
+    if(!bucketIds.has(holding.bucketLegacyId))context.addIssue({code:'custom',message:'Holding references a missing bucket',path:['bucketHoldings',holdingIndex,'bucketLegacyId']});
+    const key=`${holding.bucketLegacyId} ${holding.isin}`;
+    if(held.has(key))context.addIssue({code:'custom',message:'Duplicate holding',path:['bucketHoldings',holdingIndex,'isin']});
+    held.add(key);
+  }
+  for(const [movementIndex,movement] of backup.holdingMovements.entries()){
+    if(!bucketIds.has(movement.bucketLegacyId))context.addIssue({code:'custom',message:'Holding movement references a missing bucket',path:['holdingMovements',movementIndex,'bucketLegacyId']});
+  }
+  const valued=new Set<string>();
+  for(const [valuationIndex,valuation] of backup.bucketValuations.entries()){
+    if(!bucketIds.has(valuation.bucketLegacyId))context.addIssue({code:'custom',message:'Valuation references a missing bucket',path:['bucketValuations',valuationIndex,'bucketLegacyId']});
+    const key=`${valuation.bucketLegacyId} ${valuation.valuedOn}`;
+    if(valued.has(key))context.addIssue({code:'custom',message:'Duplicate valuation',path:['bucketValuations',valuationIndex,'valuedOn']});
+    valued.add(key);
+  }
   for(const [expenseIndex,expense] of backup.plannedExpenses.entries()){
     if(!bucketIds.has(expense.bucketLegacyId))context.addIssue({code:'custom',message:'Planned expense references a missing bucket',path:['plannedExpenses',expenseIndex,'bucketLegacyId']});
   }
@@ -274,6 +324,8 @@ export function summarizeBackup(backup:Backup){
     archivedBuckets:backup.buckets.filter(bucket=>bucket.archivedAt!==null).length,
     bucketLogos:backup.buckets.filter(bucket=>bucket.logo!==null).length,
     institutionChecks:backup.institutionChecks.length,
+    bucketValuations:backup.bucketValuations.length,
+    bucketHoldings:backup.bucketHoldings.length,
     operations:backup.operations.length,
     templates:backup.templates.length,
     plannedExpenses:backup.plannedExpenses.length,

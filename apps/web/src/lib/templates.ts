@@ -57,3 +57,8 @@ export function unavailableBuckets(template:DistributionTemplate,buckets:Pick<Bu
   const active=new Set(buckets.map(bucket=>bucket.id));
   return template.items.filter(item=>!active.has(item.bucketId)).map(item=>item.bucketName??'Bucket');
 }
+
+export const formatBasisPoints=(value:number)=>`${(value/100).toLocaleString('it-IT',{maximumFractionDigits:2})}%`;
+
+/** The bucket a template gives the cents left over by rounding, if it names one. */
+export const templateRemainder=(template:DistributionTemplate)=>template.items.find(item=>item.receivesRemainder)?.bucketId??null;
