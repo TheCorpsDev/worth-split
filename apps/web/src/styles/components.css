@@ -1215,7 +1215,7 @@ input[type="radio"] {
 .sheet-option:disabled {
   opacity: 0.4;
 }
-.sheet-option > span:not(.dot):not(.bucket-square) {
+.sheet-option > span:not(.dot):not(.bucket-square):not(.holding-logo) {
   flex: 1;
   min-width: 0;
 }

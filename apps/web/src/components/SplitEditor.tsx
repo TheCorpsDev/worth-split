@@ -19,13 +19,13 @@ export function SplitShares({split,choosePrompt}:{split:Split;choosePrompt:strin
     <div className="stack-bar" role="img" aria-label={`Ripartizione: ${formatBasisPoints(Math.round(split.assignedPoints*100))} assegnato`}>{rows.filter(row=>row.cents>0n).map(row=><span key={row.target.id} style={{flex:Number(row.cents),background:row.target.color}}/>)}{remaining>0n&&<span className="rest" style={{flex:Number(remaining)}}/>}</div>
     {mode==='percentage'&&<RemainderPicker buckets={rows.filter(row=>row.basisPoints>0).map(row=>row.target)} value={split.remainderTargetId} onChange={split.setRemainder} remainderCents={split.remainderCents} hidden={hidden}/>}
     <div className="dist-rows">{rows.map(row=>choosing?<button type="button" key={row.target.id} className="dist-row choosable" onClick={()=>split.assignRest(row)} aria-label={`Metti ${rest} in ${row.target.name}`}>
-      <i className="dot" style={{background:row.target.color}}/>
+      <i className="dot" style={{background:row.target.color}}/>{row.target.logo}
       <span className="dist-name">{row.target.name}</span>
       {mode==='percentage'
         ?<><span className="dist-field mono"><span className="dist-fixed">{values[row.target.id]||'0'}</span>%</span><span className="mono dist-value">{formatEuro(row.cents,hidden)}</span></>
         :<><span className="mono dist-pct">{formatBasisPoints(row.basisPoints)}</span><span className="dist-field mono wide">€<span className="dist-fixed">{values[row.target.id]||'0,00'}</span></span></>}
     </button>:<label key={row.target.id} className={`dist-row${row.cents>0n?'':' zero'}`}>
-      <i className="dot" style={{background:row.target.color}}/>
+      <i className="dot" style={{background:row.target.color}}/>{row.target.logo}
       <span className="dist-name">{row.target.name}</span>
       {mode==='percentage'
         ?<><span className="dist-field mono"><input aria-label={`Percentuale per ${row.target.name}`} inputMode="decimal" placeholder="0" value={values[row.target.id]??''} onChange={event=>split.setValue(row.target.id,sanitizeDecimalInput(event.currentTarget.value))} onBlur={event=>split.normalize(row.target.id,event.target.value)}/>%</span><span className="mono dist-value">{formatEuro(row.cents,hidden)}</span></>

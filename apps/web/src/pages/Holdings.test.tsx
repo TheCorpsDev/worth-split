@@ -55,6 +55,15 @@ describe('securities',()=>{
     expect(screen.queryByText('Come vuoi seguire il valore?')).not.toBeInTheDocument();
   });
 
+  it('shows the logo of every security, or its initials when there is none',async()=>{
+    const {container}=show(`/bucket/${id}/valore`,[world,apple],{valuedOn:'2026-12-23',valueCents:'103405',balanceCents:'100000',investedCents:'65000'});
+    const row=await screen.findByRole('link',{name:/MSCI World/});
+    expect([...container.querySelectorAll('.holding-logo img')].map(image=>image.getAttribute('src'))).toEqual([world,apple].flatMap(({isin})=>['dark','light'].map(theme=>`/api/instruments/${isin}/logo?theme=${theme}`)));
+    fireEvent.error(row.querySelector('.holding-logo img')!);
+    expect(row.querySelector('.holding-logo')).toHaveTextContent('MW');
+    expect(screen.getByRole('link',{name:/Apple/}).querySelector('.holding-logo img')).toBeInTheDocument();
+  });
+
   it('warns when more is invested than paid in',async()=>{
     show(`/bucket/${id}/valore`,[{...world,costCents:'120000'}],{valuedOn:'2026-12-23',valueCents:'65515',balanceCents:'100000',investedCents:'120000'});
     expect(await screen.findByText(/€200,00 in più del versato/)).toBeInTheDocument();
