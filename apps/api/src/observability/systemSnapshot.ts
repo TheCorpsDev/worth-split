@@ -41,7 +41,7 @@ CROSS JOIN LATERAL (SELECT max(extract(epoch FROM now()-p.priced_at)/86400)::flo
 WHERE stats.datname=current_database()`;
 
 /** Fotografa database, coda dei log, processo e server. Restituisce la funzione che la scatta. */
-export function systemSnapshot(deps: { db: Database; telemetry: Telemetry }): () => Promise<void> {
+export function systemSnapshot(deps: { db: Database; telemetry: Telemetry; version: string | null }): () => Promise<void> {
   let previous: Counters | null = null;
   let loop: EventLoopUtilization = performance.eventLoopUtilization();
   return async () => {
@@ -60,6 +60,7 @@ export function systemSnapshot(deps: { db: Database; telemetry: Telemetry }): ()
       operation: 'system.snapshot',
       status: 'success',
       duration_ms: Math.round(queryMs),
+      app_version: deps.version,
       api_uptime_s: Math.round(process.uptime()),
       api_memory_bytes: process.memoryUsage.rss(),
       api_event_loop_pct: tenth(usage.utilization * 100),

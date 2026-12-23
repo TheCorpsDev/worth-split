@@ -20,11 +20,11 @@ describe.skipIf(!databaseUrl)('system telemetry', () => {
 
   it('photographs the database and counts only what happened since the last time', async () => {
     const { systemSnapshot } = await import('../../src/observability/systemSnapshot.js');
-    const take = systemSnapshot({ db: pool, telemetry });
+    const take = systemSnapshot({ db: pool, telemetry, version: 'abc1234' });
     await take();
     await take();
     const [first, second] = events.filter((event) => event.operation === 'system.snapshot');
-    expect(first).toMatchObject({ dataset: 'system', db_transactions: null, db_deadlocks: null, db_pool_waiting: 0 });
+    expect(first).toMatchObject({ dataset: 'system', app_version: 'abc1234', db_transactions: null, db_deadlocks: null, db_pool_waiting: 0 });
     expect(first!.db_size_bytes).toBeGreaterThan(1_000_000);
     expect(first!.db_connections).toBeGreaterThan(0);
     expect(first!.host_disk_free_pct).toBeGreaterThan(0);

@@ -176,6 +176,24 @@ Configura `ELASTICSEARCH_URL` e, se Elasticsearch ha la sicurezza attiva, `ELAST
 
 Gli indici giornalieri `worth-split-operation-logs-*` hanno retention ILM di 180 giorni per impostazione predefinita; policy e template li crea l’API al primo invio. L’outbox conserva le righe già consegnate per sette giorni, mentre quelle non consegnate non vengono eliminate. Modifica le due retention solo se hai valutato spazio disco e requisiti di conservazione. Non usare `docker compose down -v`, perché eliminerebbe dati persistenti.
 
+Oltre alle richieste, l’API registra ciò che serve a capire se qualcosa non va. Il campo `event_dataset` distingue i tipi di evento, e ogni ricerca deve filtrarlo:
+
+| `event_dataset` | Contenuto |
+|---|---|
+| `worth-split.operation` | Richieste: operazione, esito, codice di errore, durata, stato PostgreSQL degli errori 5xx, esito della verifica del PIN |
+| `worth-split.job` | Lavori pianificati (prezzi e tre promemoria): esito e durata di ogni passaggio |
+| `worth-split.mail` | Email: tipo, esito, durata. Mai il destinatario |
+| `worth-split.price_source` | Fonti dei prezzi: esito e durata media, una riga per fonte ed esito. Mai quali o quanti titoli |
+| `worth-split.system` | Avvio e chiusura dell’API, query oltre mezzo secondo (comando e prima tabella) e, ogni 5 minuti, una fotografia di database, coda dei log, processo e server |
+| `worth-split.client` | Errori dell’interfaccia: tipo, schermata senza identificativi, punto del codice, versione. Mai il testo dell’errore |
+
+- Un avvio senza una chiusura regolare prima è registrato come `interrupted`: errore, memoria esaurita o server riavviato.
+- I limiti superati (`429`) sono un minimo: Nginx ne respinge altri prima dell’API, e oltre 120 al minuto non vengono registrati. Gli altri eventi si fermano a 300 al minuto.
+- La versione viene da `APP_REVISION`, impostata dalla GitHub Action con il commit dell’immagine. In locale manca.
+- Quando un aggiornamento aggiunge un campo, l’API lo aggiunge anche all’indice di oggi: non serve aspettare quello di domani.
+
+Dashboard e avvisi di Grafana stanno nel repository dell’infrastruttura. La disponibilità di app, Elasticsearch e backup la controlla Uptime Kuma.
+
 ### Prezzi dei titoli
 
 Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubbliche e gratuite, senza chiavi: Borsa di Francoforte (`api.boerse-frankfurt.de`) e poi Yahoo Finance (`query1.finance.yahoo.com`). Il container dell’API deve poter uscire in HTTPS verso questi due host. Verso l’esterno vanno solo l’ISIN o il simbolo del titolo. Il lavoro gira ogni 15 minuti nei giorni feriali, dalle 9 alle 18:15 ora italiana.
@@ -199,7 +217,7 @@ Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/
 - Inviti e reimpostazione password usano link monouso inviati via email: nel database c’è solo l’hash SHA-256 del token, ogni utente ha al massimo un link valido (7 giorni per l’invito, 1 ora per il reset) e usarlo chiude tutte le sessioni. Il token viaggia nel frammento dell’URL (`#token=…`), quindi non arriva mai ai log di Nginx né nell’header `Referer`. La richiesta di reset risponde sempre `204` e lavora dopo la risposta, così né lo stato né i tempi rivelano quali email esistono; al massimo un link al minuto per account. Nginx applica a `/api/auth/password-reset*` lo stesso limite del login.
 - Nginx invia Content-Security-Policy restrittiva (solo risorse same-origin, nessuno script inline, `frame-ancestors 'none'`), HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy` su pagine, asset e API, e nasconde la versione del server. Le risposte API sono `Cache-Control: no-store`.
 - PWA cache-only per la shell statica; le API restano `NetworkOnly`, quindi non esistono mutazioni finanziarie offline.
-- I log operativi non contengono payload o risposte: non sono registrati importi, nomi, note, backup, e-mail, password, cookie né token. L’accesso a Grafana resta riservato agli amministratori dell’infrastruttura.
+- I log operativi non contengono payload o risposte: non sono registrati importi, titoli, nomi, note, backup, e-mail, password, cookie né token. Vale anche per lavori, email, prezzi ed errori dell’interfaccia: un valore di testo che non sembra un codice viene scartato prima di essere scritto. L’accesso a Grafana resta riservato agli amministratori dell’infrastruttura.
 
 ## Qualità e contributi
 
