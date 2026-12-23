@@ -41,6 +41,9 @@ export function formatGain(tenths:bigint):string{
 
 export const marketValuePath=(bucketId:string)=>`/bucket/${bucketId}/valore`;
 
+/** Buckets whose value moves by itself, where following it is worth suggesting. */
+export const invitesMarketValue=(bucket:Pick<Bucket,'type'>)=>bucket.type==='investment'||bucket.type==='pension';
+
 export const gainTone=(cents:bigint)=>cents>0n?'pos':cents<0n?'neg':'mu';
 
 /** Whole euros, rounded: only for the narrow tiles. */

@@ -1,6 +1,6 @@
 import { ChevronRight,TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { chartPoints,formatGain,formatValueDay,gainTone,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
+import { chartPoints,formatGain,formatValueDay,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
 import { formatEuro,formatEuroCompact } from '../lib/money';
 import { todayIso } from '../lib/updateReminder';
 import type { Bucket,Valuation } from '../types';
@@ -13,18 +13,29 @@ export function MarketTileLine({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   return <span className="market-tile"><span className="mono market-line"><span className="mu"><span className="market-word">Vale </span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></span>;
 }
 
-/** On the bucket page: the value today, or an invitation to follow it where it makes sense. */
-export function MarketValueCard({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
+/**
+ * On the coloured header of a bucket: the value today, or an invitation to follow
+ * it where it makes sense. One low line, so on phones the keypad stays in reach.
+ */
+export function MarketValueLink({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
-  if(!view)return bucket.type==='investment'||bucket.type==='pension'
-    ?<Link className="market-card" to={marketValuePath(bucket.id)}><TrendingUp className="i20" aria-hidden="true"/><strong>Quanto vale oggi?</strong><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
-    :null;
+  if(!view&&!invitesMarketValue(bucket))return null;
+  return <Link className="mono market-link" to={marketValuePath(bucket.id)}>
+    <TrendingUp className="i16" aria-hidden="true"/>
+    {view?<><span>Vale {formatEuro(view.valueCents,hidden)}</span>{view.gainTenths!==null&&<> <span>{formatGain(view.gainTenths)}</span></>}</>:<span>Quanto vale oggi?</span>}
+    <ChevronRight className="i16" aria-hidden="true"/>
+  </Link>;
+}
+
+/** On the value page: the current figure in full, with where it comes from. */
+export function MarketSummary({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
+  const view=marketView(bucket);
+  if(!view)return null;
   const day=formatValueDay(view.valuedOn,todayIso());
-  return <Link className="market-card" to={marketValuePath(bucket.id)}>
+  return <div className="market-summary">
     <span className="market-main"><span className="cap">{view.estimated?(day==='oggi'?'Stima di oggi':`Stima dal ${day}`):`Valore ${day==='oggi'?'oggi':`del ${day}`}`}</span><Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/></span>
     <span className="market-side">{view.gainTenths!==null&&<strong className={`mono ${gainTone(view.gainCents)}`}>{formatGain(view.gainTenths)}</strong>}<span className={`mono ${gainTone(view.gainCents)}`}>{formatEuro(view.gainCents,hidden,{sign:true})}</span></span>
-    <ChevronRight className="i16 mu" aria-hidden="true"/>
-  </Link>;
+  </div>;
 }
 
 const WIDTH=320;

@@ -5,7 +5,7 @@ import { Navigate,useParams } from 'react-router-dom';
 import { AmountEntry } from '../components/AmountEntry';
 import { FlowHeader } from '../components/FlowHeader';
 import { Keypad } from '../components/Keypad';
-import { MarketChart } from '../components/MarketValue';
+import { MarketChart,MarketSummary } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api } from '../lib/api';
@@ -66,6 +66,7 @@ function MarketValueView({bucket}:{bucket:Bucket}){
     <Keypad value={amount} onChange={change}/>
     {history.isError&&<p className="form-error" role="alert">Impossibile caricare i valori inseriti.</p>}
     {valuations.length>0&&<section className="market-history" aria-label="Valori inseriti">
+      <MarketSummary bucket={bucket} hidden={hidden}/>
       <MarketChart valuations={valuations}/>
       <h2 className="cap">Valori inseriti</h2>
       <ul>{(all?valuations:valuations.slice(0,FIRST_ROWS)).map(row=>{
@@ -82,7 +83,7 @@ function MarketValueView({bucket}:{bucket:Bucket}){
     {sheet==='info'&&<Modal title="Versato e valore" onClose={()=>setSheet(null)}><div className="stack">
       <p className="market-note"><strong>Versato</strong> è il saldo del bucket, cioè i soldi che ci hai messo. È quello che conta nel patrimonio.</p>
       <p className="market-note"><strong>Valore</strong> è quanto varrebbe oggi. Serve solo a vedere quanto guadagni o perdi: non cambia il saldo.</p>
-      <p className="market-note">Se il saldo comprende già i guadagni, apri il bucket e correggilo con Imposta.</p>
+      <p className="market-note">Se il saldo comprende già i guadagni, apri il bucket e correggilo con Imposta. Per un nuovo versamento usa invece Aggiungi.</p>
     </div></Modal>}
     {sheet==='actions'&&<Modal title="Valore di mercato" onClose={()=>setSheet(null)}><div className="sheet-list">
       <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>Smetti di seguire il valore</span></button>

@@ -51,9 +51,12 @@ describe('market value',()=>{
 
   it('shows value and gain on the bucket, and an invitation only where it makes sense',async()=>{
     show(`/bucket/${id}`,{marketValue:saved});
+    expect(await screen.findByRole('link',{name:'Vale €6.540,00 +5,1%'})).toHaveAttribute('href',`/bucket/${id}/valore`);
+    expect(screen.getByText('versato')).toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
     expect(await screen.findByText('Valore del 30 novembre 2020')).toBeInTheDocument();
     expect(screen.getByText('+€320,00')).toBeInTheDocument();
-    expect(screen.getByText('Versato, conta nel patrimonio')).toBeInTheDocument();
     cleanup();
     show(`/bucket/${id}`);
     expect(await screen.findByText('Quanto vale oggi?')).toBeInTheDocument();

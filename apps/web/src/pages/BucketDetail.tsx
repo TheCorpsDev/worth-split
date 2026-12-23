@@ -17,8 +17,8 @@ import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
 import { Keypad } from '../components/Keypad';
 import { BucketSquare } from '../components/BucketSquare';
-import { MarketValueCard } from '../components/MarketValue';
-import { marketValuePath } from '../lib/marketValue';
+import { MarketValueLink } from '../components/MarketValue';
+import { invitesMarketValue,marketValuePath } from '../lib/marketValue';
 import { GoalProgress } from '../components/GoalProgress';
 import { Modal } from '../components/Modal';
 import { UpdateReminderNotice } from '../components/UpdateReminderNotice';
@@ -76,18 +76,19 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
     adjust.mutate();
   }
   const prefix=mode==='add'?'+':mode==='subtract'?'−':'';
+  const followsValue=Boolean(bucket.marketValue)||invitesMarketValue(bucket);
   const share=percent(bucket.balanceCents,totalCents);
 
   return <><form className="flow bucket-detail" onSubmit={submit}>
     <FlowHeader to="/" title={<span className="cap">{typeLabels[bucket.type]}</span>} trailing={<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni: modifica, escludi dal totale, elimina"><MoreHorizontal aria-hidden="true"/></button>}/>
     <section className="bucket-hero" style={{background:`color-mix(in srgb, ${bucket.color} 74%, #000)`}}>
       <div className="row-between"><div className="bucket-hero-title">{logo&&<BucketSquare type={bucket.type} color={bucket.color} size={36} logo={logo}/>}<h1>{bucket.name}</h1>{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}</div><span className="mono bucket-hero-chip">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></div>
-      <Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>
-      <div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.marketValue?(bucket.includeInTotal?'Versato, conta nel patrimonio':'Versato, escluso dal patrimonio'):bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>
+      <div className="bucket-hero-balance"><Money className="mono bucket-hero-amount" cents={bucket.balanceCents} hidden={hidden}/>{bucket.marketValue&&<span className="mono">versato</span>}</div>
+      {(plannedCents>0n||!followsValue)&&<div className="mono bucket-hero-meta">{plannedCents>0n?<><span>Previste {hidden?'••••':`−${formatEuro(plannedCents).slice(1)}`}</span><span>Dopo {formatEuro(balance-plannedCents,hidden)}</span></>:<span>{bucket.includeInTotal?'Conta nel patrimonio totale':'Escluso dal patrimonio totale'}</span>}</div>}
+      <MarketValueLink bucket={bucket} hidden={hidden}/>
       {placementParts(bucket).length>0&&<div className="mono bucket-hero-meta"><span><Facts items={placementParts(bucket)}/></span></div>}
       {bucket.type==='goal'&&<GoalProgress bucket={bucket} hidden={hidden} variant="hero"/>}
     </section>
-    <MarketValueCard bucket={bucket} hidden={hidden}/>
     {needsUpdate(bucket)&&<UpdateReminderNotice bucket={bucket}/>}
     <div className="pills" role="group" aria-label="Tipo di modifica">{(Object.keys(modeLabels) as Mode[]).map(item=><button type="button" key={item} aria-pressed={mode===item} onClick={()=>{setMode(item);key.current=newKey();setError('')}}>{modeLabels[item]}</button>)}</div>
     <AmountEntry label={mode==='set'?'Nuovo saldo':'Importo'} value={amount} onChange={change} prefix={prefix} autoFocus hint={<>Nuovo saldo <span className={next>balance?'pos':next<balance?'neg':''}>{formatEuro(next,hidden)}</span></>}/>

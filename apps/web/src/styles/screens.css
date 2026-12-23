@@ -525,19 +525,44 @@
     display: none;
   }
 }
-/* Kept low: on phones the keypad below must stay in reach. */
-.market-card {
+/* One low line on the coloured header: on phones the keypad below must stay in reach. */
+.bucket-hero-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.market-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  margin: 6px 0 -2px -10px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.2);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+/* The touch area is taller than the pill. */
+.market-link::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
+}
+.market-summary {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 14px 8px 18px;
-  border-radius: 20px;
-  background: var(--sf);
-  color: var(--ink);
-  text-decoration: none;
+  margin-bottom: 8px;
 }
-.market-card > strong,
 .market-main {
   flex: 1;
   min-width: 0;
