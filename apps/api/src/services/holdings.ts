@@ -1,6 +1,9 @@
 import type { Pool, PoolClient } from 'pg';
 import { fetchQuote, findInstrument, type Instrument } from './marketPrices.js';
 
+/** How a bucket follows its market value; null means it does not. */
+export const VALUE_TRACKING = ['manual', 'automatic'] as const;
+
 type Db = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
 /** Kept inside the 15 digits every amount is limited to, or the value could not be imported back from a backup. */
@@ -17,7 +20,7 @@ export async function revalueHoldings(db: Db, bucketId: string | null = null): P
      SELECT b.id,b.user_id,CURRENT_DATE,
             LEAST(SUM(ROUND(h.quantity*p.price_eur*100))+GREATEST(b.balance_cents-SUM(h.cost_cents),0),$2::numeric)::bigint,b.balance_cents
      FROM buckets b JOIN bucket_holdings h ON h.bucket_id=b.id LEFT JOIN instrument_prices p ON p.isin=h.isin
-     WHERE b.archived_at IS NULL AND ($1::uuid IS NULL OR b.id=$1)
+     WHERE b.archived_at IS NULL AND b.value_tracking='automatic' AND ($1::uuid IS NULL OR b.id=$1)
      GROUP BY b.id HAVING COUNT(*)=COUNT(p.isin)
      ON CONFLICT (bucket_id,valued_on) DO UPDATE SET value_cents=EXCLUDED.value_cents,balance_cents=EXCLUDED.balance_cents,valued_at=now()`,
     [bucketId, MAX_CENTS],
@@ -57,7 +60,7 @@ export async function refreshPrices(db: Db, sources = { fetchQuote, findInstrume
   await db.query(`DELETE FROM instrument_prices p WHERE checked_at<now()-interval '1 day' AND NOT EXISTS(SELECT 1 FROM bucket_holdings h WHERE h.isin=p.isin)`);
   const held = await db.query<{ isin: string; symbol: string | null; known: boolean }>(
     `SELECT h.isin,p.symbol,p.isin IS NOT NULL AS known
-     FROM (SELECT DISTINCT h.isin FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id WHERE b.archived_at IS NULL) h
+     FROM (SELECT DISTINCT h.isin FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id WHERE b.archived_at IS NULL AND b.value_tracking='automatic') h
      LEFT JOIN instrument_prices p ON p.isin=h.isin ORDER BY h.isin`,
   );
   let updated = 0;

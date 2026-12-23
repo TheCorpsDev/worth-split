@@ -35,7 +35,7 @@ async function readSnapshot(client:PoolClient,userId:string){
     const buckets=await client.query(
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
               monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
-              institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",withdrawal_protected AS "withdrawalProtected",
+              institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",withdrawal_protected AS "withdrawalProtected",value_tracking AS "valueTracking",
               CASE WHEN update_reminder_months IS NULL THEN NULL
                 ELSE json_build_object('everyMonths',update_reminder_months,'startOn',to_char(update_reminder_start_on,'YYYY-MM-DD')) END AS "updateReminder",
               balance_confirmed_at AS "balanceConfirmedAt",
@@ -230,9 +230,9 @@ export function registerBackupRoutes(app:FastifyInstance):void{
         const userId=request.userId;
 
         await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
            SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
+             sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
            FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
           backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
             type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
@@ -243,7 +243,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
             institution:bucket.institution,product_type:bucket.productType,account_reference:bucket.accountReference,logo_background:bucket.logoBackground,
             update_reminder_months:bucket.updateReminder?.everyMonths??null,update_reminder_start_on:bucket.updateReminder?.startOn??null,balance_confirmed_at:bucket.balanceConfirmedAt,
             goal_target_cents:bucket.goalTargetCents,goal_date:bucket.goalDate,
-            withdrawal_protected:bucket.withdrawalProtected,
+            withdrawal_protected:bucket.withdrawalProtected,value_tracking:bucket.valueTracking,
             archived_at:bucket.archivedAt,created_at:bucket.createdAt,updated_at:bucket.updatedAt})));
 
         await insertRows(client,`INSERT INTO operations(id,user_id,kind,note,idempotency_key,occurred_at,created_at)

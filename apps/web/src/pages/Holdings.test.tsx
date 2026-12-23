@@ -19,13 +19,13 @@ vi.mock('../lib/api',()=>({api:apiMock,ApiError:class extends Error{constructor(
 function show(path:string,holdings:Holding[],value:Bucket['marketValue']=null){
   apiMock.mockImplementation((url:string,init?:RequestInit)=>Promise.resolve(
     init?.method?undefined
-    :url==='/dashboard'?{totalCents:'100000',monthlyChangeCents:'0',buckets:[{...bucket,marketValue:value}]}
+    :url==='/dashboard'?{totalCents:'100000',monthlyChangeCents:'0',buckets:[{...bucket,valueTracking:value?'automatic':null,marketValue:value}]}
     :url.endsWith('/holdings')?{holdings}
     :url.endsWith('/valuations')?{valuations:[]}
     :{isin:'IE00B4L5Y983',name:'iShares Core MSCI World UCITS ETF USD (Acc)',priceEur:'131.03',pricedAt}));
   return renderPage({path,routes:{'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/titoli/nuovo':<HoldingEditor/>,'/bucket/:id/valore/titoli/acquisto':<HoldingPurchase/>,'/bucket/:id/valore/titoli/:holdingId':<HoldingEditor/>,'/':<p>Home</p>}});
 }
-const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)),{target:{value}});
 const body=(method:string)=>JSON.parse((apiMock.mock.calls.find(([,init])=>init?.method===method)![1] as RequestInit).body as string);
 
 describe('securities',()=>{
@@ -34,8 +34,8 @@ describe('securities',()=>{
 
   it('lets a bucket without values choose between the two ways',async()=>{
     show(`/bucket/${id}/valore`,[]);
-    expect(await screen.findByRole('button',{name:'Salva valore'})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button',{name:'Titoli'}));
+    expect(await screen.findByRole('link',{name:/A mano/})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link',{name:/Automatico/}));
     expect(await screen.findByRole('link',{name:'Aggiungi titolo'})).toHaveAttribute('href',`/bucket/${id}/valore/titoli/nuovo`);
     expect(screen.queryByRole('button',{name:'Salva valore'})).not.toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe('securities',()=>{
     expect(screen.getByText('+€34,05')).toBeInTheDocument();
     expect(screen.getByText('Da investire').closest('li')).toHaveTextContent('€350,00');
     expect(screen.getByText(/^Prezzi di oggi alle/)).toBeInTheDocument();
-    expect(screen.queryByRole('button',{name:'A mano'})).not.toBeInTheDocument();
+    expect(screen.queryByText('Come vuoi seguire il valore?')).not.toBeInTheDocument();
   });
 
   it('warns when more is invested than paid in',async()=>{
@@ -67,20 +67,41 @@ describe('securities',()=>{
     expect(screen.getByLabelText('Nome')).toHaveValue('iShares Core MSCI World');
     const save=screen.getByRole('button',{name:'Aggiungi titolo'});
     expect(save).toBeDisabled();
-    type('Numero di quote','2,5');
-    fireEvent.change(screen.getByPlaceholderText('Es. 1100'),{target:{value:'300'}});
+    type('Valore iniziale','300');
+    expect(save).toBeDisabled();
+    type('Valore attuale','330');
+    expect(screen.getByText('Guadagno').parentElement).toHaveTextContent('+€30,00+10,0%');
     fireEvent.click(save);
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings`,expect.objectContaining({method:'POST'})));
-    expect(body('POST')).toEqual({isin:'IE00B4L5Y983',name:'iShares Core MSCI World',quantity:'2.5',costCents:'30000'});
+    expect(body('POST')).toEqual({isin:'IE00B4L5Y983',name:'iShares Core MSCI World',valueCents:'33000',costCents:'30000'});
   });
 
-  it('accepts what it is worth instead of the shares',async()=>{
+  it('keeps the exact shares until the current value is changed',async()=>{
     show(`/bucket/${id}/valore/titoli/h1`,[world]);
-    fireEvent.click(await screen.findByRole('button',{name:'Valore di adesso'}));
-    type('Valore di adesso','700,50');
+    expect(await screen.findByLabelText(/^Valore attuale/)).toHaveValue('655,15');
+    type('Valore iniziale','610');
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h1`,expect.objectContaining({method:'PATCH'})));
+    expect(body('PATCH')).toEqual({name:'MSCI World',quantity:'5',costCents:'61000'});
+    cleanup();
+    apiMock.mockReset();
+    show(`/bucket/${id}/valore/titoli/h1`,[world]);
+    await screen.findByLabelText(/^Valore attuale/);
+    type('Valore attuale','700,50');
     fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h1`,expect.objectContaining({method:'PATCH'})));
     expect(body('PATCH')).toEqual({name:'MSCI World',valueCents:'70050',costCents:'60000'});
+  });
+
+  it('takes the number of shares too, showing what they are worth',async()=>{
+    show(`/bucket/${id}/valore/titoli/h2`,[apple]);
+    fireEvent.click(await screen.findByRole('button',{name:'Usa il numero di quote'}));
+    type('Numero di quote','0,25');
+    expect(screen.getByText('Valore attuale €14,45')).toBeInTheDocument();
+    expect(screen.getByText('Perdita').parentElement).toHaveTextContent('−€35,55');
+    fireEvent.click(screen.getByRole('button',{name:'Salva modifiche'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h2`,expect.objectContaining({method:'PATCH'})));
+    expect(body('PATCH')).toEqual({name:'Apple',quantity:'0.25',costCents:'5000'});
   });
 
   it('removes a security only after a confirmation',async()=>{

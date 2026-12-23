@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName } from './holdings';
+import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName,worthCents } from './holdings';
 
 describe('quantities',()=>{
   it('reads what is typed in Italian notation',()=>{
@@ -17,6 +17,12 @@ describe('quantities',()=>{
 it('drops the legal part of a fund name',()=>{
   expect(shortInstrumentName('iShares Core MSCI World UCITS ETF USD (Acc)')).toBe('iShares Core MSCI World');
   expect(shortInstrumentName('Apple Inc.')).toBe('Apple Inc.');
+});
+
+it('values a quantity at a price, to the cent',()=>{
+  expect(worthCents('2.5','131.03')).toBe(32758n);
+  expect(worthCents('0.00000001','0.5')).toBe(0n);
+  expect(worthCents('999999999','1234.56789')).toBe(123456788876543n);
 });
 
 it('computes gains and the money still to invest',()=>{

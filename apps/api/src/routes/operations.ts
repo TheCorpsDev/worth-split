@@ -221,7 +221,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
        SELECT b.id,b.name,b.description,b.type,b.balance_cents::text AS "balanceCents",b.currency,b.icon,b.color,
               b.monthly_target_cents::text AS "monthlyTargetCents",b.sort_order AS "sortOrder",
               b.include_in_total AS "includeInTotal",
-              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected",
+              ${bucketLogoVersionColumnB}, b.logo_background AS "logoBackground", b.withdrawal_protected AS "withdrawalProtected", b.value_tracking AS "valueTracking",
               b.update_reminder_months AS "reminderMonths",to_char(b.update_reminder_start_on,'YYYY-MM-DD') AS "reminderStartOn",
               to_char(b.balance_confirmed_at AT TIME ZONE 'Europe/Rome','YYYY-MM-DD') AS "balanceConfirmedOn",
               b.institution,b.product_type AS "productType",b.account_reference AS "accountReference",

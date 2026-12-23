@@ -34,6 +34,13 @@ export function formatPrice(priceEur:string):string{
 /** "iShares Core MSCI World UCITS ETF USD (Acc)" is too long for a row: the legal part is dropped. */
 export const shortInstrumentName=(name:string)=>(name.replace(/\s+UCITS\b.*$/i,'').trim()||name).slice(0,80);
 
+/** What a quantity is worth at a price, both decimal strings, rounded to the cent. */
+export function worthCents(quantity:string,priceEur:string):bigint{
+  const scaled=(value:string)=>{const [whole='0',fraction='']=value.split('.');return BigInt(whole+fraction.slice(0,QUANTITY_DECIMALS).padEnd(QUANTITY_DECIMALS,'0'))};
+  const centUnit=10n**BigInt(QUANTITY_DECIMALS*2-2);
+  return (scaled(quantity)*scaled(priceEur)+centUnit/2n)/centUnit;
+}
+
 export function holdingGain(holding:Pick<Holding,'valueCents'|'costCents'>){
   if(holding.valueCents===null)return null;
   const value=BigInt(holding.valueCents);
@@ -65,8 +72,9 @@ export const isLate=(at:string|null,latest:string|null)=>at!==null&&latest!==nul
 /** What went wrong, in words, for the calls about securities. */
 export function holdingError(code:string|undefined,searching=false):string{
   switch(code){
-    case 'INSTRUMENT_NOT_FOUND':return 'Nessun prezzo trovato per questo ISIN. Controllalo, oppure segui il valore a mano.';
+    case 'INSTRUMENT_NOT_FOUND':return 'Nessun prezzo trovato per questo ISIN. Controllalo, oppure segui il valore a mano dalle impostazioni del bucket.';
     case 'VALIDATION_ERROR':return searching?'ISIN non valido: controlla i 12 caratteri.':'Importi non validi. Controlla e riprova.';
+    case 'VALUE_IS_MANUAL':return 'Questo bucket segue il valore a mano: per usare i titoli passa ad Automatico nelle impostazioni del bucket.';
     case 'HOLDING_EXISTS':return 'Questo titolo è già nel bucket: aprilo dall’elenco per modificarlo.';
     case 'HOLDING_CHANGED':return 'I titoli sono cambiati nel frattempo. Torna indietro e controlla prima di riprovare.';
     case 'PRICE_UNAVAILABLE':return 'Il prezzo non è ancora disponibile: inserisci il numero di quote.';

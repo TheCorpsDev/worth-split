@@ -8,8 +8,8 @@ import { Modal } from '../components/Modal';
 import { Money } from '../components/Money';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api,ApiError } from '../lib/api';
-import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName } from '../lib/holdings';
-import { formatGain,gainTone,marketValuePath,marketView } from '../lib/marketValue';
+import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName,worthCents } from '../lib/holdings';
+import { formatGain,gainTenths,gainTone,marketValuePath,marketView } from '../lib/marketValue';
 import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { useGoBack } from '../lib/useGoBack';
@@ -58,7 +58,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
 /** What the securities tab says before the first one is added. */
 export function HoldingsIntro({bucketId}:{bucketId:string}){
   return <>
-    <div className="empty holdings-intro"><h2>Il valore si aggiorna da solo</h2><p>Aggiungi ETF e azioni con ISIN e numero di quote. Nei giorni di borsa l’app legge i prezzi e calcola quanto vale il bucket.</p></div>
+    <div className="empty holdings-intro"><h2>Il valore si aggiorna da solo</h2><p>Per ogni titolo scrivi una volta quanto ci hai messo e quanto vale adesso. Poi nei giorni di borsa i prezzi si aggiornano da soli.</p></div>
     <div className="flow-spacer"/>
     <div className="flow-foot"><Link className="btn" to={`${marketValuePath(bucketId)}/titoli/nuovo`}>Aggiungi titolo</Link></div>
   </>;
@@ -89,9 +89,11 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
   const [isin,setIsin]=useState('');
   const [found,setFound]=useState<Instrument|null>(null);
   const [name,setName]=useState(holding?.name??'');
-  const [byValue,setByValue]=useState(false);
+  // A security still without a price can only be described by its shares.
+  const [byValue,setByValue]=useState(!holding||holding.valueCents!==null);
   const [quantity,setQuantity]=useState(holding?quantityToInput(holding.quantity):'');
-  const [value,setValue]=useState('');
+  const initialValue=holding?.valueCents?centsToInput(holding.valueCents):'';
+  const [value,setValue]=useState(initialValue);
   const [cost,setCost]=useState(holding?centsToInput(holding.costCents):'');
   const [removing,setRemoving]=useState(false);
   const {hidden}=useAmountPrivacy();
@@ -99,7 +101,15 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     mutationFn:()=>api<Instrument>(`/instruments/${encodeURIComponent(isin)}`),
     onSuccess:instrument=>{setFound(instrument);setName(instrument.name?shortInstrumentName(instrument.name):'')},
   });
-  const size=byValue?(safeCents(value)>0n?{valueCents:safeCents(value).toString()}:null):(quantity&&parseQuantity(quantity)?{quantity:parseQuantity(quantity)!}:null);
+  const price=holding?.priceEur??found?.priceEur??null;
+  const typedQuantity=quantity?parseQuantity(quantity):null;
+  // An untouched value keeps the exact shares, instead of estimating them again from a rounded figure.
+  const size=byValue
+    ?holding&&value===initialValue?{quantity:holding.quantity}:safeCents(value)>0n?{valueCents:safeCents(value).toString()}:null
+    :typedQuantity?{quantity:typedQuantity}:null;
+  const worth=byValue?safeCents(value):typedQuantity&&price?worthCents(typedQuantity,price):0n;
+  const paid=safeCents(cost);
+  const gain=worth>0n&&cost!==''?{cents:worth-paid,tenths:gainTenths(worth,paid)}:null;
   const ready=Boolean((holding||found)&&name.trim()&&size&&cost!=='');
   const save=useMutation({
     mutationFn:()=>{
@@ -117,7 +127,6 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     if(!holding&&!found){if(isin.length===12)lookup.mutate();return}
     if(ready&&!save.isPending)save.mutate();
   }
-  const price=holding?.priceEur??found?.priceEur??null;
   const pricedAt=holding?.pricedAt??found?.pricedAt??null;
   const searching=!holding&&!found;
   return <><form className="flow holding-form" noValidate onSubmit={submit}>
@@ -127,14 +136,12 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     {!searching&&<>
       <div className="holding-found"><span className="mono">{holding?.isin??found!.isin}</span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
-      <div className="field"><span className="cap">Quanto ne hai</span>
-        <div className="pills" role="group" aria-label="Come indicare la quantità"><button type="button" aria-pressed={!byValue} onClick={()=>setByValue(false)}>Numero di quote</button><button type="button" aria-pressed={byValue} onClick={()=>setByValue(true)} disabled={!price}>Valore di adesso</button></div>
-        {byValue
-          ?<span className="input on-surface"><span aria-hidden="true">€</span><input aria-label="Valore di adesso" inputMode="decimal" value={value} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1250,40" autoComplete="off" enterKeyHint="next"/></span>
-          :<span className="input on-surface"><input aria-label="Numero di quote" inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="next"/></span>}
-        {byValue&&<small className="field-note">Le quote si calcolano dal prezzo qui sopra: è una stima, puoi correggerla con il numero esatto.</small>}
-      </div>
-      <label className="field"><span className="cap">Quanto ci hai messo</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Serve a calcolare il guadagno del titolo. Non cambia il saldo del bucket.</small></label>
+      <label className="field"><span className="cap">Valore iniziale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="next"/></span><small className="field-note">Quanto ci hai messo finora.</small></label>
+      {byValue
+        ?<label className="field"><span className="cap">Valore attuale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={value} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1250,40" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Quanto vale adesso, guadagno compreso. Da qui in poi lo aggiorna l’app.</small></label>
+        :<label className="field"><span className="cap">Numero di quote</span><span className="input on-surface"><input inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?`Valore attuale ${formatEuro(worth)}`:'Le trovi nella pagina del titolo.'}</small></label>}
+      {gain&&<p className="holding-result"><span>{gain.cents<0n?'Perdita':'Guadagno'}</span><span className={`mono ${gainTone(gain.cents)}`}>{formatEuro(gain.cents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
+      {price&&<button type="button" className="text-btn" onClick={()=>setByValue(current=>!current)}>{byValue?'Usa il numero di quote':'Usa il valore attuale'}</button>}
       {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>Togli titolo</button>}
     </>}
     {(lookup.isError||save.isError)&&<p className="form-error" role="alert">{errorText(lookup.error??save.error,lookup.isError)}</p>}

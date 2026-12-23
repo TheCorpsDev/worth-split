@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
-import { revalueHoldings } from '../services/holdings.js';
+import { revalueHoldings, VALUE_TRACKING } from '../services/holdings.js';
 import { recordOperation } from '../services/ledger.js';
 import { BUCKET_TYPES } from '../services/bucketTypes.js';
 import { goalFields } from '../services/goals.js';
@@ -27,6 +27,8 @@ const bucketInput = z.object({
   logoBackground: z.enum(LOGO_BACKGROUNDS).optional(),
   // Absent keeps the stored choice (older clients never send it).
   withdrawalProtected: z.boolean().optional(),
+  // Absent keeps the stored choice; null stops following the value, without deleting anything.
+  valueTracking: z.enum(VALUE_TRACKING).nullish(),
   ...institutionFields,
   updateReminder: updateReminderInput,
   ...goalFields,
@@ -58,7 +60,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
               institution, product_type AS "productType", account_reference AS "accountReference",
               goal_target_cents::text AS "goalTargetCents", goal_date::text AS "goalDate",
               monthly_target_cents::text AS "monthlyTargetCents", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt",
-              logo_background AS "logoBackground", withdrawal_protected AS "withdrawalProtected", ${bucketLogoVersionColumn}
+              logo_background AS "logoBackground", withdrawal_protected AS "withdrawalProtected", value_tracking AS "valueTracking", ${bucketLogoVersionColumn}
        FROM buckets WHERE user_id = $1 AND archived_at IS NULL ORDER BY sort_order, created_at`, [request.userId],
     );
     const today = romeDate(new Date());
@@ -73,12 +75,12 @@ export function registerBucketRoutes(app: FastifyInstance): void {
     const institution = await canonicalInstitution(pool, request.userId, input.institution ?? null);
     const result = await pool.query(
       `INSERT INTO buckets (user_id, name, description, type, icon, color, monthly_target_cents, sort_order, logo, logo_mime, logo_updated_at,
-                            institution, product_type, account_reference, logo_background, withdrawal_protected, update_reminder_months, update_reminder_start_on, goal_target_cents, goal_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14,$15,$16,$17::date,$18,$19) RETURNING id`,
+                            institution, product_type, account_reference, logo_background, withdrawal_protected, update_reminder_months, update_reminder_start_on, goal_target_cents, goal_date, value_tracking)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END,$11,$12,$13,$14,$15,$16,$17::date,$18,$19,$20) RETURNING id`,
       [request.userId, input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, order.rows[0]!.next, logo.bytes, logo.mime,
         institution, input.productType ?? null, input.accountReference ?? null, input.logoBackground ?? 'auto', input.withdrawalProtected ?? false,
         input.updateReminder?.everyMonths ?? null, input.updateReminder?.startOn ?? null,
-        input.goalTargetCents ?? null, input.goalDate ?? null],
+        input.goalTargetCents ?? null, input.goalDate ?? null, input.valueTracking ?? null],
     );
     return reply.code(201).send({ id: result.rows[0]!.id });
   });
@@ -108,6 +110,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
          goal_target_cents=CASE WHEN $22::boolean THEN $23::bigint ELSE goal_target_cents END,
          goal_date=CASE WHEN $24::boolean THEN $25::date ELSE goal_date END,
          withdrawal_protected=COALESCE($26::boolean, withdrawal_protected),
+         value_tracking=CASE WHEN $27::boolean THEN $28::text ELSE value_tracking END,
          updated_at=now()
        WHERE id=$7 AND user_id=$8 AND archived_at IS NULL RETURNING id`,
       [input.name, input.description ?? null, input.type, input.icon, input.color, input.monthlyTargetCents ?? null, bucketId, request.userId, logo.change, logo.bytes, logo.mime,
@@ -118,8 +121,11 @@ export function registerBucketRoutes(app: FastifyInstance): void {
         input.updateReminder !== undefined, input.updateReminder?.everyMonths ?? null, input.updateReminder?.startOn ?? null,
         input.goalTargetCents !== undefined, input.goalTargetCents ?? null,
         input.goalDate !== undefined, input.goalDate ?? null,
-        input.withdrawalProtected ?? null],
+        input.withdrawalProtected ?? null,
+        input.valueTracking !== undefined, input.valueTracking ?? null],
     );
+    // Back to the exchange: the securities kept meanwhile are worth today's prices at once.
+    if (result.rowCount && input.valueTracking === 'automatic') await revalueHoldings(pool, bucketId);
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });
 

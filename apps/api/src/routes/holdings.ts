@@ -22,14 +22,19 @@ const purchaseInput = z.object({
 
 class HoldingError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } }
 
-/** Runs a change on one bucket of the user, then brings its market value up to date in the same transaction. */
+/**
+ * Runs a change on one bucket of the user, then brings its market value up to date in the
+ * same transaction. A first security turns on the automatic value; a bucket followed by hand keeps its own.
+ */
 async function changeBucket(userId: string, bucketId: string, change: (client: PoolClient) => Promise<void>): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const bucket = await client.query('SELECT id FROM buckets WHERE id=$1 AND user_id=$2 AND archived_at IS NULL FOR UPDATE', [bucketId, userId]);
+    const bucket = await client.query<{ tracking: string | null }>('SELECT value_tracking AS tracking FROM buckets WHERE id=$1 AND user_id=$2 AND archived_at IS NULL FOR UPDATE', [bucketId, userId]);
     if (!bucket.rows.length) throw new HoldingError('BUCKET_NOT_FOUND', 404);
+    if (bucket.rows[0]!.tracking === 'manual') throw new HoldingError('VALUE_IS_MANUAL', 409);
     await change(client);
+    await client.query("UPDATE buckets SET value_tracking='automatic' WHERE id=$1 AND value_tracking IS NULL", [bucketId]);
     await revalueHoldings(client, bucketId);
     await client.query('COMMIT');
   } catch (error) {

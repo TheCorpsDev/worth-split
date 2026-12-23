@@ -4,6 +4,7 @@ import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo 
 import { BUCKET_TYPES } from './bucketTypes.js';
 import { updateReminderInput } from './balanceReminders.js';
 import { goalDateSchema } from './goals.js';
+import { VALUE_TRACKING } from './holdings.js';
 import { isinSchema } from './isin.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
@@ -72,6 +73,7 @@ const bucketSchema=z.object({
   logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),
   // Backups made before the withdrawal brake existed have no such field.
   withdrawalProtected:z.boolean().default(false),
+  valueTracking:z.enum(VALUE_TRACKING).nullable().default(null),
   institution:z.string().min(1).max(60).nullable().default(null),
   productType:z.enum(PRODUCT_TYPES).nullable().default(null),
   accountReference:z.string().min(1).max(40).nullable().default(null),

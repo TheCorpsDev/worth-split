@@ -809,6 +809,25 @@
   justify-self: start;
   margin-left: -4px;
 }
+.holding-result {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--sf);
+  font-weight: 700;
+}
+.holding-result strong {
+  margin-left: 10px;
+}
+.holding-form .text-btn {
+  align-self: flex-start;
+}
+.tracking-choice .sheet-option {
+  background: var(--sf);
+}
 .holding-form .danger-text {
   align-self: flex-start;
   color: var(--neg);

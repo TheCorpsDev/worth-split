@@ -10,6 +10,7 @@ import { useMobileLayout } from '../../lib/useMobileLayout';
 import { bucketLogo,bucketLogoUrl,logoBackgroundLabels,logoBackgrounds,prepareLogo } from '../../lib/bucketLogo';
 import { knownInstitutions,productTypeLabels,productTypes } from '../../lib/institutions';
 import { bucketTypeDefaults,bucketTypeLabels,bucketTypes } from '../../lib/bucketTypes';
+import { invitesMarketValue } from '../../lib/marketValue';
 import { defaultReminder,monthsFromNow,reminderMonths,type ReminderMonths } from '../../lib/updateReminder';
 import { UpdateReminderField } from '../../components/UpdateReminderField';
 import { SelectControl } from '../../components/SelectControl';
@@ -19,7 +20,7 @@ import { BucketSquare } from '../../components/BucketSquare';
 import { BucketColorPicker } from '../../components/BucketColorPicker';
 import { Modal } from '../../components/Modal';
 import { Money } from '../../components/Money';
-import type { Bucket,Dashboard,LogoBackground,ManagedPlannedExpense,ProductType } from '../../types';
+import type { Bucket,Dashboard,LogoBackground,ManagedPlannedExpense,ProductType,ValueTracking } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
 import { Facts } from '../../components/Facts';
 
@@ -100,6 +101,18 @@ export function BucketEditorPage(){
 }
 
 type EditorTab='general'|'look'|'where';
+const trackingOptions:{value:ValueTracking|null;label:string;note:string}[]=[
+  {value:null,label:'No',note:'Conta solo il saldo, cioè quello che ci hai messo.'},
+  {value:'manual',label:'A mano',note:'Scrivi tu quanto vale, quando vuoi.'},
+  {value:'automatic',label:'Automatico',note:'Aggiungi i titoli una volta: i prezzi arrivano dalla borsa.'},
+];
+function ValueTrackingField({value,onChange}:{value:ValueTracking|null;onChange:(value:ValueTracking|null)=>void}){
+  return <div className="field"><span className="cap" id="value-tracking">Segui il valore di mercato</span>
+    <div className="pills" role="group" aria-labelledby="value-tracking">{trackingOptions.map(option=><button type="button" key={option.label} aria-pressed={value===option.value} onClick={()=>onChange(option.value)}>{option.label}</button>)}</div>
+    <small className="field-note">{trackingOptions.find(option=>option.value===value)!.note}</small>
+  </div>;
+}
+
 const tabs:{id:EditorTab;label:string}[]=[{id:'general',label:'Generale'},{id:'look',label:'Aspetto'},{id:'where',label:'Posizione'}];
 
 function BucketEditor({bucket}:{bucket?:Bucket}){
@@ -121,6 +134,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
   // Untouched, the calendar is not sent: saving a new name must not move it.
   const [reminderTouched,setReminderTouched]=useState(false);
   const [withdrawalProtected,setWithdrawalProtected]=useState(bucket?.withdrawalProtected??false);
+  const [valueTracking,setValueTracking]=useState<ValueTracking|null>(bucket?.valueTracking??null);
   const [tab,setTab]=useState<EditorTab>('general');
   const [nameError,setNameError]=useState(false);
   const [goalTarget,setGoalTarget]=useState(bucket?.goalTargetCents?centsToInput(bucket.goalTargetCents):'');
@@ -198,6 +212,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
       logoBackground,
       ...((reminderTouched||!bucket)&&{updateReminder:reminder?{everyMonths:reminder,startOn:reminderDate}:null}),
       withdrawalProtected,
+      valueTracking,
     });
   }
   const saveError=save.error instanceof ApiError
@@ -218,6 +233,7 @@ function BucketEditor({bucket}:{bucket?:Bucket}){
         {nameError&&<p className="form-error" role="alert">Dai un nome al bucket.</p>}
       <label className="field"><span className="cap">Descrizione (facoltativa)</span><span className="input on-surface"><textarea name="description" defaultValue={bucket?.description??''} maxLength={300} placeholder="A cosa serve questo bucket"/></span></label>
       <fieldset className="field"><legend className="cap">Tipo</legend><div className="choice-row">{bucketTypes.map(item=><button type="button" className={type===item?'choice selected':'choice'} onClick={()=>chooseType(item)} aria-pressed={type===item} key={item}><BucketSquare type={item} color={type===item?color:'var(--mu)'} size={34}/><strong>{bucketTypeLabels[item]}</strong></button>)}</div></fieldset>
+      {(valueTracking||bucket?.valueTracking||invitesMarketValue({type}))&&<ValueTrackingField value={valueTracking} onChange={setValueTracking}/>}
       <UpdateReminderField months={reminder} date={reminderDate} onMonths={months=>{setReminderTouched(true);showReminder(months)}} onDate={date=>{setReminderTouched(true);setReminderDate(date)}}/>
         {type==='goal'&&<>
           <label className="field"><span className="cap">Importo da raggiungere (facoltativo)</span><span className="input on-surface"><span aria-hidden="true">€</span><input name="goalTarget" inputMode="decimal" value={goalTarget} onChange={event=>{setGoalTarget(sanitizeDecimalInput(event.target.value));setGoalError('')}} placeholder="Es. 3000" aria-invalid={goalError?true:undefined} enterKeyHint="next"/></span></label>

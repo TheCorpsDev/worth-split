@@ -19,10 +19,10 @@ export function MarketTileLine({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
  */
 export function MarketValueLink({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
-  if(!view&&!invitesMarketValue(bucket))return null;
+  if(!view&&!bucket.valueTracking&&!invitesMarketValue(bucket))return null;
   return <Link className="mono market-link" to={marketValuePath(bucket.id)}>
     <TrendingUp className="i16" aria-hidden="true"/>
-    {view?<><span>Vale {formatEuro(view.valueCents,hidden)}</span>{view.gainTenths!==null&&<> <span>{formatGain(view.gainTenths)}</span></>}</>:<span>Quanto vale oggi?</span>}
+    {view?<><span>Vale {formatEuro(view.valueCents,hidden)}</span>{view.gainTenths!==null&&<> <span>{formatGain(view.gainTenths)}</span></>}</>:<span>{bucket.valueTracking==='automatic'?'Aggiungi i titoli':'Quanto vale oggi?'}</span>}
     <ChevronRight className="i16" aria-hidden="true"/>
   </Link>;
 }

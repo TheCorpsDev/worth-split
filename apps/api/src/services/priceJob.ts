@@ -20,7 +20,7 @@ export function startPriceJob(deps: { db: Pick<Pool, 'query'>; log: FastifyBaseL
     running = true;
     try {
       // Out of hours only a security without any price is worth asking for, as after an import.
-      const missing = await deps.db.query(`SELECT 1 FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id AND b.archived_at IS NULL WHERE NOT EXISTS(SELECT 1 FROM instrument_prices p WHERE p.isin=h.isin) LIMIT 1`);
+      const missing = await deps.db.query(`SELECT 1 FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id AND b.archived_at IS NULL AND b.value_tracking='automatic' WHERE NOT EXISTS(SELECT 1 FROM instrument_prices p WHERE p.isin=h.isin) LIMIT 1`);
       if (!isTradingTime(new Date()) && !missing.rows.length) return;
       const { updated, failed } = await refreshPrices(deps.db);
       if (failed) deps.log.warn({ updated, failed }, 'Some market prices are unavailable');

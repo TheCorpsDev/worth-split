@@ -60,7 +60,7 @@ describe('bucket goal fields',()=>{
     const response=await app.inject({method:'POST',url:'/api/buckets',payload:{...input,goalTargetCents:'300000',goalDate:'2027-09-30'}});
     expect(response.statusCode).toBe(201);
     const insert=queryMock.mock.calls.find(call=>String(call[0]).includes('INSERT INTO buckets'))!;
-    expect((insert[1] as unknown[]).slice(-2)).toEqual(['300000','2027-09-30']);
+    expect((insert[1] as unknown[]).slice(-3)).toEqual(['300000','2027-09-30',null]);
     await app.close();
   });
 });

@@ -25,6 +25,8 @@ describe('market value',()=>{
 
   it('saves the value typed on the keypad',async()=>{
     show(`/bucket/${id}/valore`);
+    // Nothing chosen yet: the page asks, and the first value settles it.
+    fireEvent.click(await screen.findByRole('link',{name:/A mano/}));
     expect(await screen.findByText('Quanto vale adesso?')).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Salva valore'})).toBeDisabled();
     for(const digit of '6540')fireEvent.click(screen.getByRole('button',{name:digit}));
@@ -34,7 +36,7 @@ describe('market value',()=>{
   });
 
   it('deletes one value only after a confirmation',async()=>{
-    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
+    show(`/bucket/${id}/valore`,{valueTracking:'manual',marketValue:saved},[saved]);
     fireEvent.click(await screen.findByRole('button',{name:'Cancella il valore: 30 novembre 2020'}));
     expect(apiMock).not.toHaveBeenCalledWith(expect.anything(),{method:'DELETE'});
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Cancella'}));
@@ -42,24 +44,28 @@ describe('market value',()=>{
   });
 
   it('stops following the value only after a confirmation',async()=>{
-    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
+    show(`/bucket/${id}/valore`,{valueTracking:'manual',marketValue:saved},[saved]);
     fireEvent.click(await screen.findByRole('button',{name:'Altre azioni'}));
+    expect(screen.getByRole('link',{name:/Cambia modo/})).toHaveAttribute('href',`/impostazioni/bucket/${id}`);
     fireEvent.click(screen.getByRole('button',{name:'Smetti di seguire il valore'}));
     fireEvent.click(screen.getByRole('button',{name:'Cancella tutto'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/valuations`,{method:'DELETE'}));
   });
 
   it('shows value and gain on the bucket, and an invitation only where it makes sense',async()=>{
-    show(`/bucket/${id}`,{marketValue:saved});
+    show(`/bucket/${id}`,{valueTracking:'manual',marketValue:saved});
     expect(await screen.findByRole('link',{name:'Vale €6.540,00 +5,1%'})).toHaveAttribute('href',`/bucket/${id}/valore`);
     expect(screen.getByText('versato')).toBeInTheDocument();
     cleanup();
-    show(`/bucket/${id}/valore`,{marketValue:saved},[saved]);
+    show(`/bucket/${id}/valore`,{valueTracking:'manual',marketValue:saved},[saved]);
     expect(await screen.findByText('Valore del 30 novembre 2020')).toBeInTheDocument();
     expect(screen.getByText('+€320,00')).toBeInTheDocument();
     cleanup();
     show(`/bucket/${id}`);
     expect(await screen.findByText('Quanto vale oggi?')).toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}`,{type:'saving',valueTracking:'automatic'});
+    expect(await screen.findByText('Aggiungi i titoli')).toBeInTheDocument();
     cleanup();
     show(`/bucket/${id}`,{type:'spending'});
     await screen.findByText('Conta nel patrimonio totale');
@@ -67,7 +73,7 @@ describe('market value',()=>{
   });
 
   it('answers a reminder with the value, not with the balance',async()=>{
-    show(`/bucket/${id}`,{marketValue:saved,updateReminder:{everyMonths:3,nextOn:'2027-01-01',dueOn:'2026-10-01'}});
+    show(`/bucket/${id}`,{valueTracking:'manual',marketValue:saved,updateReminder:{everyMonths:3,nextOn:'2027-01-01',dueOn:'2026-10-01'}});
     expect(await screen.findByRole('link',{name:'Aggiorna il valore'})).toHaveAttribute('href',`/bucket/${id}/valore`);
     expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Aggiungi'})).toHaveAttribute('aria-pressed','true');

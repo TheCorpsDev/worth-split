@@ -36,13 +36,13 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
 
   const backup = (operations = 1) => {
     const bucket = (legacyId: string, name: string) => ({
-      legacyId, name, description: null, logoBackground: 'auto', withdrawalProtected: false, goalTargetCents: null, goalDate: null, type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
+      legacyId, name, description: null, logoBackground: 'auto', withdrawalProtected: false, valueTracking: null, goalTargetCents: null, goalDate: null, type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
       color: '#8B5CF6', monthlyTargetCents: null, sortOrder: 0, includeInTotal: true, archivedAt: null, createdAt: timestamp, updatedAt: timestamp,
     });
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
-      buckets: [{ ...bucket(first!, 'Spese'), type: 'goal', goalTargetCents: '300000', goalDate: '2027-09-30', logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black', withdrawalProtected: true,
+      buckets: [{ ...bucket(first!, 'Spese'), type: 'goal', goalTargetCents: '300000', goalDate: '2027-09-30', logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black', withdrawalProtected: true, valueTracking: 'automatic',
         institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234',
         updateReminder: { everyMonths: 3, startOn: '2026-01-31' }, balanceConfirmedAt: timestamp }, { ...bucket(second!, 'Risparmi'), type: 'pension', productType: 'pension_fund', archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
@@ -305,7 +305,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     }
 
     // A value typed by hand would be overwritten by the next price, so it is refused.
-    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).json()).toEqual({ error: 'BUCKET_HAS_HOLDINGS' });
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).json()).toEqual({ error: 'VALUE_IS_AUTOMATIC' });
 
     // A purchase buys shares at the latest price; the same request twice counts once.
     const purchase = { items: [{ holdingId: first.id, amountCents: '10000', costCents: '70000' }, { holdingId: second.id, amountCents: '13103', costCents: '30000' }] };
@@ -350,11 +350,28 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: 'IT0003128367', name: 'Enel', quantity: '1', costCents: '1' })).json()).toEqual({ error: 'INSTRUMENT_NOT_FOUND' });
     vi.unstubAllGlobals();
 
-    // Without its last security a bucket keeps the last value and goes back to values typed by hand.
+    // By hand and back: the choice deletes nothing, and prices wait while it is by hand.
+    const track = (valueTracking?: string | null) => send('PATCH', `/api/buckets/${id}`, { name: 'ETF', description: null, type: 'investment', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null, ...(valueTracking !== undefined ? { valueTracking } : {}) });
+    const automatic = await read();
+    expect((await track('manual')).statusCode).toBe(204);
+    expect(await read()).toMatchObject({ valueCents: automatic.valueCents, investedCents: null });
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '7' })).statusCode).toBe(204);
+    await refreshPrices(pool, sources);
+    expect(await read()).toMatchObject({ valueCents: '7', investedCents: null });
+    expect((await send('DELETE', `/api/buckets/${id}/holdings/${second.id}`)).json()).toEqual({ error: 'VALUE_IS_MANUAL' });
+    expect((await track()).statusCode).toBe(204);
+    expect(await read()).toMatchObject({ valueCents: '7' });
+    expect((await track(null)).statusCode).toBe(204);
+    expect(await read()).toEqual({ total: '130000' });
+    expect((await track('automatic')).statusCode).toBe(204);
+    expect(await read()).toEqual(automatic);
+    expect((await track('sempre')).statusCode).toBe(400);
+
+    // Without securities an automatic bucket has no value to show, and still takes none typed by hand.
     expect((await send('DELETE', `/api/buckets/${id}/holdings/${second.id}`)).statusCode).toBe(204);
     expect((await send('DELETE', `/api/buckets/${id}/holdings/${first.id}`)).statusCode).toBe(204);
-    expect(await read()).toMatchObject({ investedCents: null, valueCents: String(84000 + 50000) });
-    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).statusCode).toBe(204);
+    expect(await read()).toEqual({ total: '130000' });
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).statusCode).toBe(409);
 
     // Stopping removes securities and values together; both resets do too.
     expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', quantity: '1', costCents: '1' })).statusCode).toBe(204);
