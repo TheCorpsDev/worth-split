@@ -282,6 +282,8 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     const outside = vi.fn(async (url: string) => url.includes('GB0005405286')
       ? new Response(svg, { headers: { 'content-type': 'image/svg+xml' } })
       : new Response('no', { status: url.includes('DE0007164600') ? 500 : 403 }));
+    // I loghi sono di tutti e restano: su un database già usato ci sono ancora quelli del giro prima.
+    await pool.query('DELETE FROM instrument_logos WHERE isin=ANY($1::text[])', [['GB0005405286', 'FR0000120271', 'DE0007164600']]);
     vi.stubGlobal('fetch', outside);
     try {
       expect((await get('GB0005405286')).statusCode).toBe(401);
