@@ -26,6 +26,7 @@ const operationNames: Record<string, string> = {
   'PATCH /api/buckets/:id/holdings/:holdingId': 'bucket.holding.update',
   'DELETE /api/buckets/:id/holdings/:holdingId': 'bucket.holding.delete',
   'POST /api/buckets/:id/holdings/purchases': 'bucket.holding.purchase',
+  'POST /api/buckets/:id/holdings/:holdingId/cashback': 'bucket.holding.cashback',
   'GET /api/buckets/:id/valuations': 'bucket.valuation.list',
   'PUT /api/buckets/:id/valuation': 'bucket.valuation.update',
   'DELETE /api/buckets/:id/valuations': 'bucket.valuation.stop',

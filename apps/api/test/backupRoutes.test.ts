@@ -64,7 +64,7 @@ describe('backup export route',()=>{
       }]},{rows:[{institution:'Poste',actualBalanceCents:'1000',checkedAt:timestamp}]},{rows:[{
         bucketLegacyId:'00000000-0000-4000-8000-000000000001',valuedOn:'2026-07-31',valueCents:'1200',balanceCents:'1000',valuedAt:timestamp,
       }]},{rows:[{
-        bucketLegacyId:'00000000-0000-4000-8000-000000000001',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'1.25',costCents:'900',createdAt:timestamp,
+        bucketLegacyId:'00000000-0000-4000-8000-000000000001',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'1.25',costCents:'900',lastPurchaseCents:'100',cashbackCents:'20',createdAt:timestamp,
       }]},{rows:[{
         currency:'EUR',locale:'it-IT',theme:'dark',hideAmounts:true,quickAmountsCents:['5000'],updatedAt:timestamp,
       }]}]);
@@ -79,7 +79,7 @@ describe('backup export route',()=>{
     expect(backup.settings.hideAmounts).toBe(true);
     expect(backup.institutionChecks).toEqual([{institution:'Poste',actualBalanceCents:'1000',checkedAt:timestamp}]);
     expect(backup.bucketValuations).toEqual([{bucketLegacyId:'00000000-0000-4000-8000-000000000001',valuedOn:'2026-07-31',valueCents:'1200',balanceCents:'1000',valuedAt:timestamp}]);
-    expect(backup.bucketHoldings).toEqual([{bucketLegacyId:'00000000-0000-4000-8000-000000000001',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'1.25',costCents:'900',createdAt:timestamp}]);
+    expect(backup.bucketHoldings).toEqual([{bucketLegacyId:'00000000-0000-4000-8000-000000000001',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'1.25',costCents:'900',lastPurchaseCents:'100',cashbackCents:'20',createdAt:timestamp}]);
     expect(backup.plannedExpenses[0]?.name).toBe('Carburante');
     expect(backup.plannedExpenseOccurrences[0]?.status).toBe('completed');
     expect(backup.plannedExpensePayments[0]?.operationLegacyId).toBe('00000000-0000-4000-8000-000000000003');

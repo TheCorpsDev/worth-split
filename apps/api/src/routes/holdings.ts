@@ -19,6 +19,8 @@ const purchaseInput = z.object({
   // costCents is what the client saw: a repeated or outdated request changes nothing.
   items: z.array(z.object({ holdingId: z.string().uuid(), amountCents: positiveCentsSchema, costCents: centsSchema })).min(1).max(MAX_HOLDINGS),
 });
+// cashbackCents is, again, the total the client saw.
+const cashbackInput = z.object({ amountCents: positiveCentsSchema, cashbackCents: centsSchema });
 
 class HoldingError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } }
 
@@ -61,6 +63,7 @@ export function registerHoldingRoutes(app: FastifyInstance): void {
     const { id } = bucketParams.parse(request.params);
     const result = await pool.query(
       `SELECT h.id,h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",
+              h.last_purchase_cents::text AS "lastPurchaseCents",h.cashback_cents::text AS "cashbackCents",
               ROUND(h.quantity*p.price_eur*100)::text AS "valueCents",trim_scale(p.price_eur)::text AS "priceEur",p.priced_at AS "pricedAt"
        FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id LEFT JOIN instrument_prices p ON p.isin=h.isin
        WHERE h.bucket_id=$1 AND b.user_id=$2 AND b.archived_at IS NULL
@@ -123,12 +126,28 @@ export function registerHoldingRoutes(app: FastifyInstance): void {
     if (new Set(items.map((item) => item.holdingId)).size !== items.length) return reply.code(400).send({ error: 'INVALID_INPUT' });
     return send(reply, changeBucket(request.userId, id, async (client) => {
       const result = await client.query(
-        `UPDATE bucket_holdings h SET quantity=h.quantity+ROUND(i.amount/100/p.price_eur,8),cost_cents=h.cost_cents+i.amount::bigint
+        `UPDATE bucket_holdings h SET quantity=h.quantity+ROUND(i.amount/100/p.price_eur,8),cost_cents=h.cost_cents+i.amount::bigint,last_purchase_cents=i.amount::bigint
          FROM unnest($2::uuid[],$3::numeric[],$4::bigint[]) AS i(id,amount,seen) , instrument_prices p
          WHERE h.id=i.id AND h.bucket_id=$1 AND h.cost_cents=i.seen AND p.isin=h.isin`,
         [id, items.map((item) => item.holdingId), items.map((item) => item.amountCents), items.map((item) => item.costCents)],
       );
       if (result.rowCount !== items.length) throw new HoldingError('HOLDING_CHANGED', 409);
+      // The next purchase starts from this split, securities left out included.
+      await client.query('UPDATE bucket_holdings SET last_purchase_cents=NULL WHERE bucket_id=$1 AND NOT id=ANY($2::uuid[])', [id, items.map((item) => item.holdingId)]);
+    }));
+  });
+
+  // Shares received as cashback: the value grows, the money paid in does not, so they count as a gain.
+  app.post('/api/buckets/:id/holdings/:holdingId/cashback', { preHandler: requireAuth }, async (request, reply) => {
+    const { id, holdingId } = holdingParams.parse(request.params);
+    const input = cashbackInput.parse(request.body);
+    return send(reply, changeBucket(request.userId, id, async (client) => {
+      const result = await client.query(
+        `UPDATE bucket_holdings h SET quantity=h.quantity+ROUND($3::numeric/100/p.price_eur,8),cashback_cents=h.cashback_cents+$3::bigint
+         FROM instrument_prices p WHERE h.id=$1 AND h.bucket_id=$2 AND h.cashback_cents=$4::bigint AND p.isin=h.isin`,
+        [holdingId, id, input.amountCents, input.cashbackCents],
+      );
+      if (!result.rowCount) throw new HoldingError('HOLDING_CHANGED', 409);
     }));
   });
 }

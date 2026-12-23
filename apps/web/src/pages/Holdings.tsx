@@ -51,7 +51,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
     </section>
     {latest&&<p className="holdings-time">Prezzi {formatPriceTime(latest)}, in ritardo di circa 15 minuti.</p>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><Link className="btn" to={`${path}/titoli/acquisto`}>Registra acquisto</Link></div>
+    <div className="flow-foot holdings-foot"><Link className="btn outline" to={`${path}/titoli/cashback`}>Cashback</Link><Link className="btn" to={`${path}/titoli/acquisto`}>Registra acquisto</Link></div>
   </>;
 }
 
@@ -136,7 +136,7 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     {!searching&&<>
       <div className="holding-found"><span className="mono">{holding?.isin??found!.isin}</span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
-      <label className="field"><span className="cap">Valore iniziale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="next"/></span><small className="field-note">Quanto ci hai messo finora.</small></label>
+      <label className="field"><span className="cap">Valore iniziale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="next"/></span><small className="field-note">Quanto ci hai messo finora{holding&&BigInt(holding.cashbackCents)>0n&&`, senza i ${formatEuro(holding.cashbackCents,hidden)} di cashback`}.</small></label>
       {byValue
         ?<label className="field"><span className="cap">Valore attuale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={value} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1250,40" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Quanto vale adesso, guadagno compreso. Da qui in poi lo aggiorna l’app.</small></label>
         :<label className="field"><span className="cap">Numero di quote</span><span className="input on-surface"><input inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?`Valore attuale ${formatEuro(worth)}`:'Le trovi nella pagina del titolo.'}</small></label>}
@@ -173,7 +173,9 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
   const {hidden}=useAmountPrivacy();
   // What was on screen when the page opened: the server refuses the purchase if it changed since.
   const [rows]=useState(holdings);
-  const [amounts,setAmounts]=useState<Record<string,string>>({});
+  // The split of the last purchase, ready to confirm or change.
+  const [amounts,setAmounts]=useState<Record<string,string>>(()=>Object.fromEntries(holdings.flatMap(row=>row.lastPurchaseCents&&row.priceEur?[[row.id,centsToInput(row.lastPurchaseCents)]]:[])));
+  const proposed=rows.some(row=>row.lastPurchaseCents);
   const items=rows.map(row=>({holdingId:row.id,amountCents:safeCents(amounts[row.id]??''),costCents:row.costCents})).filter(item=>item.amountCents>0n);
   const total=items.reduce((sum,item)=>sum+item.amountCents,0n);
   const {toInvestCents}=investedSummary(rows,bucket.balanceCents);
@@ -184,7 +186,7 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
   return <form className="flow holding-form" noValidate onSubmit={event=>{event.preventDefault();if(items.length&&!save.isPending)save.mutate()}}>
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
     <h1 className="flow-title">Registra acquisto</h1>
-    <p className="market-note mu">Scrivi quanto hai speso per ogni titolo. Le quote si calcolano dall’ultimo prezzo.</p>
+    <p className="market-note mu">{proposed?'Ecco la divisione dell’ultima volta: confermala o cambiala.':'Scrivi quanto hai speso per ogni titolo. La prossima volta ritrovi le stesse cifre.'}</p>
     <div className="purchase-list">{rows.map(row=><label className="purchase-row" key={row.id}><span><strong>{row.name}</strong><small className="mono">{row.priceEur?formatPrice(row.priceEur):'Prezzo in arrivo'}</small></span><span className="input"><span aria-hidden="true">€</span><input aria-label={`Speso per ${row.name}`} inputMode="decimal" value={amounts[row.id]??''} onChange={event=>{const typed=sanitizeDecimalInput(event.target.value);save.reset();setAmounts(current=>({...current,[row.id]:typed}))}} placeholder="0" autoComplete="off" enterKeyHint="next" disabled={!row.priceEur}/></span></label>)}</div>
     {total>toInvestCents
       ?<p className="notice est">Superi di {formatEuro(total-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>
@@ -192,5 +194,39 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
     {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot"><button className="btn" disabled={!items.length||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(total)}`}</button></div>
+  </form>;
+}
+
+/** Shares bought with cashback: more value, same money paid in. */
+export function HoldingCashback(){
+  const {loading,bucket,holdings}=useBucketHoldings();
+  if(loading)return <Loading/>;
+  if(!bucket||!holdings?.length)return <Navigate to={bucket?marketValuePath(bucket.id):'/'} replace/>;
+  return <CashbackForm bucket={bucket} holdings={holdings}/>;
+}
+
+function CashbackForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
+  const qc=useQueryClient();
+  const back=marketValuePath(bucket.id);
+  const goBack=useGoBack(back);
+  // What was on screen when the page opened: the server refuses the cashback if it changed since.
+  const [rows]=useState(()=>holdings.filter(row=>row.priceEur));
+  // Cashback usually goes to the same security, so the one that got the most comes first.
+  const [chosen,setChosen]=useState(()=>rows.reduce<Holding|null>((best,row)=>!best||BigInt(row.cashbackCents)>BigInt(best.cashbackCents)?row:best,null));
+  const [amount,setAmount]=useState('');
+  const cents=safeCents(amount);
+  const save=useMutation({
+    mutationFn:()=>api(`/buckets/${bucket.id}/holdings/${chosen!.id}/cashback`,{method:'POST',body:JSON.stringify({amountCents:cents.toString(),cashbackCents:chosen!.cashbackCents})}),
+    onSuccess:()=>{refreshFinancialData(qc);goBack()},
+  });
+  const ready=Boolean(chosen)&&cents>0n;
+  return <form className="flow holding-form" noValidate onSubmit={event=>{event.preventDefault();if(ready&&!save.isPending)save.mutate()}}>
+    <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
+    <h1 className="flow-title">Registra cashback</h1>
+    <label className="field"><span className="cap">Importo ricevuto</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={amount} onChange={event=>{save.reset();setAmount(sanitizeDecimalInput(event.target.value))}} placeholder="Es. 5,20" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Conta come guadagno: non cambia né il versato né il valore iniziale.</small></label>
+    <div className="field"><span className="cap" id="cashback-target">Investito in</span><div className="sheet-list tracking-choice" role="group" aria-labelledby="cashback-target">{rows.map(row=><button type="button" className="sheet-option" key={row.id} aria-pressed={chosen?.id===row.id} onClick={()=>setChosen(row)}><span>{row.name}</span></button>)}</div></div>
+    {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
+    <div className="flow-spacer"/>
+    <div className="flow-foot"><button className="btn" disabled={!ready||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(cents)}`}</button></div>
   </form>;
 }

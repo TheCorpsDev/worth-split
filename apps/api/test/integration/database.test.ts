@@ -70,8 +70,8 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
         { bucketLegacyId: second, valuedOn: '2026-08-31', valueCents: '1900', balanceCents: '2000', valuedAt: '2026-08-31T10:00:00.000Z' },
       ],
       bucketHoldings: [
-        { bucketLegacyId: first, isin: 'IE00B4L5Y983', name: 'MSCI World', quantity: '1.25', costCents: '9000', createdAt: '2026-07-31T10:00:00.000Z' },
-        { bucketLegacyId: second, isin: 'US0378331005', name: 'Apple', quantity: '0.00000001', costCents: '0', createdAt: '2026-08-31T10:00:00.000Z' },
+        { bucketLegacyId: first, isin: 'IE00B4L5Y983', name: 'MSCI World', quantity: '1.25', costCents: '9000', lastPurchaseCents: '2500', cashbackCents: '120', createdAt: '2026-07-31T10:00:00.000Z' },
+        { bucketLegacyId: second, isin: 'US0378331005', name: 'Apple', quantity: '0.00000001', costCents: '0', lastPurchaseCents: null, cashbackCents: '0', createdAt: '2026-08-31T10:00:00.000Z' },
       ],
       settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
@@ -314,6 +314,8 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     // One outdated line stops the whole purchase.
     expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, { items: [{ holdingId: first.id, amountCents: '1', costCents: '80000' }, { holdingId: second.id, amountCents: '1', costCents: '1' }] })).statusCode).toBe(409);
     expect(await list()).toMatchObject([{ quantity: '4', costCents: '80000' }, { quantity: '3.5', costCents: '43103' }]);
+    // The split is remembered, and a purchase of one security alone replaces it whole.
+    expect(await list()).toMatchObject([{ lastPurchaseCents: '10000' }, { lastPurchaseCents: '13103' }]);
     // More invested than paid in: only the securities count.
     expect(await read()).toMatchObject({ total: '100000', valueCents: String(80000 + 45861), balanceCents: '100000' });
     // Correcting the money paid in values the bucket again at once.
@@ -334,6 +336,18 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     // An older price from the other source never replaces a newer one.
     await refreshPrices(pool, { ...sources, fetchQuote: async (isin) => isin === apple ? { priceEur: '1.00000000', pricedAt: new Date(Date.now() - 86_400_000) } : null });
     expect((await list())[0]).toMatchObject({ priceEur: '210' });
+
+    // Cashback adds shares and value, not cost; the same request twice counts once.
+    const before = await read();
+    const cashback = (amountCents: string, cashbackCents: string, cookies = owner.cookies) => send('POST', `/api/buckets/${id}/holdings/${first.id}/cashback`, { amountCents, cashbackCents }, cookies);
+    expect((await cashback('2100', '0')).statusCode).toBe(204);
+    expect((await cashback('2100', '0')).json()).toEqual({ error: 'HOLDING_CHANGED' });
+    expect((await cashback('0', '2100')).statusCode).toBe(400);
+    expect((await cashback('100', '2100', other.cookies)).statusCode).toBe(404);
+    expect((await list())[0]).toMatchObject({ quantity: '4.1', costCents: '80000', cashbackCents: '2100', lastPurchaseCents: '10000' });
+    expect(await read()).toEqual({ ...before, valueCents: String(BigInt(before.valueCents) + 2100n) });
+    expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, { items: [{ holdingId: second.id, amountCents: '1', costCents: '43103' }] })).statusCode).toBe(204);
+    expect(await list()).toMatchObject([{ lastPurchaseCents: null }, { lastPurchaseCents: '1' }]);
 
     // Nobody else sees or changes them.
     expect(await list(other.cookies)).toEqual([]);

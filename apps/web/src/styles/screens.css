@@ -787,6 +787,13 @@
   font-size: 13px;
   text-align: center;
 }
+.holdings-foot {
+  flex-direction: row;
+}
+.holdings-foot .btn {
+  flex: 1 1 auto;
+  width: auto;
+}
 .holdings-intro {
   margin-top: 24px;
 }

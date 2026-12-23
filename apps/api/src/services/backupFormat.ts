@@ -198,6 +198,8 @@ const bucketHoldingSchema=z.object({
   name:z.string().min(1).max(80),
   quantity:quantitySchema,
   costCents:cents,
+  lastPurchaseCents:positiveCentsSchema.nullable().default(null),
+  cashbackCents:cents.default('0'),
   createdAt:timestamp,
 });
 

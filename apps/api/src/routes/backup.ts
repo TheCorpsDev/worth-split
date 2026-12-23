@@ -103,7 +103,7 @@ async function readSnapshot(client:PoolClient,userId:string){
       [userId],
     );
     const bucketHoldings=await client.query(
-      `SELECT h.bucket_id AS "bucketLegacyId",h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",h.created_at AS "createdAt"
+      `SELECT h.bucket_id AS "bucketLegacyId",h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",h.last_purchase_cents::text AS "lastPurchaseCents",h.cashback_cents::text AS "cashbackCents",h.created_at AS "createdAt"
        FROM bucket_holdings h WHERE h.user_id=$1 ORDER BY h.created_at,h.bucket_id,h.isin`,
       [userId],
     );
@@ -320,11 +320,11 @@ export function registerBackupRoutes(app:FastifyInstance):void{
           backup.bucketValuations.map(valuation=>({bucket_id:bucketIds.get(valuation.bucketLegacyId),user_id:userId,valued_on:valuation.valuedOn,
             value_cents:valuation.valueCents,balance_cents:valuation.balanceCents,valued_at:valuation.valuedAt})));
 
-        await insertRows(client,`INSERT INTO bucket_holdings(bucket_id,user_id,isin,name,quantity,cost_cents,created_at)
-           SELECT bucket_id,user_id,isin,name,quantity,cost_cents,created_at
+        await insertRows(client,`INSERT INTO bucket_holdings(bucket_id,user_id,isin,name,quantity,cost_cents,last_purchase_cents,cashback_cents,created_at)
+           SELECT bucket_id,user_id,isin,name,quantity,cost_cents,last_purchase_cents,cashback_cents,created_at
            FROM jsonb_populate_recordset(NULL::bucket_holdings,$1::jsonb)`,
           backup.bucketHoldings.map(holding=>({bucket_id:bucketIds.get(holding.bucketLegacyId),user_id:userId,isin:holding.isin,name:holding.name,
-            quantity:holding.quantity,cost_cents:holding.costCents,created_at:holding.createdAt})));
+            quantity:holding.quantity,cost_cents:holding.costCents,last_purchase_cents:holding.lastPurchaseCents,cashback_cents:holding.cashbackCents,created_at:holding.createdAt})));
 
         const settings=backup.settings;
         await client.query(

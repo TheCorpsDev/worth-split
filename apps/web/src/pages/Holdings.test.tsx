@@ -5,14 +5,14 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { renderPage } from '../test/renderPage';
 import type { Bucket,Holding } from '../types';
-import { HoldingEditor,HoldingPurchase } from './Holdings';
+import { HoldingCashback,HoldingEditor,HoldingPurchase } from './Holdings';
 import { MarketValue } from './MarketValue';
 
 const id='00000000-0000-4000-8000-000000000001';
 const bucket:Bucket={id,name:'ETF',type:'investment',balanceCents:'100000',monthlyChangeCents:'0',plannedExpenseCents:'0',currency:'EUR',icon:'wallet',color:'#3B82F6',monthlyTargetCents:null,sortOrder:0,includeInTotal:true};
 const pricedAt=new Date().toISOString();
-const world:Holding={id:'h1',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'5',costCents:'60000',valueCents:'65515',priceEur:'131.03',pricedAt};
-const apple:Holding={id:'h2',isin:'US0378331005',name:'Apple',quantity:'0.5',costCents:'5000',valueCents:'2890',priceEur:'57.79',pricedAt};
+const world:Holding={id:'h1',isin:'IE00B4L5Y983',name:'MSCI World',quantity:'5',costCents:'60000',lastPurchaseCents:null,cashbackCents:'0',valueCents:'65515',priceEur:'131.03',pricedAt};
+const apple:Holding={id:'h2',isin:'US0378331005',name:'Apple',quantity:'0.5',costCents:'5000',lastPurchaseCents:null,cashbackCents:'0',valueCents:'2890',priceEur:'57.79',pricedAt};
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../lib/api',()=>({api:apiMock,ApiError:class extends Error{constructor(public status:number,public code:string){super(code)}}}));
 
@@ -23,7 +23,7 @@ function show(path:string,holdings:Holding[],value:Bucket['marketValue']=null){
     :url.endsWith('/holdings')?{holdings}
     :url.endsWith('/valuations')?{valuations:[]}
     :{isin:'IE00B4L5Y983',name:'iShares Core MSCI World UCITS ETF USD (Acc)',priceEur:'131.03',pricedAt}));
-  return renderPage({path,routes:{'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/titoli/nuovo':<HoldingEditor/>,'/bucket/:id/valore/titoli/acquisto':<HoldingPurchase/>,'/bucket/:id/valore/titoli/:holdingId':<HoldingEditor/>,'/':<p>Home</p>}});
+  return renderPage({path,routes:{'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/titoli/nuovo':<HoldingEditor/>,'/bucket/:id/valore/titoli/acquisto':<HoldingPurchase/>,'/bucket/:id/valore/titoli/cashback':<HoldingCashback/>,'/bucket/:id/valore/titoli/:holdingId':<HoldingEditor/>,'/':<p>Home</p>}});
 }
 const type=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)),{target:{value}});
 const body=(method:string)=>JSON.parse((apiMock.mock.calls.find(([,init])=>init?.method===method)![1] as RequestInit).body as string);
@@ -121,5 +121,26 @@ describe('securities',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Registra €400,00'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/purchases`,expect.objectContaining({method:'POST'})));
     expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'40000',costCents:'60000'}]});
+  });
+
+  it('offers the split of the last purchase again, to confirm or change',async()=>{
+    show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'2500'},apple]);
+    expect(await screen.findByText(/la divisione dell’ultima volta/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Speso per MSCI World')).toHaveValue('25');
+    expect(screen.getByLabelText('Speso per Apple')).toHaveValue('');
+    type('Speso per Apple','10');
+    fireEvent.click(screen.getByRole('button',{name:'Registra €35,00'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/purchases`,expect.objectContaining({method:'POST'})));
+    expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'2500',costCents:'60000'},{holdingId:'h2',amountCents:'1000',costCents:'5000'}]});
+  });
+
+  it('records cashback on the security that usually gets it',async()=>{
+    show(`/bucket/${id}/valore/titoli/cashback`,[world,{...apple,cashbackCents:'700'}]);
+    expect(await screen.findByRole('button',{name:'Apple'})).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByRole('button',{name:'Registra €0,00'})).toBeDisabled();
+    type('Importo ricevuto','5,20');
+    fireEvent.click(screen.getByRole('button',{name:'Registra €5,20'}));
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/buckets/${id}/holdings/h2/cashback`,expect.objectContaining({method:'POST'})));
+    expect(body('POST')).toEqual({amountCents:'520',cashbackCents:'700'});
   });
 });
