@@ -124,7 +124,7 @@ export function BackupPage(){
     <span className="cap sub-section">Verifica del file</span>
     <ul className="check-card">
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Formato Worth Split valido</span></li>
-      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Bucket{summary.archivedBuckets?' (con archiviati)':''}</span><span className="mono">{summary.buckets}{summary.archivedBuckets?` + ${summary.archivedBuckets}`:''}</span></li>
+      <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Bucket{summary.archivedBuckets?' (con archiviati)':''}</span><span className="mono">{summary.buckets-summary.archivedBuckets}{summary.archivedBuckets?` + ${summary.archivedBuckets}`:''}</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Operazioni</span><span className="mono">{summary.operations.toLocaleString('it-IT')}</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Spese previste</span><span className="mono">{summary.plannedExpenses}</span></li>
       <li><span className="rule-dot ok" aria-hidden="true"><Check/></span><span className="grow">Pagamenti delle spese</span><span className="mono">{summary.plannedExpensePayments}</span></li>
@@ -196,8 +196,8 @@ export function ResetPage(){
   });
   const ready=word.trim().toUpperCase()===RESET_WORD;
   const removed=mode==='partial'
-    ?[{label:'Tutti i movimenti',value:'storico completo'},{label:'Pagamenti delle spese previste',value:'tutti'},{label:'Saldi dei bucket',value:'portati a €0,00'}]
-    :[{label:'Bucket e saldi',value:show(counts.buckets)},{label:'Movimenti',value:'storico completo'},{label:'Spese previste',value:show(counts.planned)},{label:'Template',value:show(counts.templates)}];
+    ?[{label:'Tutti i movimenti',value:'storico completo'},{label:'Pagamenti delle spese previste',value:'tutti'},{label:'Valori di mercato e titoli',value:'tutti'},{label:'Saldi dei bucket',value:'portati a €0,00'}]
+    :[{label:'Bucket e saldi',value:show(counts.buckets)},{label:'Movimenti',value:'storico completo'},{label:'Spese previste',value:show(counts.planned)},{label:'Valori di mercato e titoli',value:'tutti'},{label:'Template',value:show(counts.templates)}];
   const kept=mode==='partial'?'Restano bucket, template, spese previste, il tuo account e le preferenze.':'Restano il tuo account, la password e le preferenze.';
 
   return <SettingsPanel title="Azzera dati" lead="Scegli cosa eliminare. L’operazione non si può annullare." footer={<button type="button" className="btn danger" disabled={!ready} onClick={()=>{reset.reset();setConfirming(true)}}>{mode==='partial'?'Azzera dati':'Elimina tutto'}</button>}>
