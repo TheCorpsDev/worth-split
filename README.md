@@ -20,8 +20,8 @@ WorthSplit is a personal, mobile-first and installable web app that splits your 
 
 <p align="center">
   <img src="docs/media/screenshots/dark-home.webp" width="250" alt="Home with net worth, this month's expenses and buckets">
-  <img src="docs/media/screenshots/dark-distribuisci.webp" width="250" alt="Distributing a salary with a percentage template">
-  <img src="docs/media/screenshots/dark-previsioni.webp" width="250" alt="This month's planned expenses with the amount still due">
+  <img src="docs/media/screenshots/dark-distribute.webp" width="250" alt="Distributing a salary with a percentage template">
+  <img src="docs/media/screenshots/dark-planned.webp" width="250" alt="This month's planned expenses with the amount still due">
 </p>
 
 ## Why WorthSplit
@@ -119,35 +119,35 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 
 | Home | Buckets | Bucket detail |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home with net worth and this month's expenses"> | <img src="docs/media/screenshots/dark-home-bucket.webp" width="240" alt="Bucket cards with planned expenses, a goal and market values"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Bucket detail adding to the balance"> |
+| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home with net worth and this month's expenses"> | <img src="docs/media/screenshots/dark-home-buckets.webp" width="240" alt="Bucket cards with planned expenses, a goal and market values"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Bucket detail adding to the balance"> |
 
 | Goal | Transfer | Operations |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-obiettivo.webp" width="240" alt="Goal bucket with the progress towards a trip to Japan"> | <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Transfer between two buckets with balances before and after"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Operation history with filters"> |
+| <img src="docs/media/screenshots/dark-goal.webp" width="240" alt="Goal bucket with the progress towards a trip to Japan"> | <img src="docs/media/screenshots/dark-transfer.webp" width="240" alt="Transfer between two buckets with balances before and after"> | <img src="docs/media/screenshots/dark-operations.webp" width="240" alt="Operation history with filters"> |
 
 | Automatic value | Purchase | Securities history |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-valore.webp" width="240" alt="Market value of a bucket with ETFs priced automatically"> | <img src="docs/media/screenshots/dark-acquisto.webp" width="240" alt="Splitting a purchase across the securities"> | <img src="docs/media/screenshots/dark-movimenti-titoli.webp" width="240" alt="History of purchases and cashback of the securities"> |
+| <img src="docs/media/screenshots/dark-market-value.webp" width="240" alt="Market value of a bucket with ETFs priced automatically"> | <img src="docs/media/screenshots/dark-purchase.webp" width="240" alt="Splitting a purchase across the securities"> | <img src="docs/media/screenshots/dark-securities-history.webp" width="240" alt="History of purchases and cashback of the securities"> |
 
 | Value by hand | Institutions | Trends |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-valore-manuale.webp" width="240" alt="Market value of a pension fund entered by hand, with its chart"> | <img src="docs/media/screenshots/dark-istituti.webp" width="240" alt="Buckets grouped by bank and compared with the bank balance"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Net worth trend over one year"> |
+| <img src="docs/media/screenshots/dark-market-value-manual.webp" width="240" alt="Market value of a pension fund entered by hand, with its chart"> | <img src="docs/media/screenshots/dark-institutions.webp" width="240" alt="Buckets grouped by bank and compared with the bank balance"> | <img src="docs/media/screenshots/dark-trends.webp" width="240" alt="Net worth trend over one year"> |
 
 | Settings | Notifications | App PIN |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Settings"> | <img src="docs/media/screenshots/dark-notifiche.webp" width="240" alt="E-mail notifications"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="PIN screen"> |
+| <img src="docs/media/screenshots/dark-settings.webp" width="240" alt="Settings"> | <img src="docs/media/screenshots/dark-notifications.webp" width="240" alt="E-mail notifications"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="PIN screen"> |
 
 | Light theme | Planned expenses (light) | Sign in |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/light-home.webp" width="240" alt="Home in the light theme"> | <img src="docs/media/screenshots/light-previsioni.webp" width="240" alt="Planned expenses in the light theme"> | <img src="docs/media/screenshots/dark-login.webp" width="240" alt="Sign-in page"> |
+| <img src="docs/media/screenshots/light-home.webp" width="240" alt="Home in the light theme"> | <img src="docs/media/screenshots/light-planned.webp" width="240" alt="Planned expenses in the light theme"> | <img src="docs/media/screenshots/dark-login.webp" width="240" alt="Sign-in page"> |
 
 ### Desktop
 
 <img src="docs/media/screenshots/desktop-home.webp" alt="Desktop home with net worth, buckets, quick transfer and upcoming payments">
 
 <p align="center">
-  <img src="docs/media/screenshots/desktop-previsioni.webp" width="49%" alt="Planned expenses on desktop">
-  <img src="docs/media/screenshots/desktop-andamento.webp" width="49%" alt="Trends on desktop">
+  <img src="docs/media/screenshots/desktop-planned.webp" width="49%" alt="Planned expenses on desktop">
+  <img src="docs/media/screenshots/desktop-trends.webp" width="49%" alt="Trends on desktop">
 </p>
 
 <sub>The screenshots show a demo account with fictitious people, banks and amounts.</sub>

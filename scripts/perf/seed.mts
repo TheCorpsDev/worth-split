@@ -1,19 +1,19 @@
 /**
- * Fills a TEST database with a lot of data, entirely in SQL.
+ * Popola un database DI PROVA con molti dati, interamente in SQL.
  *
- * NEVER point it to a real database: it empties every user table.
- * Usage:
+ * Non va MAI puntato a un database reale: svuota tutte le tabelle utente.
+ * Uso:
  *   PERF_DATABASE_URL=postgres://perf:perf@127.0.0.1:55433/perf \
- *     npx tsx scripts/perf/seed.mts --ops=10000 --buckets=20 [--background-users=100] [--admin-users=5000]
+ *     npx tsx scripts/perf/seed.ts --ops=10000 --buckets=20 [--background-users=100] [--admin-users=5000]
  *
- * It creates:
- *  - a "heavy" user with --ops operations spread over 10 years (half in the
- *    last 36 months, half in the 7 years before), --buckets buckets, planned
- *    expenses with occurrences and payments, templates, institution checks;
- *  - N background users with little data, so the selectivity by user_id is realistic;
- *  - many "empty" users to measure GET /api/admin/users;
- *  - an administrator.
- * Every password is the same (PERF_PASSWORD) and is hashed only once.
+ * Crea:
+ *  - un utente "pesante" (heavy) con --ops operazioni distribuite su 10 anni
+ *    (metà negli ultimi 36 mesi, metà nei 7 anni precedenti), --buckets bucket,
+ *    spese pianificate con occorrenze e pagamenti, template, verifiche istituto;
+ *  - N utenti di sfondo con pochi dati, così la selettività per user_id è realistica;
+ *  - tanti utenti "vuoti" per misurare GET /api/admin/users;
+ *  - un amministratore.
+ * Le password sono tutte uguali (PERF_PASSWORD) e l'hash viene calcolato una volta sola.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
@@ -25,7 +25,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
 }));
 const url = process.env.PERF_DATABASE_URL;
 if (!url || !/127\.0\.0\.1:55433|localhost:55433/.test(url)) {
-  throw new Error('PERF_DATABASE_URL must point to the test database (port 55433): the seed deletes all data.');
+  throw new Error('PERF_DATABASE_URL deve puntare al database di prova (porta 55433): il seed cancella tutti i dati.');
 }
 export const PERF_PASSWORD = 'perf-password-123456';
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -35,7 +35,7 @@ const heavyBuckets = Number(args.buckets ?? 20);
 const heavyPlanned = Number(args.planned ?? Math.max(10, Math.min(400, Math.round(heavyBuckets * 3))));
 const backgroundUsers = Number(args['background-users'] ?? 100);
 const adminUsers = Number(args['admin-users'] ?? 5000);
-// --only-heavy: keeps the existing background and empty users and regenerates only heavy/throwaway.
+// --only-heavy: tiene utenti di sfondo e utenti vuoti già presenti e rigenera solo heavy/throwaway.
 const onlyHeavy = args['only-heavy'] === 'true';
 
 const pool = new pg.Pool({ connectionString: url, max: 2 });
@@ -43,7 +43,7 @@ const log = (message: string) => console.error(`[seed ${new Date().toISOString()
 
 type Seeded = { id: string; email: string; token: string };
 
-/** Creates a user with settings and a session that is already valid. */
+/** Crea un utente con impostazioni e una sessione già valida. */
 async function createUser(client: pg.PoolClient, label: string, passwordHash: string, role: 'user' | 'admin' = 'user'): Promise<Seeded> {
   const email = `${label}@perf.example.it`;
   const id = (await client.query<{ id: string }>(
@@ -57,14 +57,14 @@ async function createUser(client: pg.PoolClient, label: string, passwordHash: st
 }
 
 /**
- * Financial data of a user. Everything comes from generate_series: operations
- * and entries go through temporary tables, so the balance after each entry
- * (balance_after_cents) is computed with a window function and stays consistent
- * with the CHECK constraints (>= 0) and with balance_cents of the buckets.
+ * Dati finanziari di un utente. Tutto è generato con generate_series:
+ * le operazioni e le voci passano da tabelle temporanee, così il saldo dopo
+ * ogni voce (balance_after_cents) si calcola con una window function e resta
+ * coerente con i vincoli CHECK (>= 0) e con balance_cents dei bucket.
  */
 async function seedFinancialData(client: pg.PoolClient, userId: string, options: { ops: number; buckets: number; planned: number; logos: boolean }) {
   const { ops, buckets, planned } = options;
-  // Buckets: types in rotation, ~70% with an institution, ~10% left out of the total.
+  // Bucket: tipi a rotazione, ~70% con istituto, ~10% esclusi dal totale.
   await client.query(
     `INSERT INTO buckets(user_id,name,description,type,icon,color,sort_order,include_in_total,institution,product_type,account_reference,created_at)
      SELECT $1,'Bucket '||g,'Descrizione del bucket '||g,
@@ -78,7 +78,7 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
     [userId, buckets],
   );
   if (options.logos) {
-    // A ~30 KB logo per bucket: it weighs on TOAST and must not slow down queries that do not read it.
+    // Logo da ~30 KB per bucket: pesa nel TOAST, non deve rallentare le query che non lo leggono.
     await client.query(
       `UPDATE buckets SET logo=decode('89504e470d0a1a0a'||repeat('0123456789abcdef',3750),'hex'),logo_mime='image/png',logo_updated_at=now() WHERE user_id=$1`,
       [userId],
@@ -87,7 +87,7 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
   await client.query(`CREATE TEMP TABLE b_idx ON COMMIT DROP AS
     SELECT id,(row_number() OVER (ORDER BY sort_order))::int-1 AS idx FROM buckets WHERE user_id=$1`, [userId]);
 
-  // Planned expenses: a mix of frequencies, modes and rules.
+  // Spese pianificate: mix di frequenze, modalità e regole.
   await client.query(
     `INSERT INTO planned_expenses(user_id,bucket_id,name,description,category,amount_cents,amount_mode,frequency,due_rule,due_day,due_date,start_month,duration_months,archived_at)
      SELECT $1,(SELECT id FROM b_idx WHERE idx=(g*7)%$3),'Spesa '||g,'Spesa pianificata '||g,
@@ -107,7 +107,7 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
      CROSS JOIN LATERAL (SELECT date_trunc('month',now()-((g%36)||' months')::interval)::date AS start_month) sm`,
     [userId, planned, buckets],
   );
-  // Materialised occurrences: every active month of the last 36 (past ones closed, the current one open).
+  // Occorrenze materializzate: ogni mese attivo degli ultimi 36 (chiuse nel passato, aperta quella corrente).
   await client.query(
     `INSERT INTO planned_expense_occurrences(planned_expense_id,user_id,period,amount_cents,due_date,status,completed_at)
      SELECT p.id,p.user_id,m.period,
@@ -126,7 +126,7 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
             %CASE p.frequency WHEN 'bimonthly' THEN 2 WHEN 'quarterly' THEN 3 WHEN 'semiannual' THEN 6 ELSE 12 END=0)`,
     [userId],
   );
-  // Estimated total visibility for some of the estimated expenses.
+  // Visibilità del totale stimato per una parte delle spese stimate.
   await client.query(
     `INSERT INTO planned_expense_estimated_total_visibility(planned_expense_id,user_id,effective_month,included_in_estimated_total)
      SELECT id,user_id,date_trunc('month',now()-interval '3 months')::date,false
@@ -134,7 +134,7 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
     [userId],
   );
 
-  // "Generic" operations + operations of the planned payments (same temporary tables).
+  // Operazioni "generiche" + operazioni dei pagamenti pianificati (stesse tabelle temporanee).
   await client.query(`CREATE TEMP TABLE t_ops ON COMMIT DROP AS
     SELECT gen_random_uuid() AS id,g AS n,
            (ARRAY['adjustment','adjustment','adjustment','adjustment','adjustment','transfer','transfer','transfer','distribution','rebalance'])[1+floor(random()*10)::int]::operation_kind AS kind,
@@ -149,13 +149,13 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
     [userId, ops],
   );
   await client.query(`CREATE TEMP TABLE t_entries ON COMMIT DROP AS
-    -- adjustment/rebalance: one entry
+    -- adjustment/rebalance: una voce
     SELECT gen_random_uuid() AS id,o.id AS operation_id,o.occurred_at,
            floor(random()*$1::int)::int AS bucket_idx,
            ((CASE WHEN random()<0.55 THEN 1 ELSE -1 END)*(500+floor(random()*50000)))::bigint AS amount_cents
     FROM t_ops o WHERE o.kind IN ('adjustment','rebalance') AND o.payment_occurrence_id IS NULL
     UNION ALL
-    -- transfer: two opposite entries on different buckets
+    -- transfer: due voci opposte su bucket diversi
     SELECT gen_random_uuid(),o.id,o.occurred_at,
            CASE s.side WHEN 1 THEN o.a ELSE (o.a+1+o.shift)%$1::int END,
            CASE s.side WHEN 1 THEN -o.amount ELSE o.amount END
@@ -163,18 +163,18 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
                  (500+floor(random()*50000))::bigint AS amount FROM t_ops WHERE kind='transfer') o
     CROSS JOIN (VALUES (1),(2)) s(side) WHERE $1::int>1
     UNION ALL
-    -- distribution: 3 to 8 positive entries on consecutive buckets
+    -- distribution: da 3 a 8 voci positive su bucket consecutivi
     SELECT gen_random_uuid(),o.id,o.occurred_at,(o.start+k)%$1::int,(1000+floor(random()*80000))::bigint
     FROM (SELECT id,occurred_at,floor(random()*$1::int)::int AS start,3+floor(random()*6)::int AS cnt FROM t_ops WHERE kind='distribution') o
     CROSS JOIN LATERAL generate_series(0,LEAST(o.cnt,$1::int)-1) k
     UNION ALL
-    -- planned payments: a negative entry on the bucket of the expense
+    -- pagamenti pianificati: voce negativa sul bucket della spesa
     SELECT gen_random_uuid(),o.id,o.occurred_at,bi.idx,-po.amount_cents
     FROM t_ops o JOIN planned_expense_occurrences po ON po.id=o.payment_occurrence_id
     JOIN planned_expenses pe ON pe.id=po.planned_expense_id JOIN b_idx bi ON bi.id=pe.bucket_id`, [buckets]);
   await client.query('CREATE INDEX ON t_entries(bucket_idx, occurred_at, operation_id)');
 
-  // Running balance per bucket and an opening deposit that keeps it always >= 0.
+  // Saldo progressivo per bucket e deposito iniziale che lo mantiene sempre >= 0.
   await client.query(`CREATE TEMP TABLE t_run ON COMMIT DROP AS
     SELECT e.id,e.operation_id,e.bucket_idx,e.occurred_at,e.amount_cents,
            SUM(e.amount_cents) OVER (PARTITION BY e.bucket_idx ORDER BY e.occurred_at,e.operation_id,e.id) AS run
@@ -194,12 +194,12 @@ async function seedFinancialData(client: pg.PoolClient, userId: string, options:
   await client.query(`UPDATE buckets b SET balance_cents=s.bal
     FROM (SELECT bucket_id,SUM(amount_cents) AS bal FROM operation_entries WHERE bucket_id IN (SELECT id FROM b_idx) GROUP BY bucket_id) s
     WHERE b.id=s.bucket_id`);
-  // Payments of the planned expenses, linked to their operations.
+  // Pagamenti delle spese pianificate: collegati alle loro operazioni.
   await client.query(`INSERT INTO planned_expense_payments(occurrence_id,user_id,operation_id,amount_cents,note,idempotency_key,created_at)
     SELECT o.payment_occurrence_id,$1,o.id,po.amount_cents,'Pagamento',gen_random_uuid(),o.occurred_at
     FROM t_ops o JOIN planned_expense_occurrences po ON po.id=o.payment_occurrence_id`, [userId]);
 
-  // Templates (fixed and percentage) and institution checks.
+  // Template (fissi e percentuali) e verifiche istituto.
   const templates = Math.min(12, Math.max(3, Math.round(buckets / 2)));
   await client.query(`INSERT INTO templates(user_id,name,allocation_mode)
     SELECT $1,'Template '||g,CASE WHEN g%3=0 THEN 'percentage' ELSE 'fixed' END FROM generate_series(1,$2::int) g`, [userId, templates]);
@@ -221,8 +221,8 @@ async function main() {
   try {
     let admin: Seeded;
     if (onlyHeavy) {
-      log('regenerating only heavy and throwaway');
-      // Same order as the app's data reset: template items point to buckets without a cascade.
+      log('rigenero solo heavy e throwaway');
+      // Stesso ordine dell'azzeramento dati dell'app: le voci dei template puntano ai bucket senza cascade.
       const ids = `(SELECT id FROM users WHERE email IN ('heavy@perf.example.it','throwaway@perf.example.it'))`;
       for (const table of ['templates', 'planned_expense_payments', 'planned_expense_occurrences', 'planned_expenses', 'institution_checks', 'operations', 'buckets']) {
         await client.query(`DELETE FROM ${table} WHERE user_id IN ${ids}`);
@@ -234,7 +234,7 @@ async function main() {
       await client.query(`INSERT INTO sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval '30 days')`, [row.id, sha256(token)]);
       admin = { id: row.id, email: 'admin@perf.example.it', token };
     } else {
-      log('emptying the user tables');
+      log('svuoto le tabelle utente');
       await client.query('TRUNCATE users CASCADE');
       await client.query('TRUNCATE operation_log_outbox');
       await client.query('BEGIN');
@@ -245,11 +245,11 @@ async function main() {
 
     await client.query('BEGIN');
     const heavy = await createUser(client, 'heavy', passwordHash);
-    log(`heavy user: ${heavyOps} operations, ${heavyBuckets} buckets, ${heavyPlanned} planned expenses`);
+    log(`utente pesante: ${heavyOps} operazioni, ${heavyBuckets} bucket, ${heavyPlanned} spese pianificate`);
     await seedFinancialData(client, heavy.id, { ops: heavyOps, buckets: heavyBuckets, planned: heavyPlanned, logos: true });
     await client.query('COMMIT');
 
-    // A "throwaway" user with average data for the destructive routes (reset/import/deletion).
+    // Un utente "throwaway" con dati medi per le rotte distruttive (reset/import/eliminazione).
     await client.query('BEGIN');
     const throwaway = await createUser(client, 'throwaway', passwordHash);
     await seedFinancialData(client, throwaway.id, { ops: Math.min(heavyOps, 3000), buckets: Math.min(heavyBuckets, 20), planned: 20, logos: false });
@@ -257,7 +257,7 @@ async function main() {
 
     const background: Seeded[] = [];
     if (!onlyHeavy) {
-      log(`${backgroundUsers} background users (10 buckets, 1000 operations each)`);
+      log(`${backgroundUsers} utenti di sfondo (10 bucket, 1000 operazioni ciascuno)`);
       for (let i = 0; i < backgroundUsers; i++) {
         await client.query('BEGIN');
         const user = await createUser(client, `bg${i}`, passwordHash);
@@ -265,7 +265,7 @@ async function main() {
         await client.query('COMMIT');
         background.push(user);
       }
-      log(`${adminUsers} empty users (for GET /api/admin/users)`);
+      log(`${adminUsers} utenti vuoti (per GET /api/admin/users)`);
       await client.query(
         `WITH inserted AS (
            INSERT INTO users(email,password_hash,role,first_name,last_name)
@@ -282,7 +282,7 @@ async function main() {
     client.release();
   }
 
-  log('VACUUM (ANALYZE) for realistic statistics and visibility map');
+  log('VACUUM (ANALYZE) per avere statistiche e visibility map realistiche');
   const maintenance = await pool.connect();
   try {
     await maintenance.query('VACUUM (ANALYZE)');
@@ -290,7 +290,7 @@ async function main() {
     maintenance.release();
   }
 
-  // Consistency checks on the generated data.
+  // Controlli di coerenza sui dati generati.
   const check = await pool.query(`
     SELECT (SELECT COUNT(*) FROM buckets WHERE balance_cents<>COALESCE((SELECT SUM(amount_cents) FROM operation_entries e WHERE e.bucket_id=buckets.id),0)) AS bad_balances,
            (SELECT COUNT(*) FROM operation_entries WHERE balance_after_cents<0) AS negative_after,
@@ -308,10 +308,10 @@ async function main() {
             (SELECT COUNT(*) FROM planned_expense_payments WHERE user_id=$1) AS payments`,
     [(sessions.heavy as Seeded).id],
   );
-  log(`checks: ${JSON.stringify(check.rows[0])}`);
-  log(`heavy user: ${JSON.stringify(heavyRow.rows[0])}`);
-  if (Number(check.rows[0].bad_balances) !== 0 || Number(check.rows[0].negative_after) !== 0) throw new Error('Inconsistent data: wrong balances or balance_after');
-  // Sessions go to stdout, for the benchmark.
+  log(`controlli: ${JSON.stringify(check.rows[0])}`);
+  log(`utente pesante: ${JSON.stringify(heavyRow.rows[0])}`);
+  if (Number(check.rows[0].bad_balances) !== 0 || Number(check.rows[0].negative_after) !== 0) throw new Error('Dati incoerenti: saldi o balance_after errati');
+  // Le sessioni vengono scritte su stdout, per il benchmark.
   console.log(JSON.stringify({ sessions, stats: { ...check.rows[0], heavy: heavyRow.rows[0] } }));
 }
 

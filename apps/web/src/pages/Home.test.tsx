@@ -110,10 +110,10 @@ describe('Home',()=>{
 
   it('shows on each tile what is left after this month\'s planned expenses',async()=>{
     renderHome();
-    const spese=await screen.findByRole('link',{name:'Apri Spese'});
-    expect(within(spese).getByText('Restano')).toBeInTheDocument();
-    expect(within(spese).getByText('€75,00')).toBeInTheDocument();
-    expect(within(spese).getByTitle('Spese previste del mese: €25,00')).toBeInTheDocument();
+    const spending=await screen.findByRole('link',{name:'Apri Spese'});
+    expect(within(spending).getByText('Restano')).toBeInTheDocument();
+    expect(within(spending).getByText('€75,00')).toBeInTheDocument();
+    expect(within(spending).getByTitle('Spese previste del mese: €25,00')).toBeInTheDocument();
     expect(within(screen.getByRole('link',{name:'Apri Risparmi'})).getByText('Nessuna spesa prevista')).toBeInTheDocument();
   });
 

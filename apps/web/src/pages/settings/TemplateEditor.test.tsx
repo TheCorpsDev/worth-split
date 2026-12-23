@@ -8,16 +8,16 @@ import { renderPage } from '../../test/renderPage';
 import { TemplateEditorPage } from './TemplatesSection';
 
 const bucket=(id:string,name:string,sortOrder:number):Bucket=>({id,name,type:'spending',balanceCents:'0',monthlyChangeCents:'0',currency:'EUR',icon:'wallet',color:'#3B82F6',monthlyTargetCents:null,sortOrder,includeInTotal:true});
-const [conto,risparmi,svago]=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'];
-const dashboard:Dashboard={totalCents:'0',monthlyChangeCents:'0',buckets:[bucket(conto,'Conto',0),bucket(risparmi,'Risparmi',1),bucket(svago,'Svago',2)]};
+const [account,savings,leisure]=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'];
+const dashboard:Dashboard={totalCents:'0',monthlyChangeCents:'0',buckets:[bucket(account,'Conto',0),bucket(savings,'Risparmi',1),bucket(leisure,'Svago',2)]};
 
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../../lib/api',()=>({api:apiMock,ApiError:class extends Error{code?:string},newKey:()=> 'k'}));
 
 const templateId='00000000-0000-4000-8000-000000000020';
 const stored={id:templateId,name:'Stipendio',mode:'percentage',items:[
-  {bucketId:conto,amountCents:null,percentageBasisPoints:5000,receivesRemainder:false},
-  {bucketId:risparmi,amountCents:null,percentageBasisPoints:3000,receivesRemainder:true},
+  {bucketId:account,amountCents:null,percentageBasisPoints:5000,receivesRemainder:false},
+  {bucketId:savings,amountCents:null,percentageBasisPoints:3000,receivesRemainder:true},
   {bucketId:'00000000-0000-4000-8000-0000000000ff',bucketName:'Libretto chiuso',amountCents:null,percentageBasisPoints:2000,receivesRemainder:false},
 ]};
 
@@ -46,9 +46,9 @@ describe('template editor, percentage split',()=>{
     expect(screen.getByText(/Totale 100%/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'Salva template'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/templates',{method:'POST',body:JSON.stringify({name:'50/30/20',mode:'percentage',items:[
-      {bucketId:conto,percentageBasisPoints:5000,receivesRemainder:true},
-      {bucketId:risparmi,percentageBasisPoints:3000},
-      {bucketId:svago,percentageBasisPoints:2000},
+      {bucketId:account,percentageBasisPoints:5000,receivesRemainder:true},
+      {bucketId:savings,percentageBasisPoints:3000},
+      {bucketId:leisure,percentageBasisPoints:2000},
     ]})}));
   });
 
@@ -60,9 +60,9 @@ describe('template editor, percentage split',()=>{
     fireEvent.change(screen.getByLabelText('Svago, percentuale'),{target:{value:'20'}});
     fireEvent.click(screen.getByRole('button',{name:'Salva template'}));
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/templates/${templateId}`,{method:'PUT',body:JSON.stringify({name:'Stipendio',mode:'percentage',items:[
-      {bucketId:conto,percentageBasisPoints:5000},
-      {bucketId:risparmi,percentageBasisPoints:3000,receivesRemainder:true},
-      {bucketId:svago,percentageBasisPoints:2000},
+      {bucketId:account,percentageBasisPoints:5000},
+      {bucketId:savings,percentageBasisPoints:3000,receivesRemainder:true},
+      {bucketId:leisure,percentageBasisPoints:2000},
     ]})}));
   });
 });

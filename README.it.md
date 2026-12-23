@@ -18,8 +18,8 @@ WorthSplit è un’app web personale, mobile-first e installabile, per dividere 
 
 <p align="center">
   <img src="docs/media/screenshots/dark-home.webp" width="250" alt="Home con patrimonio netto, spese del mese e bucket">
-  <img src="docs/media/screenshots/dark-distribuisci.webp" width="250" alt="Distribuzione di uno stipendio con il template a percentuali">
-  <img src="docs/media/screenshots/dark-previsioni.webp" width="250" alt="Spese previste del mese con il residuo da pagare">
+  <img src="docs/media/screenshots/dark-distribute.webp" width="250" alt="Distribuzione di uno stipendio con il template a percentuali">
+  <img src="docs/media/screenshots/dark-planned.webp" width="250" alt="Spese previste del mese con il residuo da pagare">
 </p>
 
 ## Perché WorthSplit
@@ -117,35 +117,35 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 
 | Home | Bucket | Dettaglio bucket |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home con patrimonio netto e spese del mese"> | <img src="docs/media/screenshots/dark-home-bucket.webp" width="240" alt="Card dei bucket con spese previste, obiettivo e valori di mercato"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Dettaglio di un bucket con aggiunta al saldo"> |
+| <img src="docs/media/screenshots/dark-home.webp" width="240" alt="Home con patrimonio netto e spese del mese"> | <img src="docs/media/screenshots/dark-home-buckets.webp" width="240" alt="Card dei bucket con spese previste, obiettivo e valori di mercato"> | <img src="docs/media/screenshots/dark-bucket.webp" width="240" alt="Dettaglio di un bucket con aggiunta al saldo"> |
 
 | Obiettivo | Trasferisci | Movimenti |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-obiettivo.webp" width="240" alt="Bucket obiettivo con l’avanzamento verso un viaggio in Giappone"> | <img src="docs/media/screenshots/dark-trasferisci.webp" width="240" alt="Trasferimento tra due bucket con saldi prima e dopo"> | <img src="docs/media/screenshots/dark-movimenti.webp" width="240" alt="Storico dei movimenti con filtri"> |
+| <img src="docs/media/screenshots/dark-goal.webp" width="240" alt="Bucket obiettivo con l’avanzamento verso un viaggio in Giappone"> | <img src="docs/media/screenshots/dark-transfer.webp" width="240" alt="Trasferimento tra due bucket con saldi prima e dopo"> | <img src="docs/media/screenshots/dark-operations.webp" width="240" alt="Storico dei movimenti con filtri"> |
 
 | Valore automatico | Acquisto | Movimenti dei titoli |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-valore.webp" width="240" alt="Valore di mercato di un bucket con ETF aggiornati da soli"> | <img src="docs/media/screenshots/dark-acquisto.webp" width="240" alt="Divisione di un acquisto tra i titoli"> | <img src="docs/media/screenshots/dark-movimenti-titoli.webp" width="240" alt="Storico degli acquisti e del cashback dei titoli"> |
+| <img src="docs/media/screenshots/dark-market-value.webp" width="240" alt="Valore di mercato di un bucket con ETF aggiornati da soli"> | <img src="docs/media/screenshots/dark-purchase.webp" width="240" alt="Divisione di un acquisto tra i titoli"> | <img src="docs/media/screenshots/dark-securities-history.webp" width="240" alt="Storico degli acquisti e del cashback dei titoli"> |
 
 | Valore a mano | Istituti | Andamento |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-valore-manuale.webp" width="240" alt="Valore di un fondo pensione inserito a mano, con il grafico"> | <img src="docs/media/screenshots/dark-istituti.webp" width="240" alt="Bucket raggruppati per banca e confrontati con il saldo in banca"> | <img src="docs/media/screenshots/dark-andamento.webp" width="240" alt="Andamento del patrimonio su un anno"> |
+| <img src="docs/media/screenshots/dark-market-value-manual.webp" width="240" alt="Valore di un fondo pensione inserito a mano, con il grafico"> | <img src="docs/media/screenshots/dark-institutions.webp" width="240" alt="Bucket raggruppati per banca e confrontati con il saldo in banca"> | <img src="docs/media/screenshots/dark-trends.webp" width="240" alt="Andamento del patrimonio su un anno"> |
 
 | Impostazioni | Notifiche | PIN dell’app |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/dark-impostazioni.webp" width="240" alt="Impostazioni"> | <img src="docs/media/screenshots/dark-notifiche.webp" width="240" alt="Notifiche via email"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="Schermata del PIN"> |
+| <img src="docs/media/screenshots/dark-settings.webp" width="240" alt="Impostazioni"> | <img src="docs/media/screenshots/dark-notifications.webp" width="240" alt="Notifiche via email"> | <img src="docs/media/screenshots/dark-pin.webp" width="240" alt="Schermata del PIN"> |
 
 | Tema chiaro | Previsioni (chiaro) | Accesso |
 | :---: | :---: | :---: |
-| <img src="docs/media/screenshots/light-home.webp" width="240" alt="Home in tema chiaro"> | <img src="docs/media/screenshots/light-previsioni.webp" width="240" alt="Spese previste in tema chiaro"> | <img src="docs/media/screenshots/dark-login.webp" width="240" alt="Pagina di accesso"> |
+| <img src="docs/media/screenshots/light-home.webp" width="240" alt="Home in tema chiaro"> | <img src="docs/media/screenshots/light-planned.webp" width="240" alt="Spese previste in tema chiaro"> | <img src="docs/media/screenshots/dark-login.webp" width="240" alt="Pagina di accesso"> |
 
 ### Desktop
 
 <img src="docs/media/screenshots/desktop-home.webp" alt="Home su desktop con patrimonio, bucket, trasferimento rapido e scadenze">
 
 <p align="center">
-  <img src="docs/media/screenshots/desktop-previsioni.webp" width="49%" alt="Spese previste su desktop">
-  <img src="docs/media/screenshots/desktop-andamento.webp" width="49%" alt="Andamento su desktop">
+  <img src="docs/media/screenshots/desktop-planned.webp" width="49%" alt="Spese previste su desktop">
+  <img src="docs/media/screenshots/desktop-trends.webp" width="49%" alt="Andamento su desktop">
 </p>
 
 <sub>Le schermate mostrano un account dimostrativo: persone, banche e importi sono inventati.</sub>
