@@ -713,6 +713,46 @@
   color: var(--ink);
   text-decoration: none;
 }
+.holding-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+}
+/* Il disegno ha un margine attorno: si ingrandisce per occupare la tessera. */
+.holding-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(1.25);
+}
+:root:not([data-theme="dark"]) .holding-logo .for-dark,
+:root[data-theme="dark"] .holding-logo .for-light {
+  display: none;
+}
+.holding-logo.small {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
+.holding-logo.no-logo {
+  background: var(--sf3);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+}
+.holding-code,
+.holding-only {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.holding-only {
+  margin-top: 4px;
+}
 .holding-main,
 .holding-gain {
   display: flex;
