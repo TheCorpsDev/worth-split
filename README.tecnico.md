@@ -166,6 +166,8 @@ node apps/api/dist/db/bootstrap.js
 
 Per gli aggiornamenti manuali, applica prima le migrazioni e poi riavvia l’API. Il volume `worth_split_db` è persistente e non va eliminato durante gli aggiornamenti.
 
+Lo stack non include un backup automatico del database: predisponilo sul server, con una copia cifrata anche fuori da esso, e prova periodicamente il ripristino. Il backup nelle Impostazioni non lo sostituisce, perché è manuale, riguarda un solo account e non contiene credenziali.
+
 ### Log delle operazioni (Elasticsearch)
 
 L’API deposita prima gli eventi sanitizzati nell’outbox PostgreSQL e li invia a Elasticsearch in batch. Un’indisponibilità del motore di ricerca non blocca né modifica una richiesta finanziaria: gli eventi restano in coda e vengono ritentati con backoff.
