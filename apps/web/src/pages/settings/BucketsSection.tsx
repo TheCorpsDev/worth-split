@@ -50,7 +50,7 @@ export function BucketsPage(){
       </section>
       <div className="manage-list">{buckets.map(bucket=><article className={`manage-row${bucket.includeInTotal?'':' muted'}`} key={bucket.id}>
         <BucketSquare type={bucket.type} color={bucket.color} size={40} logo={bucketLogo(bucket)}/>
-        <span className="grow"><strong className="manage-name">{bucket.name}{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small><Facts items={[bucketTypeLabels[bucket.type],bucket.institution,bucket.description]}/></small></span>
+        <span className="grow"><strong className="manage-name"><span>{bucket.name}</span>{!bucket.includeInTotal&&<span className="tag">Escluso</span>}</strong><small><Facts items={[bucketTypeLabels[bucket.type],bucket.institution,bucket.description]}/></small></span>
         <span className="mono manage-amount">{formatEuro(bucket.balanceCents,hidden)}</span>
         <Link className="act-btn" to={`${LIST_PATH}/${bucket.id}`} aria-label={`Modifica ${bucket.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
         <button type="button" className="act-btn neg" onClick={()=>setDeleting(bucket)} aria-label={`Elimina ${bucket.name}`} title="Elimina"><Trash2 aria-hidden="true"/></button>

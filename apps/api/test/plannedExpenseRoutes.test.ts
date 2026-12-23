@@ -192,6 +192,23 @@ describe('planned expense routes', () => {
     await app.close();
   });
 
+  it('does not turn a "during the month" expense into one due on the first day after a payment', async () => {
+    const app = await testApp();
+    poolQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{
+        id: planId, name: 'Carburante', bucketId, bucketName: 'Conto spese', bucketIcon: 'wallet', bucketColor: '#FF826F', bucketType: 'spending',
+        amountCents: '10000', occurrenceAmountCents: '10000', occurrenceDueDate: '2026-02-01', amountMode: 'estimated', frequency: 'monthly', dueRule: 'month',
+        dueDay: null, dueDate: null, startMonth: '2026-01', durationMonths: null, status: 'open', actualAmountCents: '4500', paymentCount: 1, completedAt: null,
+      }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const response = await app.inject({ method: 'GET', url: '/api/planned-expenses?month=2026-02' });
+
+    expect(response.json().expenses).toEqual([expect.objectContaining({ dueRule: 'month', dueDate: null })]);
+    await app.close();
+  });
+
   it('formats occurrence due dates in SQL so the list can always be ordered after a payment', async () => {
     const app = await testApp();
     poolQueryMock

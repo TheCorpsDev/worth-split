@@ -33,7 +33,7 @@ export function useSplit({targets,initial,hidden,submitButton,onTouch,onEdit,onM
   const remainderCents=remainderRow&&percentagePoints===10000?remainderRow.cents-totalCents*BigInt(remainderRow.basisPoints)/10000n:0n;
   const distributed=rows.reduce((sum,row)=>sum+row.cents,0n);
   const remaining=totalCents-distributed;
-  const assignedPoints=totalCents>0n?Number(distributed*1000n/totalCents)/10:0;
+  const assignedPoints=totalCents>0n?Number(distributed*10000n/totalCents)/100:0;
   const missingPoints=10000-percentagePoints;
   const rest=mode==='percentage'
     ?missingPoints>0&&(totalCents>0n||percentagePoints>0)?formatBasisPoints(missingPoints):null

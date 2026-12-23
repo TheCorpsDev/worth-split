@@ -76,7 +76,7 @@ export function PaymentForm({expense,month,onDone}:{expense:PlannedExpense;month
       <div className="row-between"><h1>{expense.name}</h1><span className="payment-bucket"><i className="dot" style={{background:expense.bucketColor??'var(--ink)'}}/>{expense.bucketName}</span></div>
       {fixed
         ?<div className="row-between mono payment-meta"><span className="mu">Importo fisso</span><span>{formatEuro(planned,hidden)}</span></div>
-        :<><div className="split-bar" aria-hidden="true"><span className="paid" style={{flex:paidShare}}/><span style={{flex:100-paidShare}}/></div><div className="row-between mono payment-meta"><span className="pos">● {formatEuro(alreadyPaid,hidden)} registrati</span><span className="mu">stima {formatEuro(planned,hidden)}</span></div></>}
+        :<><div className="split-bar" aria-hidden="true">{paidShare>0&&<span className="paid" style={{flex:paidShare}}/>}{paidShare<100&&<span style={{flex:100-paidShare}}/>}</div><div className="row-between mono payment-meta"><span className="pos">● {formatEuro(alreadyPaid,hidden)} registrati</span><span className="mu">stima {formatEuro(planned,hidden)}</span></div></>}
     </section>
     <div className="payment-amount"><div className="cap center">Addebito</div><AmountEntry label={fixed?'Importo da addebitare':'Importo reale'} value={amount} onChange={change} autoFocus/></div>
     <div className="chip-center">{fixed

@@ -1507,7 +1507,10 @@ input[type="radio"] {
   scale: 0.985;
 }
 
-/* Pieces of information on one line, set apart by space (never by a dot). */
-.fact:not(:last-child) {
-  margin-right: 0.6em;
+/* Pieces of information on one line: the most important first, in bold. */
+.fact {
+  font-weight: 400;
+}
+.fact.lead {
+  font-weight: 700;
 }

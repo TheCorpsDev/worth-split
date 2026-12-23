@@ -332,7 +332,8 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
       frequency: row.frequency,
       dueRule: row.dueRule,
       dueDay: row.dueDay,
-      dueDate: row.occurrenceDueDate ?? row.dueDate,
+      // The first day stored for "during the month" only orders the list: it is not a due date.
+      dueDate: row.dueRule === 'month' ? null : row.occurrenceDueDate ?? row.dueDate,
       startMonth: row.startMonth,
       durationMonths: row.durationMonths,
       period: month,

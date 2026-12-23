@@ -58,7 +58,7 @@ function InstitutionCard({institution,buckets,hidden,onCheck,onAlign}:{instituti
   return <article className="institution-card">
     <div className="institution-head">
       {logoOwner?<BucketSquare type={logoOwner.type} color={logoOwner.color} size={40} logo={bucketLogo(logoOwner)}/>:<span className="institution-mark"><Landmark aria-hidden="true"/></span>}
-      <span className="grow"><strong className="manage-name">{institution.name}</strong><small><Facts items={[`${buckets.length} bucket`,products.join(', ')]}/></small></span>
+      <span className="grow"><strong className="manage-name"><span>{institution.name}</span></strong><small><Facts items={[`${buckets.length} bucket`,products.join(', ')]}/></small></span>
       <span className="mono manage-amount">{formatEuro(institution.balanceCents,hidden)}</span>
     </div>
     <ul className="institution-buckets">{buckets.map(bucket=><li key={bucket.id}><Link to={`/bucket/${bucket.id}`}><BucketSquare type={bucket.type} color={bucket.color} size={28} logo={bucketLogo(bucket)}/><span className="grow">{bucket.name}{bucket.accountReference&&<small>{bucket.accountReference}</small>}</span><span className="mono">{formatEuro(bucket.balanceCents,hidden)}</span></Link></li>)}</ul>

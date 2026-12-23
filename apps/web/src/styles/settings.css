@@ -172,6 +172,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.manage-name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .manage-name {
   display: flex;
   align-items: center;

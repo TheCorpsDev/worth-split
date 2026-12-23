@@ -43,7 +43,7 @@ export function PlannedPage(){
         {visible.length===0&&<p className="sub-note">Nessuna spesa attiva in questa categoria.</p>}
         {visible.map(expense=><article className="manage-row" key={expense.id}>
           <CategorySquare expense={expense}/>
-          <span className="grow"><strong className="manage-name">{expense.name}</strong><small><Facts items={planFacts(expense)}/></small></span>
+          <span className="grow"><strong className="manage-name"><span>{expense.name}</span></strong><small><Facts items={planFacts(expense)}/></small></span>
           <span className="manage-amount"><span className="mono">{formatEuro(expense.amountCents,hidden)}</span><span className={`tag${expense.amountMode==='estimated'?' est':''}`}>{expense.amountMode==='estimated'?'Stimata':'Fissa'}</span></span>
           <Link className="act-btn" to={editPath(expense)} aria-label={`Modifica ${expense.name}`} title="Modifica"><Pencil aria-hidden="true"/></Link>
           <button type="button" className="act-btn neg" onClick={()=>setPending({kind:'archive',expense})} aria-label={`Archivia ${expense.name}`} title="Archivia"><Archive aria-hidden="true"/></button>
@@ -53,7 +53,7 @@ export function PlannedPage(){
         <button type="button" className="archive-toggle" onClick={()=>setShowArchived(value=>!value)} aria-expanded={showArchived}><span><Archive aria-hidden="true"/>Archiviate <b>{archived.length}</b></span><ChevronDown aria-hidden="true"/></button>
         {showArchived&&<div className="manage-list">{archived.map(expense=><article className="manage-row muted" key={expense.id}>
           <CategorySquare expense={expense}/>
-          <span className="grow"><strong className="manage-name">{expense.name}</strong><small><Facts items={planFacts(expense)}/></small></span>
+          <span className="grow"><strong className="manage-name"><span>{expense.name}</span></strong><small><Facts items={planFacts(expense)}/></small></span>
           <button type="button" className="act-btn neg" onClick={()=>setPending({kind:'delete',expense})} aria-label={`Elimina definitivamente ${expense.name}`} title="Elimina definitivamente"><Trash2 aria-hidden="true"/></button>
         </article>)}</div>}
       </section>}
