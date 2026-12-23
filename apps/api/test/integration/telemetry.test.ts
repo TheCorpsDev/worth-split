@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TelemetryDataset, TelemetryFields } from '../../src/observability/telemetry.js';
 
-// Same rules as database.test.ts: only against a disposable database.
+// Come database.test.ts: solo su un database usa e getta.
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('system telemetry', () => {
