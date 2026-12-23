@@ -503,11 +503,14 @@
 }
 
 /* ---------- Market value ---------- */
+.market-tile {
+  margin-top: auto;
+  container-type: inline-size;
+}
 .market-line {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-top: auto;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -516,63 +519,54 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* On a very narrow tile the word gives way, never the amount. */
+@container (max-width: 140px) {
+  .market-word {
+    display: none;
+  }
+}
+/* Kept low: on phones the keypad below must stay in reach. */
 .market-card {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 18px;
-  border-radius: 22px;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px 8px 18px;
+  border-radius: 20px;
   background: var(--sf);
   color: var(--ink);
   text-decoration: none;
 }
-.market-card.invite {
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-}
-.market-card.invite > span {
+.market-card > strong,
+.market-main {
   flex: 1;
+  min-width: 0;
 }
-.market-card.invite small {
-  display: block;
-  color: var(--mu);
+.market-main,
+.market-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.market-side {
+  align-items: flex-end;
   font-size: 13px;
 }
 .market-amount {
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 700;
-}
-.market-meta {
-  font-size: 13px;
-  font-weight: 700;
-}
-.market-meta .mu {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-weight: 500;
-}
-.gain-chip {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--sf2);
-  font-size: 12px;
-  font-weight: 700;
-}
-.gain-chip.pos {
-  background: var(--poss);
-}
-.gain-chip.neg {
-  background: var(--negs);
+  line-height: 1.2;
 }
 .market-question {
   margin-top: 4px;
   text-align: center;
 }
+/* Same width on both sides, so the text stays centred under the amount. */
 .market-paid {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  padding-left: 20px;
   gap: 8px;
 }
 .market-info,

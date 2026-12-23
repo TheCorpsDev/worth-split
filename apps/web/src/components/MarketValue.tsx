@@ -10,19 +10,20 @@ import { Money } from './Money';
 export function MarketTileLine({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
   if(!view)return null;
-  return <span className="mono market-line"><span className="mu">Vale {formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span>;
+  return <span className="market-tile"><span className="mono market-line"><span className="mu"><span className="market-word">Vale </span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></span>;
 }
 
 /** On the bucket page: the value today, or an invitation to follow it where it makes sense. */
 export function MarketValueCard({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
   if(!view)return bucket.type==='investment'||bucket.type==='pension'
-    ?<Link className="market-card invite" to={marketValuePath(bucket.id)}><TrendingUp className="i20" aria-hidden="true"/><span><strong>Quanto vale oggi?</strong><small>Segui il valore di mercato</small></span><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
+    ?<Link className="market-card" to={marketValuePath(bucket.id)}><TrendingUp className="i20" aria-hidden="true"/><strong>Quanto vale oggi?</strong><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
     :null;
+  const day=formatValueDay(view.valuedOn,todayIso());
   return <Link className="market-card" to={marketValuePath(bucket.id)}>
-    <span className="row-between"><span className="cap">Valore di mercato</span>{view.gainTenths!==null&&<span className={`mono gain-chip ${gainTone(view.gainCents)}`}>{formatGain(view.gainTenths)}</span>}</span>
-    <Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/>
-    <span className="row-between market-meta"><span className={`mono ${gainTone(view.gainCents)}`}>{formatEuro(view.gainCents,hidden,{sign:true})}</span><span className="mu">{view.estimated?'stima dal valore di ':''}{formatValueDay(view.valuedOn,todayIso())}<ChevronRight className="i16" aria-hidden="true"/></span></span>
+    <span className="market-main"><span className="cap">{view.estimated?`Stima, valore ${day==='oggi'?'di oggi':`del ${day}`}`:`Valore ${day==='oggi'?'oggi':`del ${day}`}`}</span><Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/></span>
+    <span className="market-side">{view.gainTenths!==null&&<strong className={`mono ${gainTone(view.gainCents)}`}>{formatGain(view.gainTenths)}</strong>}<span className={`mono ${gainTone(view.gainCents)}`}>{formatEuro(view.gainCents,hidden,{sign:true})}</span></span>
+    <ChevronRight className="i16 mu" aria-hidden="true"/>
   </Link>;
 }
 

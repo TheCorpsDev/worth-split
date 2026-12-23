@@ -51,7 +51,7 @@ describe('market value',()=>{
 
   it('shows value and gain on the bucket, and an invitation only where it makes sense',async()=>{
     show(`/bucket/${id}`,{marketValue:saved});
-    expect(await screen.findByText('Valore di mercato')).toBeInTheDocument();
+    expect(await screen.findByText('Valore del 30 novembre 2020')).toBeInTheDocument();
     expect(screen.getByText('+€320,00')).toBeInTheDocument();
     expect(screen.getByText('Versato, conta nel patrimonio')).toBeInTheDocument();
     cleanup();
