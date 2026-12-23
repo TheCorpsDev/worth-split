@@ -121,6 +121,7 @@
 
 - Su telefono il pulsante finale di una pagina o di un foglio resta sempre visibile in basso: nelle pagine va dentro `.flow-foot` (o nel `footer` di `SettingsPanel`), nei fogli dentro `.edit-actions`, `.confirm-actions` o `.flow-foot`, sempre come ultimo elemento. Le regole sono in `components.css`.
 - Documentazione di riferimento: `README.md` per sviluppo/deploy e `docs/architecture.md` per le decisioni architetturali.
+- Le immagini di produzione aggiornano i pacchetti di sistema a ogni pubblicazione (`apk upgrade`) e quella dell’API non contiene `npm`: comandi, migrazioni e controlli di salute usano `node`. nginx resta sul ramo stabile (numero pari): un ramo dispari smette presto di ricevere correzioni.
 - In locale: `npm run dev`; migrazioni e bootstrap: `npm run migrate -w @worth-split/api` e `npm run bootstrap -w @worth-split/api`.
 - La PWA memorizza soltanto la shell statica. Le API sono `NetworkOnly`: nessuna mutazione finanziaria offline o riconciliazione conflitti nell'MVP.
 

@@ -9,7 +9,10 @@ ARG APP_REVISION
 ENV VITE_APP_REVISION=$APP_REVISION
 RUN npm run build -w @worth-split/web
 
-FROM nginx:1.29-alpine
+# Ramo stabile di nginx (numero pari): riceve ancora le correzioni di sicurezza.
+FROM nginx:1.30-alpine
+# L'immagine di base esce meno spesso delle correzioni dei suoi pacchetti.
+RUN apk upgrade --no-cache
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY apps/web/security-headers.conf apps/web/api-proxy.conf /etc/nginx/snippets/
 COPY --from=build /workspace/apps/web/dist /usr/share/nginx/html

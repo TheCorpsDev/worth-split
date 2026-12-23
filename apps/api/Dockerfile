@@ -8,12 +8,18 @@ COPY apps/api apps/api
 RUN npm run build -w @worth-split/api
 
 FROM node:24-alpine AS runtime
+# L'immagine di base esce meno spesso delle correzioni dei suoi pacchetti.
+RUN apk upgrade --no-cache
 WORKDIR /workspace
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
-RUN npm ci --omit=dev --workspace @worth-split/api && npm cache clean --force
+# npm serve solo a installare: le sue dipendenze interne hanno falle note e in
+# esecuzione si usa soltanto node.
+RUN npm ci --omit=dev --workspace @worth-split/api \
+  && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /workspace/apps/api/dist apps/api/dist
 COPY --from=build /workspace/apps/api/src/db/migrations apps/api/dist/db/migrations
 # In fondo: cambia a ogni commit e non deve invalidare i livelli precedenti.
