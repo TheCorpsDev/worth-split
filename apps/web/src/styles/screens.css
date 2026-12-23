@@ -2865,7 +2865,7 @@
   scroll-margin-top: 24px;
 }
 
-/* ---------- Leftover cents of a percentage split ---------- */
+/* ---------- Avanzo di centesimi di una ripartizione in percentuale ---------- */
 .remainder-pick {
   display: flex;
   flex-direction: column;
