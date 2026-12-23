@@ -1,3 +1,4 @@
+import { readImage } from './readImage';
 import type { Bucket,LogoBackground } from '../types';
 
 const SIZE=128;
@@ -50,8 +51,7 @@ export function dominantColor(pixels:ArrayLike<number>):string|null{
  * JPEG on white are only fallbacks for unusually heavy files.
  */
 export async function prepareLogo(file:File):Promise<{dataUrl:string;color:string|null}>{
-  if(!file.type.startsWith('image/'))throw new Error('Scegli un file immagine.');
-  const bitmap=await createImageBitmap(file);
+  const bitmap=await readImage(file);
   try{
     const canvas=document.createElement('canvas');
     canvas.width=SIZE;canvas.height=SIZE;

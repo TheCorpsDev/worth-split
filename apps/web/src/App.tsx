@@ -2,6 +2,7 @@ import { lazy,Suspense,useEffect } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { Navigate,Route,Routes,useLocation } from 'react-router-dom';
 import { sessionQuery } from './lib/session';
+import { SESSION_REFUSED } from './lib/sessionRefused';
 import { usePinLock } from './lib/usePinLock';
 import { LockScreen } from './components/LockScreen';
 import { Layout } from './components/Layout';
@@ -48,6 +49,12 @@ export function App(){
     if(!signedOut)return;
     qc.removeQueries({type:'inactive',predicate:query=>query.queryKey[0]!=='me'});
   },[signedOut,qc]);
+  useEffect(()=>{
+    // The answer of /auth/me decides, never the refusal of another request alone.
+    const check=()=>{if(qc.getQueryData(sessionQuery.queryKey))void qc.refetchQueries({queryKey:sessionQuery.queryKey},{cancelRefetch:false})};
+    window.addEventListener(SESSION_REFUSED,check);
+    return()=>window.removeEventListener(SESSION_REFUSED,check);
+  },[qc]);
   const {locked,checking,unlock}=usePinLock(session?.user,signedOut);
   const signedIn=Boolean(session);
   useEffect(()=>{

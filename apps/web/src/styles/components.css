@@ -959,6 +959,12 @@ input[type="radio"] {
   /* Covers the side gutters too, without touching the layout. */
   box-shadow: -16px 0 var(--foot-bg), 16px 0 var(--foot-bg);
 }
+/* An error just above those buttons would stay hidden under them until scrolled to. */
+:root[data-mobile-ui="true"] .flow > .form-error:has(~ .flow-foot) {
+  position: sticky;
+  z-index: 5;
+  bottom: 92px;
+}
 /* A sheet scrolls by itself, and its own padding would lift the sticky buttons. */
 :root[data-mobile-ui="true"] .modal:has(.edit-actions, .confirm-actions, .flow-foot) {
   padding-bottom: 0;
