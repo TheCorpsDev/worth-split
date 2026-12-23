@@ -21,7 +21,7 @@ export function MarketValueCard({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
     :null;
   const day=formatValueDay(view.valuedOn,todayIso());
   return <Link className="market-card" to={marketValuePath(bucket.id)}>
-    <span className="market-main"><span className="cap">{view.estimated?`Stima, valore ${day==='oggi'?'di oggi':`del ${day}`}`:`Valore ${day==='oggi'?'oggi':`del ${day}`}`}</span><Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/></span>
+    <span className="market-main"><span className="cap">{view.estimated?(day==='oggi'?'Stima di oggi':`Stima dal ${day}`):`Valore ${day==='oggi'?'oggi':`del ${day}`}`}</span><Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/></span>
     <span className="market-side">{view.gainTenths!==null&&<strong className={`mono ${gainTone(view.gainCents)}`}>{formatGain(view.gainTenths)}</strong>}<span className={`mono ${gainTone(view.gainCents)}`}>{formatEuro(view.gainCents,hidden,{sign:true})}</span></span>
     <ChevronRight className="i16 mu" aria-hidden="true"/>
   </Link>;

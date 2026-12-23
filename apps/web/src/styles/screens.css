@@ -548,6 +548,11 @@
   flex-direction: column;
   gap: 2px;
 }
+.market-main .cap {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .market-side {
   align-items: flex-end;
   font-size: 13px;
