@@ -33,7 +33,7 @@ export function MarketValueLink({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
 }
 
 /** On the value page, by hand or automatic: the current figure in full, with the gain and the money paid in. */
-export function ValueTotal({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
+export function ValueTotal({bucket,hidden,cashbackCents=0n}:{bucket:Bucket;hidden:boolean;/** Part of the gain that the rows of the securities leave out. */cashbackCents?:bigint}){
   const view=marketView(bucket);
   const today=todayIso();
   const day=view&&view.valuedOn!==today?formatValueDay(view.valuedOn,today):null;
@@ -42,7 +42,8 @@ export function ValueTotal({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   return <section className="holdings-total" aria-label={common.marketValue}>
     <h1 className="cap">{title}</h1>
     {view?<><Money className="mono amount" cents={view.valueCents} hidden={hidden}/>
-      <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span></>
+      <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span>
+      {cashbackCents>0n&&<span className="mono mu market-cashback">{t.withCashback(formatEuro(cashbackCents,hidden))}</span>}</>
       :<p className="mu">{t.pricesSoon}</p>}
     <PaidIn bucket={bucket} hidden={hidden}/>
   </section>;

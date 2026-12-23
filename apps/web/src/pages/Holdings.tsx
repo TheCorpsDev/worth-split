@@ -9,8 +9,8 @@ import { Modal } from '../components/Modal';
 import { SplitShares,SplitTotal } from '../components/SplitEditor';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api,ApiError } from '../lib/api';
-import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName,worthCents } from '../lib/holdings';
-import { formatGain,gainTenths,gainTone,marketValuePath,marketView } from '../lib/marketValue';
+import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,gainOver,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName,totalCashback,worthCents } from '../lib/holdings';
+import { formatGain,gainTone,marketValuePath,marketView } from '../lib/marketValue';
 import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput,shownDecimal } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { useGoBack } from '../lib/useGoBack';
@@ -31,7 +31,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
   // The chart ends on the figure shown above, also when money moved after the last price.
   const history=valuations.map(row=>view&&row.valuedOn===view.valuedOn?{...row,valueCents:view.valueCents.toString(),balanceCents:bucket.balanceCents}:row);
   return <>
-    <ValueTotal bucket={bucket} hidden={hidden}/>
+    <ValueTotal bucket={bucket} hidden={hidden} cashbackCents={totalCashback(holdings)}/>
     {missingCents>0n&&<p className="notice est">{t.missing(formatEuro(missingCents,hidden))}</p>}
     {valuations.length>1&&<section className="market-history"><MarketChart valuations={history}/></section>}
     <section className="holdings" aria-label={t.securities}>
@@ -108,8 +108,8 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     ?holding&&value===initialValue?{quantity:holding.quantity}:safeCents(value)>0n?{valueCents:safeCents(value).toString()}:null
     :typedQuantity?{quantity:typedQuantity}:null;
   const worth=byValue?safeCents(value):typedQuantity&&price?worthCents(typedQuantity,price):0n;
-  const paid=safeCents(cost);
-  const gain=worth>0n&&cost!==''?{cents:worth-paid,tenths:gainTenths(worth,paid)}:null;
+  const cashback=BigInt(holding?.cashbackCents??'0');
+  const gain=worth>0n&&cost!==''?gainOver(worth,safeCents(cost),cashback):null;
   const ready=Boolean((holding||found)&&name.trim()&&size&&cost!=='');
   const save=useMutation({
     mutationFn:()=>{
@@ -136,11 +136,11 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     {!searching&&<>
       <div className="holding-found"><span className="holding-code"><HoldingLogo isin={holding?.isin??found!.isin} name={name}/><span className="mono">{holding?.isin??found!.isin}</span></span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>{t.price(formatPriceTime(pricedAt))}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>{t.changeSecurity}</button>}</div>
       <label className="field"><span className="cap">{common.name}</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
-      <label className="field"><span className="cap">{t.initialValue}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(cost)} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder={t.initialExample} autoComplete="off" enterKeyHint="next"/></span><small className="field-note">{t.initialHint(holding&&BigInt(holding.cashbackCents)>0n?formatEuro(holding.cashbackCents,hidden):null)}</small></label>
+      <label className="field"><span className="cap">{t.initialValue}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(cost)} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder={t.initialExample} autoComplete="off" enterKeyHint="next"/></span><small className="field-note">{t.initialHint(cashback>0n?formatEuro(cashback,hidden):null)}</small></label>
       {byValue
         ?<label className="field"><span className="cap">{t.currentValue}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(value)} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder={t.currentExample} autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{t.currentHint}</small></label>
         :<label className="field"><span className="cap">{t.shares}</span><span className="input on-surface"><input inputMode="decimal" value={shownDecimal(quantity)} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder={t.sharesExample} autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?t.valueNow(formatEuro(worth)):t.sharesHint}</small></label>}
-      {gain&&<p className="holding-result"><span>{gain.cents<0n?t.loss:t.gain}</span><span className={`mono ${gainTone(gain.cents)}`}>{formatEuro(gain.cents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
+      {gain&&<p className="holding-result"><span>{gain.gainCents<0n?t.loss:t.gain}{cashback>0n&&<small className="mu">{t.withoutCashback}</small>}</span><span className={`mono ${gainTone(gain.gainCents)}`}>{formatEuro(gain.gainCents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
       {price&&<button type="button" className="text-btn" onClick={()=>setByValue(current=>!current)}>{byValue?t.useShares:t.useValue}</button>}
       {holding&&<Link className="text-btn" to={`${back}/movimenti?titolo=${holding.isin}`}><HistoryIcon aria-hidden="true"/>{t.operations}</Link>}
       {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>{t.remove}</button>}
