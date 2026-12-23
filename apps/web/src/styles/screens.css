@@ -717,9 +717,9 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
 }
 /* Il disegno ha un margine attorno: si ingrandisce per occupare la tessera. */
 .holding-logo img {
@@ -733,14 +733,14 @@
   display: none;
 }
 .holding-logo.small {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
 }
 .holding-logo.no-logo {
   background: var(--sf3);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
 }
 .holding-code,
