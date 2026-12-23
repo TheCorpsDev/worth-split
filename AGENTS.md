@@ -85,6 +85,7 @@
 ## Sessione nel client
 
 - `['me']` si legge solo con `sessionQuery` (`apps/web/src/lib/session.ts`): `null` = il server ha rifiutato la sessione (401), ed è l'unico caso in cui si mostra l'accesso. Ogni altro errore (rete, 429, 5xx) non dice nulla sulla sessione: chi sta usando l'app resta dov'è, chi la apre vede `ConnectionError` con «Riprova». Dopo un'uscita confermata usare `closeSession`, che non richiede una nuova risposta del server.
+- Se una qualsiasi richiesta riceve `UNAUTHENTICATED`, `api()` avvisa `App` (`lib/sessionRefused.ts`), che ricontrolla `['me']`: è sempre quella risposta a decidere se mostrare l'accesso. L'avviso «Nuova versione» non compare in `/reimposta-password`, perché ricaricando si perderebbe il link.
 
 ## PIN dell'app
 

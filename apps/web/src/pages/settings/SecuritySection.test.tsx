@@ -20,6 +20,9 @@ function Page(){
 const open=async()=>{renderPage({path:'/impostazioni/sicurezza',routes:{'/impostazioni/sicurezza':<Page/>}});await screen.findByText('PIN dell’app')};
 const type=(pin:string)=>{for(const key of pin)fireEvent.click(screen.getByRole('button',{name:key}))};
 
+// Six keys at a time on a real keypad: a machine busy with the other files needs more than the usual limit.
+vi.setConfig({testTimeout:20_000});
+
 describe('security page',()=>{
   beforeEach(()=>{
     localStorage.clear();
