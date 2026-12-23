@@ -93,6 +93,20 @@ describe('market value',()=>{
     expect(await screen.findByText('Il valore si aggiorna da solo')).toBeInTheDocument();
   });
 
+  it('explains the total of a value typed by hand, also at a loss',async()=>{
+    const loss={valuedOn:'2026-12-22',valueCents:'97000',balanceCents:'100000'};
+    show(`/bucket/${id}/valore`,{valueTracking:'manual',balanceCents:'100000',marketValue:loss},[loss]);
+    fireEvent.click(await screen.findByRole('button',{name:'Come si calcola'}));
+    const dialog=await screen.findByRole('dialog',{name:'Come si calcola'});
+    expect([...dialog.querySelectorAll('.market-sum > div')].map(row=>row.textContent)).toEqual(['Versato€1.000,00','Perdita−€30,00','Valore€970,00']);
+    expect(dialog).toHaveTextContent('In alto vedi valore meno versato: −€30,00, pari a −3,0% del versato.');
+    cleanup();
+    // Dove il valore si scrive resta la spiegazione di che cosa scrivere.
+    show(`/bucket/${id}/valore/aggiorna`,{valueTracking:'manual',balanceCents:'100000',marketValue:loss},[loss]);
+    fireEvent.click(await screen.findByRole('button',{name:'Che cos’è il versato'}));
+    expect(await screen.findByRole('dialog',{name:'Versato e valore'})).toHaveTextContent('Valore è quanto varrebbe oggi.');
+  });
+
   it('answers a reminder with the value, not with the balance',async()=>{
     show(`/bucket/${id}`,{valueTracking:'manual',marketValue:saved,updateReminder:{everyMonths:3,nextOn:'2027-01-01',dueOn:'2026-10-01'}});
     expect(await screen.findByRole('link',{name:'Aggiorna il valore'})).toHaveAttribute('href',`/bucket/${id}/valore/aggiorna`);

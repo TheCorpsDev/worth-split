@@ -56,7 +56,7 @@ describe('securities',()=>{
   });
 
   it('keeps the cashback out of the gain of the security and shows it in the total',async()=>{
-    const value={valuedOn:'2026-12-23',valueCents:'100515',balanceCents:'100000',investedCents:'65000'};
+    const value={valuedOn:'2026-12-23',valueCents:'105515',balanceCents:'100000',investedCents:'60000'};
     // 600 € messi e 40 € di cashback: il titolo guadagna 15,15 € e il bucket conta anche i 40.
     show(`/bucket/${id}/valore`,[{...world,cashbackCents:'4000'}],value);
     const row=await screen.findByRole('link',{name:/MSCI World/});
@@ -67,6 +67,25 @@ describe('securities',()=>{
     show(`/bucket/${id}/valore`,[world],value);
     expect(await screen.findByRole('link',{name:/MSCI World/})).toHaveTextContent('+9,2%');
     expect(screen.queryByText(/di cashback/)).not.toBeInTheDocument();
+  });
+
+  it('explains the total with the figures of the bucket, cashback only when there is some',async()=>{
+    const value={valuedOn:'2026-12-23',valueCents:'105515',balanceCents:'100000',investedCents:'60000'};
+    const rows=(dialog:HTMLElement)=>[...dialog.querySelectorAll('.market-sum > div')].map(row=>row.textContent);
+    show(`/bucket/${id}/valore`,[{...world,cashbackCents:'4000'}],value);
+    fireEvent.click(await screen.findByRole('button',{name:'Come si calcola'}));
+    let dialog=await screen.findByRole('dialog',{name:'Come si calcola'});
+    // 655,15 € nel titolo e 400 € da investire: «Dai titoli» è il guadagno della riga.
+    expect(screen.getByRole('link',{name:/MSCI World/,hidden:true})).toHaveTextContent('+€15,15');
+    expect(rows(dialog)).toEqual(['Versato€1.000,00','Dai titoli+€15,15','Dal cashback+€40,00','Valore€1.055,15']);
+    expect(dialog).toHaveTextContent('In alto vedi valore meno versato: +€55,15, pari a +5,5% del versato.');
+    expect(dialog).toHaveTextContent('Il cashback conta in alto ma non nei singoli titoli.');
+    cleanup();
+    show(`/bucket/${id}/valore`,[world],value);
+    fireEvent.click(await screen.findByRole('button',{name:'Come si calcola'}));
+    dialog=await screen.findByRole('dialog',{name:'Come si calcola'});
+    expect(rows(dialog)).toEqual(['Versato€1.000,00','Dai titoli+€55,15','Valore€1.055,15']);
+    expect(dialog).not.toHaveTextContent('cashback');
   });
 
   it('shows the same gain in the form of the security, also at a loss',async()=>{
