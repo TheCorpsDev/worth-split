@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { MailMessage } from './mailer.js';
+import type { MailKind, MailMessage } from './mailer.js';
 
 export type PasswordTokenPurpose = 'invite' | 'reset';
 
@@ -56,12 +56,13 @@ ${brandHeader()}<h1 style="margin:0 0 16px;font-size:22px;color:#0f172a">${escap
 </div></body></html>`;
 }
 
-export function message(to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
+export function message(kind: MailKind, to: string, title: string, paragraphs: string[], action?: { label: string; url: string }, footer?: string, options?: MessageOptions): MailMessage {
   const text = [...paragraphs, ...(action ? [`${action.label}: ${action.url}`] : []), ...(footer ? [footer] : [])].join('\n\n');
-  return { to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer, options) };
+  return { kind, to, subject: `${title} — Worth Split`, text, html: layout(title, paragraphs, action, footer, options) };
 }
 
 export const inviteEmail = (recipient: Recipient, url: string) => message(
+  'invite',
   recipient.email,
   'Il tuo account è pronto',
   [greeting(recipient), 'È stato creato per te un account su Worth Split. Scegli la tua password per iniziare: il link è valido per 7 giorni e può essere usato una sola volta.'],
@@ -70,6 +71,7 @@ export const inviteEmail = (recipient: Recipient, url: string) => message(
 );
 
 export const resetEmail = (recipient: Recipient, url: string) => message(
+  'password_reset',
   recipient.email,
   'Reimposta la password',
   [greeting(recipient), 'Abbiamo ricevuto una richiesta per reimpostare la password del tuo account. Il link è valido per 1 ora e può essere usato una sola volta.'],
@@ -82,6 +84,7 @@ const changedAt = new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeStyl
 // Sent to the previous address: the new one is left out, so a mailbox that
 // is no longer the owner's does not learn where the account went.
 export const emailChangedEmail = (recipient: Recipient, when = new Date()) => message(
+  'email_changed',
   recipient.email,
   'Email di accesso modificata',
   [
@@ -92,6 +95,7 @@ export const emailChangedEmail = (recipient: Recipient, when = new Date()) => me
 );
 
 export const passwordChangedEmail = (recipient: Recipient, by: 'user' | 'admin', when = new Date()) => message(
+  'password_changed',
   recipient.email,
   'Password modificata',
   [

@@ -77,6 +77,8 @@ jobs:
           context: .
           file: apps/api/Dockerfile
           load: true
+          build-args: |
+            APP_REVISION=${{ steps.revision.outputs.sha }}
           tags: |
             ${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_PREFIX }}-api-production
             ${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_PREFIX }}-api-${{ steps.revision.outputs.sha }}
@@ -99,6 +101,8 @@ jobs:
           context: .
           file: apps/web/Dockerfile
           load: true
+          build-args: |
+            APP_REVISION=${{ steps.revision.outputs.sha }}
           tags: |
             ${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_PREFIX }}-web-production
             ${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_PREFIX }}-web-${{ steps.revision.outputs.sha }}

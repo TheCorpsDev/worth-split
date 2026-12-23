@@ -10,7 +10,7 @@ import { buildOperationDocument,isRejectedNoise,RejectedRequestBudget,type Opera
 import { UserWriteLimiter } from '../src/security/userWriteLimit.js';
 import { MailBudgetExceededError,withSendBudget,type MailMessage } from '../src/services/mailer.js';
 
-const mail=(to:string):MailMessage=>({to,subject:'s',text:'t',html:'h'});
+const mail=(to:string):MailMessage=>({kind:'invite',to,subject:'s',text:'t',html:'h'});
 
 describe('writes per account',()=>{
   beforeEach(()=>queryMock.mockReset());

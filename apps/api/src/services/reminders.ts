@@ -17,6 +17,7 @@ export const localHour = (date: Date) => Number(new Intl.DateTimeFormat('en-GB',
 
 /** The mail carries no amounts: a mailbox is not as private as the app. */
 export const staleReminderEmail = (recipient: Recipient, appOrigin: string): MailMessage => message(
+  'stale_reminder',
   recipient.email,
   'Ricordati di aggiornare i tuoi bucket',
   [

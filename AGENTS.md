@@ -101,6 +101,12 @@
 - `withdrawal_protected` su `buckets` (default `false`) è solo un freno contro gli errori, **non una sicurezza**: il server non lo impone e non cambia saldi, totali o registro. `POST`/`PATCH /api/buckets` lo accettano (assente nelle PATCH = invariato); compare in elenco bucket e dashboard ed è incluso in backup/import (i backup vecchi lo importano come `false`).
 - Il client chiede una conferma in più (`components/WithdrawalConfirm`, regole in `lib/withdrawal.ts`) quando un bucket protetto perde denaro: sottrai o imposta un saldo più basso nel dettaglio, trasferimento (anche rapido in Home) dal bucket, ribilanciamento che lo riduce. Aggiunte, entrate e distribuzioni passano senza conferma. Ogni nuovo punto dell'interfaccia che toglie denaro da un bucket deve usarla. Lucchetto nella tessera e nel dettaglio; interruttore nella scheda Generale dell'editor.
 
+## Telemetria
+
+- Tutti gli eventi passano dall’outbox verso gli indici `worth-split-operation-logs-*` e si distinguono con `event_dataset`: `worth-split.operation` (richieste), `.job`, `.mail`, `.price_source`, `.system`, `.client`. Un evento nuovo si registra con `Telemetry.record` (`observability/telemetry.ts`), che non fa mai aspettare chi lo chiama, e i suoi campi vanno in `TelemetryFields` e in `indexProperties`.
+- Mai importi, titoli (nemmeno quanti), nomi, note, destinatari, testi di errore o SQL: solo codici, durate e conteggi tecnici. `buildTelemetryDocument` scarta ogni testo che non sembra un codice; non allargare quel filtro.
+- `systemSnapshot.ts` scatta ogni 5 minuti una fotografia di database, coda, processo e server. Dashboard e avvisi stanno nel repository privato dell’infrastruttura e leggono questi nomi: rinominare un’operazione, un esito o un campo li rompe in silenzio.
+
 ## Operatività
 
 - Su telefono il pulsante finale di una pagina o di un foglio resta sempre visibile in basso: nelle pagine va dentro `.flow-foot` (o nel `footer` di `SettingsPanel`), nei fogli dentro `.edit-actions`, `.confirm-actions` o `.flow-foot`, sempre come ultimo elemento. Le regole sono in `components.css`.
