@@ -2,7 +2,7 @@ import { useMutation,useQueryClient } from '@tanstack/react-query';
 import { BellRing } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { followsPrices,marketValuePath } from '../lib/marketValue';
+import { followsPrices,valueEntryPath } from '../lib/marketValue';
 import type { Bucket } from '../types';
 
 /** Shown while a reminder waits for an answer: correct the balance below, or say it is already right. */
@@ -16,7 +16,7 @@ export function UpdateReminderNotice({bucket}:{bucket:Bucket}){
   if(bucket.marketValue&&!followsPrices(bucket))return <div className="notice est reminder-notice" role="status">
     <BellRing aria-hidden="true"/>
     <span>Quanto vale adesso?</span>
-    <Link className="text-btn" to={marketValuePath(bucket.id)}>Aggiorna il valore</Link>
+    <Link className="text-btn" to={valueEntryPath(bucket.id)}>Aggiorna il valore</Link>
   </div>;
   return <div className="notice est reminder-notice" role="status">
     <BellRing aria-hidden="true"/>

@@ -7,6 +7,7 @@ import { renderPage } from '../test/renderPage';
 import type { Bucket,Valuation } from '../types';
 import { BucketDetail } from './BucketDetail';
 import { MarketValue } from './MarketValue';
+import { ValueEntry } from './ValueEntry';
 
 const id='00000000-0000-4000-8000-000000000001';
 const base:Bucket={id,name:'Fondo',type:'pension',balanceCents:'622000',monthlyChangeCents:'0',plannedExpenseCents:'0',currency:'EUR',icon:'wallet',color:'#3B82F6',monthlyTargetCents:null,sortOrder:0,includeInTotal:true};
@@ -14,8 +15,8 @@ const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../lib/api',()=>({api:apiMock,newKey:()=>'00000000-0000-4000-8000-000000000004'}));
 
 function show(path:string,bucket:Partial<Bucket>={},valuations:Valuation[]=[]){
-  apiMock.mockImplementation((url:string)=>Promise.resolve(url==='/dashboard'?{totalCents:'622000',monthlyChangeCents:'0',buckets:[{...base,...bucket}]}:url.endsWith('/valuations')?{valuations}:undefined));
-  return renderPage({path,routes:{'/bucket/:id':<BucketDetail/>,'/bucket/:id/valore':<MarketValue/>,'/':<p>Home</p>}});
+  apiMock.mockImplementation((url:string)=>Promise.resolve(url==='/dashboard'?{totalCents:'622000',monthlyChangeCents:'0',buckets:[{...base,...bucket}]}:url.endsWith('/valuations')?{valuations}:url.endsWith('/holdings')?{holdings:[]}:undefined));
+  return renderPage({path,routes:{'/bucket/:id':<BucketDetail/>,'/bucket/:id/valore':<MarketValue/>,'/bucket/:id/valore/aggiorna':<ValueEntry/>,'/':<p>Home</p>}});
 }
 const saved:Valuation={valuedOn:'2020-11-30',valueCents:'654000',balanceCents:'622000'};
 
@@ -59,7 +60,11 @@ describe('market value',()=>{
     cleanup();
     show(`/bucket/${id}/valore`,{valueTracking:'manual',marketValue:saved},[saved]);
     expect(await screen.findByText('Valore del 30 novembre 2020')).toBeInTheDocument();
-    expect(screen.getByText('+€320,00')).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getAllByText('+€320,00')).toHaveLength(2));
+    // Looking and typing are two screens.
+    expect(screen.queryByRole('button',{name:'7'})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link',{name:'Aggiorna valore'}));
+    expect(await screen.findByRole('button',{name:'7'})).toBeInTheDocument();
     cleanup();
     show(`/bucket/${id}`);
     expect(await screen.findByText('Quanto vale oggi?')).toBeInTheDocument();
@@ -72,9 +77,17 @@ describe('market value',()=>{
     expect(screen.queryByText('Quanto vale oggi?')).not.toBeInTheDocument();
   });
 
+  it('invites to a first value, and never types one that follows the exchange',async()=>{
+    show(`/bucket/${id}/valore`,{valueTracking:'manual'});
+    expect(await screen.findByRole('link',{name:'Inserisci valore'})).toHaveAttribute('href',`/bucket/${id}/valore/aggiorna`);
+    cleanup();
+    show(`/bucket/${id}/valore/aggiorna`,{valueTracking:'automatic'});
+    expect(await screen.findByText('Il valore si aggiorna da solo')).toBeInTheDocument();
+  });
+
   it('answers a reminder with the value, not with the balance',async()=>{
     show(`/bucket/${id}`,{valueTracking:'manual',marketValue:saved,updateReminder:{everyMonths:3,nextOn:'2027-01-01',dueOn:'2026-10-01'}});
-    expect(await screen.findByRole('link',{name:'Aggiorna il valore'})).toHaveAttribute('href',`/bucket/${id}/valore`);
+    expect(await screen.findByRole('link',{name:'Aggiorna il valore'})).toHaveAttribute('href',`/bucket/${id}/valore/aggiorna`);
     expect(screen.queryByText('Il saldo è ancora giusto?')).not.toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Aggiungi'})).toHaveAttribute('aria-pressed','true');
   });

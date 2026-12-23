@@ -106,7 +106,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
       <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><PencilLine aria-hidden="true"/><span>Modifica bucket<small>Nome, logo, colore, istituto</small></span></Link>
       <button type="button" className="sheet-option" onClick={()=>visibility.mutate(!bucket.includeInTotal)} disabled={visibility.isPending}>{bucket.includeInTotal?<EyeOff aria-hidden="true"/>:<Power aria-hidden="true"/>}<span>{bucket.includeInTotal?'Escludi dal patrimonio':'Includi nel patrimonio'}<small>{bucket.includeInTotal?'Non conterà nel totale':'Tornerà nel totale'}</small></span></button>
       <Link className="sheet-option" to={`/storico?bucket=${bucket.id}`}><HistoryIcon aria-hidden="true"/><span>Movimenti del bucket</span></Link>
-      <Link className="sheet-option" to={marketValuePath(bucket.id)}><TrendingUp aria-hidden="true"/><span>Valore di mercato<small>{bucket.marketValue?'Aggiorna quanto vale oggi':'Segui quanto vale oggi'}</small></span></Link>
+      <Link className="sheet-option" to={marketValuePath(bucket.id)}><TrendingUp aria-hidden="true"/><span>Valore di mercato<small>{bucket.marketValue?'Quanto vale e come cambia':'Segui quanto vale oggi'}</small></span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>setSheet('delete')}><Trash2 aria-hidden="true"/><span>Elimina bucket</span></button>
       {visibility.isError&&<p className="form-error">Impossibile aggiornare il bucket. Riprova.</p>}
     </div></Modal>}

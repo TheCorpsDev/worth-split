@@ -48,6 +48,8 @@ export function formatGain(tenths:bigint):string{
 }
 
 export const marketValuePath=(bucketId:string)=>`/bucket/${bucketId}/valore`;
+/** Where a value is typed by hand, apart from the page that shows it. */
+export const valueEntryPath=(bucketId:string)=>`${marketValuePath(bucketId)}/aggiorna`;
 
 /** Buckets whose value moves by itself, where following it is worth suggesting. */
 export const invitesMarketValue=(bucket:Pick<Bucket,'type'>)=>bucket.type==='investment'||bucket.type==='pension';

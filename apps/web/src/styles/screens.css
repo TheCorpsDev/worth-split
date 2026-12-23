@@ -576,38 +576,13 @@
   inset: -6px 0;
   content: "";
 }
-.market-summary {
+/* The amount takes the free space, so the keypad stays by the button and the thumb. */
+.value-entry-amount {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.market-main {
   flex: 1;
-  min-width: 0;
-}
-.market-main,
-.market-side {
-  display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.market-main .cap {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.market-side {
-  align-items: flex-end;
-  font-size: 13px;
-}
-.market-amount {
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-.market-question {
-  margin-top: 4px;
+  justify-content: center;
+  gap: 4px;
   text-align: center;
 }
 /* Same width on both sides, so the text stays centred under the amount. */
@@ -617,6 +592,7 @@
   justify-content: center;
   padding-left: 20px;
   gap: 8px;
+  font-size: 13px;
 }
 .market-info,
 .market-remove {
@@ -644,26 +620,14 @@
   border-radius: 22px;
   background: var(--sf);
 }
-.market-history li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  font-size: 14px;
+.value-row {
+  padding-right: 4px;
 }
-.market-history li .market-remove {
-  margin-right: -14px;
-}
-.market-day {
-  flex: 1;
-  min-width: 0;
+.value-row .market-remove {
+  margin-left: -8px;
 }
 .market-day::first-letter {
   text-transform: uppercase;
-}
-.market-gain {
-  font-size: 12px;
-  font-weight: 700;
 }
 .market-chart {
   margin: 0 0 8px;
@@ -723,9 +687,6 @@
   gap: 10px;
   font-size: 14px;
   font-weight: 700;
-}
-.holdings-paid {
-  font-size: 13px;
 }
 .holdings {
   display: flex;

@@ -3,9 +3,8 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { ChevronRight,History as HistoryIcon,Plus,Search,Trash2 } from 'lucide-react';
 import { Link,Navigate,useParams } from 'react-router-dom';
 import { FlowHeader } from '../components/FlowHeader';
-import { MarketChart } from '../components/MarketValue';
+import { MarketChart,ValueTotal } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
-import { Money } from '../components/Money';
 import { SplitShares,SplitTotal } from '../components/SplitEditor';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api,ApiError } from '../lib/api';
@@ -29,13 +28,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
   // The chart ends on the figure shown above, also when money moved after the last price.
   const history=valuations.map(row=>view&&row.valuedOn===view.valuedOn?{...row,valueCents:view.valueCents.toString(),balanceCents:bucket.balanceCents}:row);
   return <>
-    <section className="holdings-total" aria-label="Valore di mercato">
-      <h1 className="cap">Valore di mercato</h1>
-      {view?<><Money className="mono amount" cents={view.valueCents} hidden={hidden}/>
-        <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span></>
-        :<p className="mu">I prezzi arrivano tra poco.</p>}
-      <span className="mono mu holdings-paid">Versato {formatEuro(bucket.balanceCents,hidden)}</span>
-    </section>
+    <ValueTotal bucket={bucket} hidden={hidden}/>
     {missingCents>0n&&<p className="notice est">Nei titoli ci sono {formatEuro(missingCents,hidden)} in più del versato: il guadagno risulta troppo alto. Aggiungi il versamento al bucket.</p>}
     {valuations.length>1&&<section className="market-history"><MarketChart valuations={history}/></section>}
     <section className="holdings" aria-label="Titoli">
@@ -190,17 +183,20 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
     mutationFn:(items:{holdingId:string;amountCents:string;costCents:string}[])=>api(`/buckets/${bucket.id}/holdings/purchases`,{method:'POST',body:JSON.stringify({items})}),
     onSuccess:()=>{refreshFinancialData(qc);goBack()},
   });
-  // Starts from the money still to invest and the split of the last purchase, ready to confirm or change.
-  const [initial]=useState(()=>{
-    const last=rows.filter(row=>row.priceEur&&row.lastPurchaseCents);
-    const lastTotal=last.reduce((sum,row)=>sum+BigInt(row.lastPurchaseCents!),0n);
-    // Never below the last split, or a small sum left over would open the page already in error.
-    const start=toInvestCents>lastTotal?toInvestCents:lastTotal;
-    return {total:start>0n?centsToInput(start.toString()):'',values:Object.fromEntries(last.map(row=>[row.id,centsToInput(row.lastPurchaseCents!)]))};
-  });
+  // Starts from the money still to invest, with nothing assigned: the last split is only offered.
+  const [initial]=useState(()=>({total:toInvestCents>0n?centsToInput(toInvestCents.toString()):''}));
+  const [repeated,setRepeated]=useState(false);
+  const last=rows.filter(row=>row.priceEur&&row.lastPurchaseCents);
   const submitButton=useRef<HTMLButtonElement>(null);
-  const split=useSplit({targets,initial,hidden,submitButton,onTouch:()=>save.reset()});
+  const split=useSplit({targets,initial,hidden,submitButton,onTouch:()=>save.reset(),onEdit:()=>setRepeated(false)});
   const {totalCents}=split;
+  function repeatLast(){
+    const lastTotal=last.reduce((sum,row)=>sum+BigInt(row.lastPurchaseCents!),0n);
+    // Never below the split itself; what is left beyond it can be assigned.
+    const total=toInvestCents>lastTotal?toInvestCents:lastTotal;
+    split.load({mode:'fixed',remainderId:null,total:centsToInput(total.toString()),values:Object.fromEntries(last.map(row=>[row.id,centsToInput(row.lastPurchaseCents!)]))});
+    setRepeated(true);
+  }
   function submit(event:FormEvent){
     event.preventDefault();
     if(!split.complete||save.isPending)return;
@@ -210,6 +206,7 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
     <h1 className="flow-title">Registra acquisto</h1>
     <SplitTotal split={split} label="Totale investito" inputLabel="Totale investito"/>
+    {last.length>0&&<div className="chip-row"><button type="button" className="chip lime" aria-pressed={repeated} onClick={repeatLast}>Come l’ultima volta</button></div>}
     <div className="purchase-split"><SplitShares split={split} choosePrompt="Scegli il titolo"/></div>
     {waiting.length>0&&<p className="market-note mu">Prezzo in arrivo per {waiting.join(', ')}.</p>}
     {totalCents>toInvestCents&&<p className="notice est">Superi di {formatEuro(totalCents-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>}

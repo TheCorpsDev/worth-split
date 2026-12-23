@@ -1,9 +1,11 @@
-import { ChevronRight,RefreshCw,TrendingUp } from 'lucide-react';
+import { useState,type ReactNode } from 'react';
+import { ChevronRight,Info,RefreshCw,TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { chartPoints,formatGain,formatValueDay,followsPrices,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
 import { formatEuro,formatEuroCompact } from '../lib/money';
 import { todayIso } from '../lib/updateReminder';
 import type { Bucket,Valuation } from '../types';
+import { Modal } from './Modal';
 import { Money } from './Money';
 
 /** Thin line on the Home tile; the sign marks a value that follows the exchange by itself. */
@@ -27,15 +29,30 @@ export function MarketValueLink({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   </Link>;
 }
 
-/** On the value page: the current figure in full, with where it comes from. */
-export function MarketSummary({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
+/** On the value page, by hand or automatic: the current figure in full, with the gain and the money paid in. */
+export function ValueTotal({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
-  if(!view)return null;
-  const day=formatValueDay(view.valuedOn,todayIso());
-  return <div className="market-summary">
-    <span className="market-main"><span className="cap">{view.estimated?(day==='oggi'?'Stima di oggi':`Stima dal ${day}`):`Valore ${day==='oggi'?'oggi':`del ${day}`}`}</span><Money className="mono market-amount" cents={view.valueCents} hidden={hidden}/></span>
-    <span className="market-side">{view.gainTenths!==null&&<strong className={`mono ${gainTone(view.gainCents)}`}>{formatGain(view.gainTenths)}</strong>}<span className={`mono ${gainTone(view.gainCents)}`}>{formatEuro(view.gainCents,hidden,{sign:true})}</span></span>
-  </div>;
+  const day=view&&formatValueDay(view.valuedOn,todayIso());
+  // By hand the figure is as old as the last time it was typed; with prices the time is written below.
+  const title=!view||followsPrices(bucket)||(day==='oggi'&&!view.estimated)?'Valore di mercato':view.estimated?(day==='oggi'?'Stima di oggi':`Stima dal ${day}`):`Valore del ${day}`;
+  return <section className="holdings-total" aria-label="Valore di mercato">
+    <h1 className="cap">{title}</h1>
+    {view?<><Money className="mono amount" cents={view.valueCents} hidden={hidden}/>
+      <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span></>
+      :<p className="mu">I prezzi arrivano tra poco.</p>}
+    <PaidIn bucket={bucket} hidden={hidden}/>
+  </section>;
+}
+
+/** The money paid in, with what it means one tap away. */
+export function PaidIn({bucket,hidden,children}:{bucket:Bucket;hidden:boolean;children?:ReactNode}){
+  const [open,setOpen]=useState(false);
+  return <><span className="mono mu market-paid">Versato {formatEuro(bucket.balanceCents,hidden)}{children}<button type="button" className="market-info" onClick={()=>setOpen(true)} aria-label="Che cos’è il versato"><Info aria-hidden="true"/></button></span>
+    {open&&<Modal title="Versato e valore" onClose={()=>setOpen(false)}><div className="stack">
+      <p className="market-note"><strong>Versato</strong> è il saldo del bucket, cioè i soldi che ci hai messo. È quello che conta nel patrimonio.</p>
+      <p className="market-note"><strong>Valore</strong> è quanto varrebbe oggi. Serve solo a vedere quanto guadagni o perdi: non cambia il saldo.</p>
+      <p className="market-note">Se il saldo comprende già i guadagni, apri il bucket e correggilo con Imposta. Per un nuovo versamento usa invece Aggiungi.</p>
+    </div></Modal>}</>;
 }
 
 const WIDTH=320;

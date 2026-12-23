@@ -1,16 +1,14 @@
-import { useState,type FormEvent } from 'react';
+import { useState } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { ChevronRight,Info,MoreHorizontal,PencilLine,RefreshCw,Settings2,Trash2 } from 'lucide-react';
+import { ChevronRight,MoreHorizontal,PencilLine,RefreshCw,Settings2,Trash2 } from 'lucide-react';
 import { Link,Navigate,useParams,useSearchParams } from 'react-router-dom';
-import { AmountEntry } from '../components/AmountEntry';
 import { FlowHeader } from '../components/FlowHeader';
-import { Keypad } from '../components/Keypad';
-import { MarketChart,MarketSummary } from '../components/MarketValue';
+import { MarketChart,ValueTotal } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api } from '../lib/api';
-import { formatGain,formatValueDay,gainTenths,gainTone } from '../lib/marketValue';
-import { formatEuro,safeCents } from '../lib/money';
+import { formatGain,formatValueDay,gainTenths,gainTone,valueEntryPath } from '../lib/marketValue';
+import { formatEuro } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { todayIso } from '../lib/updateReminder';
 import { useGoBack } from '../lib/useGoBack';
@@ -36,25 +34,14 @@ function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings
   const {hidden}=useAmountPrivacy();
   const [params]=useSearchParams();
   // Nothing is stored until a first value or security is saved: until then the choice lives in the address.
-  const picked=params.get('modo');
-  const tracking=bucket.valueTracking??(picked==='manual'||picked==='automatic'?picked:null);
+  const tracking=bucket.valueTracking??(params.get('modo')==='automatic'?'automatic':null);
   const automatic=tracking==='automatic';
-  const [amount,setAmount]=useState('');
-  const [error,setError]=useState('');
   const [all,setAll]=useState(false);
-  const [sheet,setSheet]=useState<'info'|'actions'|'stop'|null>(null);
+  const [sheet,setSheet]=useState<'actions'|'stop'|null>(null);
   const [removing,setRemoving]=useState<Valuation|null>(null);
   const history=useQuery({queryKey:['valuations',bucket.id],queryFn:({signal})=>api<{valuations:Valuation[]}>(`/buckets/${bucket.id}/valuations`,{signal})});
   const valuations=history.data?.valuations??[];
-  const paid=BigInt(bucket.balanceCents);
-  const cents=safeCents(amount);
-  const tenths=amount===''?null:gainTenths(cents,paid);
   const today=todayIso();
-  const save=useMutation({
-    mutationFn:()=>api(`/buckets/${bucket.id}/valuation`,{method:'PUT',body:JSON.stringify({valueCents:cents.toString()})}),
-    onSuccess:()=>{refreshFinancialData(qc);goBack()},
-    onError:()=>setError('Valore non salvato. Riprova.'),
-  });
   const remove=useMutation({
     mutationFn:(day:string)=>api(`/buckets/${bucket.id}/valuations/${day}`,{method:'DELETE'}),
     onSuccess:()=>{refreshFinancialData(qc);setRemoving(null)},
@@ -63,9 +50,6 @@ function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings
     mutationFn:()=>api(`/buckets/${bucket.id}/valuations`,{method:'DELETE'}),
     onSuccess:()=>{refreshFinancialData(qc);goBack()},
   });
-  function change(value:string){setAmount(value);setError('')}
-  function submit(event:FormEvent){event.preventDefault();if(amount!==''&&!save.isPending)save.mutate()}
-
   const header=<FlowHeader to={back} title={<span className="cap">{bucket.name}</span>} trailing={bucket.valueTracking?<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni"><MoreHorizontal aria-hidden="true"/></button>:undefined}/>;
 
   return <>{!tracking?<div className="flow market-page">
@@ -73,37 +57,31 @@ function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings
     <h1 className="flow-title">Come vuoi seguire il valore?</h1>
     <div className="sheet-list tracking-choice">
       <Link className="sheet-option" to="?modo=automatic" replace><RefreshCw aria-hidden="true"/><span>Automatico<small>Aggiungi ETF e azioni, i prezzi arrivano dalla borsa</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
-      <Link className="sheet-option" to="?modo=manual" replace><PencilLine aria-hidden="true"/><span>A mano<small>Scrivi tu quanto vale, quando vuoi</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
+      <Link className="sheet-option" to={valueEntryPath(bucket.id)}><PencilLine aria-hidden="true"/><span>A mano<small>Scrivi tu quanto vale, quando vuoi</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
     </div>
   </div>:automatic?<div className="flow market-page">
     {header}
     {holdingsError?<p className="form-error" role="alert">Impossibile caricare i titoli. Riprova.</p>:holdings.length?<HoldingsOverview bucket={bucket} holdings={holdings} valuations={valuations} hidden={hidden}/>:<HoldingsIntro bucketId={bucket.id}/>}
-  </div>:<form className="flow market-page" onSubmit={submit}>
+  </div>:<div className="flow market-page">
     {header}
-    <h1 className="cap market-question">Quanto vale adesso?</h1>
-    <AmountEntry label="Valore di mercato" value={amount} onChange={change} autoFocus hint={<span className="market-paid">Versato {formatEuro(paid,hidden)}{tenths!==null&&<strong className={gainTone(cents-paid)}>{formatGain(tenths)}</strong>}<button type="button" className="market-info" onClick={()=>setSheet('info')} aria-label="Che cos’è il versato"><Info aria-hidden="true"/></button></span>}/>
-    <Keypad value={amount} onChange={change}/>
-    {history.isError&&<p className="form-error" role="alert">Impossibile caricare i valori inseriti.</p>}
-    {valuations.length>0&&<section className="market-history" aria-label="Valori inseriti">
-      <MarketSummary bucket={bucket} hidden={hidden}/>
-      <MarketChart valuations={valuations}/>
-      <h2 className="cap">Valori inseriti</h2>
-      <ul>{(all?valuations:valuations.slice(0,FIRST_ROWS)).map(row=>{
-        const day=formatValueDay(row.valuedOn,today);
-        const gain=gainTenths(BigInt(row.valueCents),BigInt(row.balanceCents));
-        return <li key={row.valuedOn}><span className="market-day">{day}</span>{gain!==null&&<span className={`mono market-gain ${gainTone(gain)}`}>{formatGain(gain)}</span>}<strong className="mono">{formatEuro(row.valueCents,hidden)}</strong><button type="button" className="market-remove" onClick={()=>{remove.reset();setRemoving(row)}} aria-label={`Cancella il valore: ${day}`}><Trash2 aria-hidden="true"/></button></li>;
-      })}</ul>
-      {!all&&valuations.length>FIRST_ROWS&&<button type="button" className="text-btn" onClick={()=>setAll(true)}>Mostra tutti</button>}
-    </section>}
-    {error&&<p className="form-error" role="alert">{error}</p>}
+    {bucket.marketValue?<>
+      <ValueTotal bucket={bucket} hidden={hidden}/>
+      {history.isError&&<p className="form-error" role="alert">Impossibile caricare i valori inseriti.</p>}
+      {valuations.length>1&&<section className="market-history"><MarketChart valuations={valuations}/></section>}
+      {valuations.length>0&&<section className="holdings" aria-label="Valori">
+        <div className="section-row"><h2 className="cap">Valori <b className="mono">{valuations.length}</b></h2></div>
+        <ul>{(all?valuations:valuations.slice(0,FIRST_ROWS)).map(row=>{
+          const day=formatValueDay(row.valuedOn,today);
+          const gainCents=BigInt(row.valueCents)-BigInt(row.balanceCents);
+          const gain=gainTenths(BigInt(row.valueCents),BigInt(row.balanceCents));
+          return <li key={row.valuedOn} className="holding-row value-row"><span className="holding-main"><strong className="market-day">{day}</strong><small className="mono">{formatEuro(row.valueCents,hidden)}</small></span><span className={`mono holding-gain ${gainTone(gainCents)}`}>{gain!==null&&<strong>{formatGain(gain)}</strong>}<small>{formatEuro(gainCents,hidden,{sign:true})}</small></span><button type="button" className="market-remove" onClick={()=>{remove.reset();setRemoving(row)}} aria-label={`Cancella il valore: ${day}`}><Trash2 aria-hidden="true"/></button></li>;
+        })}</ul>
+        {!all&&valuations.length>FIRST_ROWS&&<button type="button" className="text-btn" onClick={()=>setAll(true)}>Mostra tutti</button>}
+      </section>}
+    </>:<div className="empty holdings-intro"><h2>Quanto vale oggi?</h2><p>Scrivi il valore quando vuoi: qui vedi quanto guadagni o perdi rispetto al versato.</p></div>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><button className="btn" disabled={amount===''||save.isPending}>{save.isPending?'Salvataggio…':'Salva valore'}</button></div>
-  </form>}
-    {sheet==='info'&&<Modal title="Versato e valore" onClose={()=>setSheet(null)}><div className="stack">
-      <p className="market-note"><strong>Versato</strong> è il saldo del bucket, cioè i soldi che ci hai messo. È quello che conta nel patrimonio.</p>
-      <p className="market-note"><strong>Valore</strong> è quanto varrebbe oggi. Serve solo a vedere quanto guadagni o perdi: non cambia il saldo.</p>
-      <p className="market-note">Se il saldo comprende già i guadagni, apri il bucket e correggilo con Imposta. Per un nuovo versamento usa invece Aggiungi.</p>
-    </div></Modal>}
+    <div className="flow-foot"><Link className="btn" to={valueEntryPath(bucket.id)}>{bucket.marketValue?'Aggiorna valore':'Inserisci valore'}</Link></div>
+  </div>}
     {sheet==='actions'&&<Modal title="Valore di mercato" onClose={()=>setSheet(null)}><div className="sheet-list">
       <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><Settings2 aria-hidden="true"/><span>Cambia modo<small>Adesso è {automatic?'automatico':'a mano'}</small></span></Link>
       <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>Smetti di seguire il valore</span></button>

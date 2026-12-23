@@ -170,7 +170,7 @@ export function registerHoldingRoutes(app: FastifyInstance): void {
         [id, items.map((item) => item.holdingId), items.map((item) => item.amountCents), items.map((item) => item.costCents)],
       );
       if (result.rowCount !== items.length) throw new HoldingError('HOLDING_CHANGED', 409);
-      // The next purchase starts from this split, securities left out included.
+      // This split can be repeated next time, securities left out included.
       await client.query('UPDATE bucket_holdings SET last_purchase_cents=NULL WHERE bucket_id=$1 AND NOT id=ANY($2::uuid[])', [id, items.map((item) => item.holdingId)]);
     }));
   });

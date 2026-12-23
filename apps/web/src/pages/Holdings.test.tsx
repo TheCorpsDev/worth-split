@@ -133,9 +133,12 @@ describe('securities',()=>{
     expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'40000',costCents:'60000'}]});
   });
 
-  it('offers the split of the last purchase again, with the rest to assign',async()=>{
+  it('starts empty and repeats the split of the last purchase only when asked',async()=>{
     show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'2500'},{...apple,lastPurchaseCents:'30000'}]);
-    expect(await screen.findByLabelText('Importo per MSCI World')).toHaveValue('25');
+    expect(await screen.findByLabelText('Importo per MSCI World')).toHaveValue('');
+    expect(screen.getByLabelText('Importo per Apple')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button',{name:'Come l’ultima volta'}));
+    expect(screen.getByLabelText('Importo per MSCI World')).toHaveValue('25');
     expect(screen.getByLabelText('Importo per Apple')).toHaveValue('300');
     fireEvent.click(screen.getByRole('button',{name:'Assegna €25,00'}));
     fireEvent.click(screen.getByRole('button',{name:'Metti €25,00 in Apple'}));
@@ -144,9 +147,11 @@ describe('securities',()=>{
     expect(body('POST')).toEqual({items:[{holdingId:'h1',amountCents:'2500',costCents:'60000'},{holdingId:'h2',amountCents:'32500',costCents:'5000'}]});
   });
 
-  it('opens ready to confirm when the last split is more than the money left',async()=>{
+  it('repeats the whole last split even when it is more than the money left',async()=>{
     show(`/bucket/${id}/valore/titoli/acquisto`,[{...world,lastPurchaseCents:'40000'},apple]);
-    expect(await screen.findByRole('button',{name:'Registra €400,00'})).toBeEnabled();
+    expect(await screen.findByRole('button',{name:'Registra €350,00'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button',{name:'Come l’ultima volta'}));
+    expect(screen.getByRole('button',{name:'Registra €400,00'})).toBeEnabled();
     expect(screen.getByText(/Superi di €50,00/)).toBeInTheDocument();
   });
 
