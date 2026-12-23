@@ -1,9 +1,11 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { surviveConnectionLoss } from './db/connectionLoss.js';
 import { pool } from './db/pool.js';
 
 const config = loadConfig();
 const app = await buildApp(config, { reminders: true });
+surviveConnectionLoss(pool, app.log);
 const shutdown = async () => { await app.close(); await pool.end(); process.exit(0); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
