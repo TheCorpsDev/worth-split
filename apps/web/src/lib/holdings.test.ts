@@ -1,0 +1,36 @@
+import { describe,expect,it } from 'vitest';
+import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName } from './holdings';
+
+describe('quantities',()=>{
+  it('reads what is typed in Italian notation',()=>{
+    expect(sanitizeQuantityInput('12.34567a')).toBe('12,34567');
+    expect(sanitizeQuantityInput('0,1234567891')).toBe('0,12345678');
+    expect(['12,34567','1','0,5',',5','007','3,'].map(parseQuantity)).toEqual(['12.34567','1','0.5','0.5','7','3']);
+    expect(['','0','0,000',','].map(parseQuantity)).toEqual([null,null,null,null]);
+    expect(formatQuantity('1234.5')).toBe('1.234,5');
+  });
+  it('shows prices with the decimals that matter',()=>{
+    expect(['131.03','131','5.035','1234.56789'].map(formatPrice)).toEqual(['€131,03','€131,00','€5,035','€1.234,5678']);
+  });
+});
+
+it('drops the legal part of a fund name',()=>{
+  expect(shortInstrumentName('iShares Core MSCI World UCITS ETF USD (Acc)')).toBe('iShares Core MSCI World');
+  expect(shortInstrumentName('Apple Inc.')).toBe('Apple Inc.');
+});
+
+it('computes gains and the money still to invest',()=>{
+  expect(holdingGain({valueCents:'11500',costCents:'10000'})).toEqual({gainCents:1500n,tenths:150n});
+  expect(holdingGain({valueCents:null,costCents:'10000'})).toBeNull();
+  expect(investedSummary([{costCents:'10000'},{costCents:'5000'}],'20000')).toEqual({costCents:15000n,toInvestCents:5000n,missingCents:0n});
+  expect(investedSummary([{costCents:'10000'}],'9000')).toMatchObject({toInvestCents:0n,missingCents:1000n});
+});
+
+it('says when prices were read, Italian time',()=>{
+  const now=new Date('2026-12-23T11:00:00Z');
+  expect(formatPriceTime('2026-12-23T09:43:00Z',now)).toBe('di oggi alle 10:43');
+  expect(formatPriceTime('2026-12-22T16:35:00Z',now)).toBe('del 22 dicembre alle 17:35');
+  expect(latestPrice([{pricedAt:'2026-12-10T09:00:00Z'},{pricedAt:null},{pricedAt:'2026-12-23T09:43:00Z'}])).toBe('2026-12-23T09:43:00Z');
+  expect(isLate('2026-12-10T09:00:00Z','2026-12-23T09:43:00Z')).toBe(true);
+  expect(isLate('2026-12-22T09:00:00Z','2026-12-23T09:43:00Z')).toBe(false);
+});

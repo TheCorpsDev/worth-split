@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { centsSchema,daySchema,positiveCentsSchema,signedCentsSchema } from '../http/validation.js';
+import { centsSchema,daySchema,positiveCentsSchema,quantitySchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
 import { updateReminderInput } from './balanceReminders.js';
 import { goalDateSchema } from './goals.js';
+import { isinSchema } from './isin.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
 const timestamp=z.string().min(1).max(40).refine(value=>!Number.isNaN(Date.parse(value)),'Invalid timestamp');
@@ -189,6 +190,15 @@ const institutionCheckSchema=z.object({
   checkedAt:timestamp,
 });
 
+const bucketHoldingSchema=z.object({
+  bucketLegacyId:uuid,
+  isin:isinSchema,
+  name:z.string().min(1).max(80),
+  quantity:quantitySchema,
+  costCents:cents,
+  createdAt:timestamp,
+});
+
 const bucketValuationSchema=z.object({
   bucketLegacyId:uuid,
   valuedOn:date,
@@ -210,6 +220,7 @@ const backupSchema=z.object({
   plannedExpenseEstimatedTotalVisibility:z.array(plannedExpenseEstimatedTotalVisibilitySchema).default([]),
   institutionChecks:z.array(institutionCheckSchema).default([]),
   bucketValuations:z.array(bucketValuationSchema).default([]),
+  bucketHoldings:z.array(bucketHoldingSchema).default([]),
   settings:settingsSchema,
 }).superRefine((backup,context)=>{
   // Each legacy id names exactly one row: references could not be remapped otherwise.
@@ -246,6 +257,13 @@ const backupSchema=z.object({
     }
     if(checked.has(check.institution))context.addIssue({code:'custom',message:'Duplicate institution check',path:['institutionChecks',checkIndex,'institution']});
     checked.add(check.institution);
+  }
+  const held=new Set<string>();
+  for(const [holdingIndex,holding] of backup.bucketHoldings.entries()){
+    if(!bucketIds.has(holding.bucketLegacyId))context.addIssue({code:'custom',message:'Holding references a missing bucket',path:['bucketHoldings',holdingIndex,'bucketLegacyId']});
+    const key=`${holding.bucketLegacyId} ${holding.isin}`;
+    if(held.has(key))context.addIssue({code:'custom',message:'Duplicate holding',path:['bucketHoldings',holdingIndex,'isin']});
+    held.add(key);
   }
   const valued=new Set<string>();
   for(const [valuationIndex,valuation] of backup.bucketValuations.entries()){
@@ -288,6 +306,7 @@ export function summarizeBackup(backup:Backup){
     bucketLogos:backup.buckets.filter(bucket=>bucket.logo!==null).length,
     institutionChecks:backup.institutionChecks.length,
     bucketValuations:backup.bucketValuations.length,
+    bucketHoldings:backup.bucketHoldings.length,
     operations:backup.operations.length,
     templates:backup.templates.length,
     plannedExpenses:backup.plannedExpenses.length,

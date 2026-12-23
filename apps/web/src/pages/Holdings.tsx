@@ -1,0 +1,189 @@
+import { useState,type FormEvent } from 'react';
+import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
+import { ChevronRight,Plus,Search,Trash2 } from 'lucide-react';
+import { Link,Navigate,useParams } from 'react-router-dom';
+import { FlowHeader } from '../components/FlowHeader';
+import { MarketChart } from '../components/MarketValue';
+import { Modal } from '../components/Modal';
+import { Money } from '../components/Money';
+import { useAmountPrivacy } from '../lib/amountPrivacyContext';
+import { api,ApiError } from '../lib/api';
+import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName } from '../lib/holdings';
+import { formatGain,gainTone,marketValuePath,marketView } from '../lib/marketValue';
+import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput } from '../lib/money';
+import { refreshFinancialData } from '../lib/queryInvalidation';
+import { useGoBack } from '../lib/useGoBack';
+import type { Bucket,Dashboard,Holding,Instrument,Valuation } from '../types';
+
+const useHoldings=(bucketId:string)=>useQuery({queryKey:['holdings',bucketId],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${bucketId}/holdings`,{signal})});
+const errorText=(error:unknown,searching=false)=>holdingError(error instanceof ApiError?error.code:undefined,searching);
+
+/** The value of a bucket that follows the exchange: total, chart and one row per security. */
+export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Bucket;holdings:Holding[];valuations:Valuation[];hidden:boolean}){
+  const view=marketView(bucket);
+  const latest=latestPrice(holdings);
+  const {toInvestCents,missingCents}=investedSummary(holdings,bucket.balanceCents);
+  const path=marketValuePath(bucket.id);
+  // The chart ends on the figure shown above, also when money moved after the last price.
+  const history=valuations.map(row=>view&&row.valuedOn===view.valuedOn?{...row,valueCents:view.valueCents.toString(),balanceCents:bucket.balanceCents}:row);
+  return <>
+    <section className="holdings-total" aria-label="Valore di mercato">
+      <h1 className="cap">Valore di mercato</h1>
+      {view?<><Money className="mono amount" cents={view.valueCents} hidden={hidden}/>
+        <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span></>
+        :<p className="mu">I prezzi arrivano tra poco.</p>}
+      <span className="mono mu holdings-paid">Versato {formatEuro(bucket.balanceCents,hidden)}</span>
+    </section>
+    {missingCents>0n&&<p className="notice est">Nei titoli ci sono {formatEuro(missingCents,hidden)} in più del versato: il guadagno risulta troppo alto. Aggiungi il versamento al bucket.</p>}
+    {valuations.length>1&&<section className="market-history"><MarketChart valuations={history}/></section>}
+    <section className="holdings" aria-label="Titoli">
+      <div className="section-row"><h2 className="cap">Titoli <b className="mono">{holdings.length}</b></h2><Link className="text-btn" to={`${path}/titoli/nuovo`}><Plus aria-hidden="true"/>Aggiungi</Link></div>
+      <ul>{holdings.map(holding=>{
+        const gain=holdingGain(holding);
+        return <li key={holding.id}><Link className="holding-row" to={`${path}/titoli/${holding.id}`}>
+          <span className="holding-main"><strong>{holding.name}</strong><small className="mono">{holding.valueCents===null?'Prezzo in arrivo':formatEuro(holding.valueCents,hidden)}{isLate(holding.pricedAt,latest)&&<span className="est">prezzo {formatPriceDay(holding.pricedAt!)}</span>}</small></span>
+          {gain&&<span className={`mono holding-gain ${gainTone(gain.gainCents)}`}>{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}<small>{formatEuro(gain.gainCents,hidden,{sign:true})}</small></span>}
+          <ChevronRight className="i16 mu" aria-hidden="true"/>
+        </Link></li>;
+      })}
+        {toInvestCents>0n&&<li className="holding-row to-invest"><span className="holding-main"><strong>Da investire</strong><small>Versato e non ancora nei titoli</small></span><strong className="mono">{formatEuro(toInvestCents,hidden)}</strong></li>}
+      </ul>
+    </section>
+    {latest&&<p className="holdings-time">Prezzi {formatPriceTime(latest)}, in ritardo di circa 15 minuti.</p>}
+    <div className="flow-spacer"/>
+    <div className="flow-foot"><Link className="btn" to={`${path}/titoli/acquisto`}>Registra acquisto</Link></div>
+  </>;
+}
+
+/** What the securities tab says before the first one is added. */
+export function HoldingsIntro({bucketId}:{bucketId:string}){
+  return <>
+    <div className="empty holdings-intro"><h2>Il valore si aggiorna da solo</h2><p>Aggiungi ETF e azioni con ISIN e numero di quote. Nei giorni di borsa l’app legge i prezzi e calcola quanto vale il bucket.</p></div>
+    <div className="flow-spacer"/>
+    <div className="flow-foot"><Link className="btn" to={`${marketValuePath(bucketId)}/titoli/nuovo`}>Aggiungi titolo</Link></div>
+  </>;
+}
+
+function useBucketHoldings(){
+  const {id,holdingId}=useParams();
+  const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
+  const holdings=useHoldings(id!);
+  return {loading:dashboard.isLoading||holdings.isLoading,bucket:dashboard.data?.buckets.find(item=>item.id===id),holdings:holdings.data?.holdings,holdingId};
+}
+const Loading=()=><div className="flow"><div className="skeleton hero"/></div>;
+
+export function HoldingEditor(){
+  const {loading,bucket,holdings,holdingId}=useBucketHoldings();
+  if(loading)return <Loading/>;
+  if(!bucket||!holdings)return <Navigate to="/" replace/>;
+  if(!holdingId)return <HoldingForm bucket={bucket}/>;
+  const holding=holdings.find(item=>item.id===holdingId);
+  if(!holding)return <Navigate to={marketValuePath(bucket.id)} replace/>;
+  return <HoldingForm key={holding.id} bucket={bucket} holding={holding}/>;
+}
+
+function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
+  const qc=useQueryClient();
+  const back=marketValuePath(bucket.id);
+  const goBack=useGoBack(back);
+  const [isin,setIsin]=useState('');
+  const [found,setFound]=useState<Instrument|null>(null);
+  const [name,setName]=useState(holding?.name??'');
+  const [byValue,setByValue]=useState(false);
+  const [quantity,setQuantity]=useState(holding?quantityToInput(holding.quantity):'');
+  const [value,setValue]=useState('');
+  const [cost,setCost]=useState(holding?centsToInput(holding.costCents):'');
+  const [removing,setRemoving]=useState(false);
+  const {hidden}=useAmountPrivacy();
+  const lookup=useMutation({
+    mutationFn:()=>api<Instrument>(`/instruments/${encodeURIComponent(isin)}`),
+    onSuccess:instrument=>{setFound(instrument);setName(instrument.name?shortInstrumentName(instrument.name):'')},
+  });
+  const size=byValue?(safeCents(value)>0n?{valueCents:safeCents(value).toString()}:null):(quantity&&parseQuantity(quantity)?{quantity:parseQuantity(quantity)!}:null);
+  const ready=Boolean((holding||found)&&name.trim()&&size&&cost!=='');
+  const save=useMutation({
+    mutationFn:()=>{
+      const body=JSON.stringify({...(!holding&&{isin:found!.isin}),name:name.trim(),...size,costCents:safeCents(cost).toString()});
+      return api(`/buckets/${bucket.id}/holdings${holding?`/${holding.id}`:''}`,{method:holding?'PATCH':'POST',body});
+    },
+    onSuccess:()=>{refreshFinancialData(qc);goBack()},
+  });
+  const remove=useMutation({
+    mutationFn:()=>api(`/buckets/${bucket.id}/holdings/${holding!.id}`,{method:'DELETE'}),
+    onSuccess:()=>{refreshFinancialData(qc);goBack()},
+  });
+  function submit(event:FormEvent){
+    event.preventDefault();
+    if(!holding&&!found){if(isin.length===12)lookup.mutate();return}
+    if(ready&&!save.isPending)save.mutate();
+  }
+  const price=holding?.priceEur??found?.priceEur??null;
+  const pricedAt=holding?.pricedAt??found?.pricedAt??null;
+  const searching=!holding&&!found;
+  return <><form className="flow holding-form" noValidate onSubmit={submit}>
+    <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
+    <h1 className="flow-title">{holding?'Modifica titolo':'Aggiungi titolo'}</h1>
+    {searching&&<label className="field"><span className="cap">ISIN</span><span className="input on-surface"><Search aria-hidden="true"/><input className="mono" value={isin} onChange={event=>{lookup.reset();setIsin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}} placeholder="Es. IE00B4L5Y983" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"/></span><small className="field-note">Il codice di 12 caratteri nella pagina «Informazioni» del titolo, nell’app con cui investi.</small></label>}
+    {!searching&&<>
+      <div className="holding-found"><span className="mono">{holding?.isin??found!.isin}</span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
+      <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
+      <div className="field"><span className="cap">Quanto ne hai</span>
+        <div className="pills" role="group" aria-label="Come indicare la quantità"><button type="button" aria-pressed={!byValue} onClick={()=>setByValue(false)}>Numero di quote</button><button type="button" aria-pressed={byValue} onClick={()=>setByValue(true)} disabled={!price}>Valore di adesso</button></div>
+        {byValue
+          ?<span className="input on-surface"><span aria-hidden="true">€</span><input aria-label="Valore di adesso" inputMode="decimal" value={value} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1250,40" autoComplete="off" enterKeyHint="next"/></span>
+          :<span className="input on-surface"><input aria-label="Numero di quote" inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="next"/></span>}
+        {byValue&&<small className="field-note">Le quote si calcolano dal prezzo qui sopra: è una stima, puoi correggerla con il numero esatto.</small>}
+      </div>
+      <label className="field"><span className="cap">Quanto ci hai messo</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Serve a calcolare il guadagno del titolo. Non cambia il saldo del bucket.</small></label>
+      {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>Togli titolo</button>}
+    </>}
+    {(lookup.isError||save.isError)&&<p className="form-error" role="alert">{errorText(lookup.error??save.error,lookup.isError)}</p>}
+    <div className="flow-spacer"/>
+    <div className="flow-foot">{searching
+      ?<button className="btn" disabled={isin.length!==12||lookup.isPending}>{lookup.isPending?'Ricerca…':'Cerca titolo'}</button>
+      :<button className="btn" disabled={!ready||save.isPending}>{save.isPending?'Salvataggio…':holding?'Salva modifiche':'Aggiungi titolo'}</button>}</div>
+  </form>
+    {removing&&holding&&<Modal title="Togliere questo titolo?" onClose={()=>setRemoving(false)}><div className="stack">
+      <p className="market-note">{holding.name}, {formatQuantity(holding.quantity)} quote{holding.valueCents!==null&&` per ${formatEuro(holding.valueCents,hidden)}`}. Il saldo del bucket non cambia: se hai venduto e ritirato i soldi, registralo con Sottrai o Trasferisci.</p>
+      {remove.isError&&<p className="form-error" role="alert">{errorText(remove.error)}</p>}
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setRemoving(false)} disabled={remove.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>remove.mutate()} disabled={remove.isPending}>{remove.isPending?'Rimozione…':'Togli'}</button></div>
+    </div></Modal>}
+  </>;
+}
+
+/** One savings plan run, or any purchase: euro per security, shares at the latest price. */
+export function HoldingPurchase(){
+  const {loading,bucket,holdings}=useBucketHoldings();
+  if(loading)return <Loading/>;
+  if(!bucket||!holdings?.length)return <Navigate to={bucket?marketValuePath(bucket.id):'/'} replace/>;
+  return <PurchaseForm bucket={bucket} holdings={holdings}/>;
+}
+
+function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
+  const qc=useQueryClient();
+  const back=marketValuePath(bucket.id);
+  const goBack=useGoBack(back);
+  const {hidden}=useAmountPrivacy();
+  // What was on screen when the page opened: the server refuses the purchase if it changed since.
+  const [rows]=useState(holdings);
+  const [amounts,setAmounts]=useState<Record<string,string>>({});
+  const items=rows.map(row=>({holdingId:row.id,amountCents:safeCents(amounts[row.id]??''),costCents:row.costCents})).filter(item=>item.amountCents>0n);
+  const total=items.reduce((sum,item)=>sum+item.amountCents,0n);
+  const {toInvestCents}=investedSummary(rows,bucket.balanceCents);
+  const save=useMutation({
+    mutationFn:()=>api(`/buckets/${bucket.id}/holdings/purchases`,{method:'POST',body:JSON.stringify({items:items.map(item=>({...item,amountCents:item.amountCents.toString()}))})}),
+    onSuccess:()=>{refreshFinancialData(qc);goBack()},
+  });
+  return <form className="flow holding-form" noValidate onSubmit={event=>{event.preventDefault();if(items.length&&!save.isPending)save.mutate()}}>
+    <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
+    <h1 className="flow-title">Registra acquisto</h1>
+    <p className="market-note mu">Scrivi quanto hai speso per ogni titolo. Le quote si calcolano dall’ultimo prezzo.</p>
+    <div className="purchase-list">{rows.map(row=><label className="purchase-row" key={row.id}><span><strong>{row.name}</strong><small className="mono">{row.priceEur?formatPrice(row.priceEur):'Prezzo in arrivo'}</small></span><span className="input"><span aria-hidden="true">€</span><input aria-label={`Speso per ${row.name}`} inputMode="decimal" value={amounts[row.id]??''} onChange={event=>{const typed=sanitizeDecimalInput(event.target.value);save.reset();setAmounts(current=>({...current,[row.id]:typed}))}} placeholder="0" autoComplete="off" enterKeyHint="next" disabled={!row.priceEur}/></span></label>)}</div>
+    {total>toInvestCents
+      ?<p className="notice est">Superi di {formatEuro(total-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>
+      :toInvestCents>0n&&<p className="market-note mu">Da investire {formatEuro(toInvestCents,hidden)}</p>}
+    {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
+    <div className="flow-spacer"/>
+    <div className="flow-foot"><button className="btn" disabled={!items.length||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(total)}`}</button></div>
+  </form>;
+}

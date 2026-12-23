@@ -102,13 +102,18 @@ async function readSnapshot(client:PoolClient,userId:string){
        FROM bucket_valuations v WHERE v.user_id=$1 ORDER BY v.valued_on,v.valued_at,v.bucket_id`,
       [userId],
     );
+    const bucketHoldings=await client.query(
+      `SELECT h.bucket_id AS "bucketLegacyId",h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",h.created_at AS "createdAt"
+       FROM bucket_holdings h WHERE h.user_id=$1 ORDER BY h.created_at,h.bucket_id,h.isin`,
+      [userId],
+    );
     const settings=await client.query(
       `SELECT currency,locale,theme,hide_amounts AS "hideAmounts",quick_amounts_cents::text[] AS "quickAmountsCents",notify_stale_reminder AS "notifyStaleReminder",notify_planned_due AS "notifyPlannedDue",notify_balance_reminder AS "notifyBalanceReminder",updated_at AS "updatedAt"
        FROM user_settings WHERE user_id=$1`,
       [userId],
     );
     await client.query('COMMIT');
-    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,settings};
+    return {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,settings};
   }catch(error){
     await client.query('ROLLBACK');
     throw error;
@@ -137,7 +142,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
   app.get('/api/backup/export',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>exclusive(request.userId,reply,async()=>{
     const query=exportQuery.parse(request.query??{});
     const client=await pool.connect();
-    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
+    const {buckets,operations,templates,plannedExpenses,plannedExpenseOccurrences,plannedExpensePayments,plannedExpenseEstimatedTotalVisibility,institutionChecks,bucketValuations,bucketHoldings,settings}=await readSnapshot(client,request.userId).finally(()=>client.release());
     const userSettings=settings.rows[0]??{
       currency:'EUR',locale:'it-IT',theme:'system',hideAmounts:false,
       quickAmountsCents:['5000','10000','15000','25000','45000'],notifyStaleReminder:false,notifyPlannedDue:false,notifyBalanceReminder:true,updatedAt:new Date(),
@@ -154,6 +159,7 @@ export function registerBackupRoutes(app:FastifyInstance):void{
       plannedExpenseEstimatedTotalVisibility:plannedExpenseEstimatedTotalVisibility.rows,
       institutionChecks:institutionChecks.rows,
       bucketValuations:bucketValuations.rows,
+      bucketHoldings:bucketHoldings.rows,
       settings:userSettings,
     };
     // Serialized once: the same text is measured for the log and sent.
@@ -313,6 +319,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
            FROM jsonb_populate_recordset(NULL::bucket_valuations,$1::jsonb)`,
           backup.bucketValuations.map(valuation=>({bucket_id:bucketIds.get(valuation.bucketLegacyId),user_id:userId,valued_on:valuation.valuedOn,
             value_cents:valuation.valueCents,balance_cents:valuation.balanceCents,valued_at:valuation.valuedAt})));
+
+        await insertRows(client,`INSERT INTO bucket_holdings(bucket_id,user_id,isin,name,quantity,cost_cents,created_at)
+           SELECT bucket_id,user_id,isin,name,quantity,cost_cents,created_at
+           FROM jsonb_populate_recordset(NULL::bucket_holdings,$1::jsonb)`,
+          backup.bucketHoldings.map(holding=>({bucket_id:bucketIds.get(holding.bucketLegacyId),user_id:userId,isin:holding.isin,name:holding.name,
+            quantity:holding.quantity,cost_cents:holding.costCents,created_at:holding.createdAt})));
 
         const settings=backup.settings;
         await client.query(

@@ -1,7 +1,7 @@
 import { useState,type FormEvent } from 'react';
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { Info,MoreHorizontal,Trash2 } from 'lucide-react';
-import { Navigate,useParams } from 'react-router-dom';
+import { Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { AmountEntry } from '../components/AmountEntry';
 import { FlowHeader } from '../components/FlowHeader';
 import { Keypad } from '../components/Keypad';
@@ -9,29 +9,34 @@ import { MarketChart,MarketSummary } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api } from '../lib/api';
-import { formatGain,formatValueDay,gainTenths,gainTone } from '../lib/marketValue';
+import { followsPrices,formatGain,formatValueDay,gainTenths,gainTone } from '../lib/marketValue';
 import { formatEuro,safeCents } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { todayIso } from '../lib/updateReminder';
 import { useGoBack } from '../lib/useGoBack';
-import type { Bucket,Dashboard,Valuation } from '../types';
+import { HoldingsIntro,HoldingsOverview } from './Holdings';
+import type { Bucket,Dashboard,Holding,Valuation } from '../types';
 
 const FIRST_ROWS=12;
 
 export function MarketValue(){
   const {id}=useParams();
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
-  if(dashboard.isLoading)return <div className="flow"><div className="skeleton hero"/></div>;
+  const holdings=useQuery({queryKey:['holdings',id],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${id}/holdings`,{signal})});
+  if(dashboard.isLoading||holdings.isLoading)return <div className="flow"><div className="skeleton hero"/></div>;
   const bucket=dashboard.data?.buckets.find(item=>item.id===id);
   if(!bucket)return <Navigate to="/" replace/>;
-  return <MarketValueView key={bucket.id} bucket={bucket}/>;
+  return <MarketValueView key={bucket.id} bucket={bucket} holdings={holdings.data?.holdings??[]} holdingsError={holdings.isError}/>;
 }
 
-function MarketValueView({bucket}:{bucket:Bucket}){
+function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings:Holding[];holdingsError:boolean}){
   const qc=useQueryClient();
   const back=`/bucket/${bucket.id}`;
   const goBack=useGoBack(back);
   const {hidden}=useAmountPrivacy();
+  const [params,setParams]=useSearchParams();
+  const securities=params.get('modo')==='titoli';
+  const automatic=holdings.length>0||followsPrices(bucket);
   const [amount,setAmount]=useState('');
   const [error,setError]=useState('');
   const [all,setAll]=useState(false);
@@ -59,8 +64,14 @@ function MarketValueView({bucket}:{bucket:Bucket}){
   function change(value:string){setAmount(value);setError('')}
   function submit(event:FormEvent){event.preventDefault();if(amount!==''&&!save.isPending)save.mutate()}
 
-  return <><form className="flow market-page" onSubmit={submit}>
-    <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>} trailing={valuations.length>0?<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni"><MoreHorizontal aria-hidden="true"/></button>:undefined}/>
+  const header=<FlowHeader to={back} title={<span className="cap">{bucket.name}</span>} trailing={valuations.length>0||automatic?<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni"><MoreHorizontal aria-hidden="true"/></button>:undefined}/>;
+  const modes=!automatic&&<div className="pills" role="group" aria-label="Come seguire il valore"><button type="button" aria-pressed={!securities} onClick={()=>setParams({},{replace:true})}>A mano</button><button type="button" aria-pressed={securities} onClick={()=>setParams({modo:'titoli'},{replace:true})}>Titoli</button></div>;
+
+  return <>{automatic||securities?<div className="flow market-page">
+    {header}{modes}
+    {holdingsError||(automatic&&!holdings.length)?<p className="form-error" role="alert">Impossibile caricare i titoli. Riprova.</p>:automatic?<HoldingsOverview bucket={bucket} holdings={holdings} valuations={valuations} hidden={hidden}/>:<HoldingsIntro bucketId={bucket.id}/>}
+  </div>:<form className="flow market-page" onSubmit={submit}>
+    {header}{modes}
     <h1 className="cap market-question">Quanto vale adesso?</h1>
     <AmountEntry label="Valore di mercato" value={amount} onChange={change} autoFocus hint={<span className="market-paid">Versato {formatEuro(paid,hidden)}{tenths!==null&&<strong className={gainTone(cents-paid)}>{formatGain(tenths)}</strong>}<button type="button" className="market-info" onClick={()=>setSheet('info')} aria-label="Che cos’è il versato"><Info aria-hidden="true"/></button></span>}/>
     <Keypad value={amount} onChange={change}/>
@@ -79,7 +90,7 @@ function MarketValueView({bucket}:{bucket:Bucket}){
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot"><button className="btn" disabled={amount===''||save.isPending}>{save.isPending?'Salvataggio…':'Salva valore'}</button></div>
-  </form>
+  </form>}
     {sheet==='info'&&<Modal title="Versato e valore" onClose={()=>setSheet(null)}><div className="stack">
       <p className="market-note"><strong>Versato</strong> è il saldo del bucket, cioè i soldi che ci hai messo. È quello che conta nel patrimonio.</p>
       <p className="market-note"><strong>Valore</strong> è quanto varrebbe oggi. Serve solo a vedere quanto guadagni o perdi: non cambia il saldo.</p>
@@ -89,7 +100,7 @@ function MarketValueView({bucket}:{bucket:Bucket}){
       <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>Smetti di seguire il valore</span></button>
     </div></Modal>}
     {sheet==='stop'&&<Modal title="Smettere di seguire il valore?" onClose={()=>setSheet(null)}><div className="stack">
-      <p className="market-note">Tutti i valori inseriti per {bucket.name} si cancellano e non si possono recuperare. Il saldo non cambia.</p>
+      <p className="market-note">{automatic?'I titoli e i valori':'Tutti i valori inseriti'} per {bucket.name} si cancellano e non si possono recuperare. Il saldo non cambia.</p>
       {stop.isError&&<p className="form-error" role="alert">Operazione non riuscita. Riprova.</p>}
       <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={stop.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>stop.mutate()} disabled={stop.isPending}>{stop.isPending?'Cancellazione…':'Cancella tutto'}</button></div>
     </div></Modal>}

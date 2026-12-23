@@ -19,17 +19,25 @@ export function gainTenths(valueCents:bigint,paidCents:bigint):bigint|null{
   return (gain+(gain<0n?-paidCents:paidCents)/2n)/paidCents;
 }
 
+const positive=(cents:bigint)=>cents>0n?cents:0n;
+/** The value comes from the prices of the securities in the bucket instead of being typed by hand. */
+export const followsPrices=(bucket:Pick<Bucket,'marketValue'>)=>typeof bucket.marketValue?.investedCents==='string';
+
 /**
  * Money added or taken out after the value was read moves the value by the same
- * amount: a new payment is neither a gain nor a loss.
+ * amount: a new payment is neither a gain nor a loss. With securities only the
+ * money not invested yet counts beside them, so a payment that covers purchases
+ * already recorded leaves the value where it is.
  */
 export function marketView(bucket:Pick<Bucket,'balanceCents'|'marketValue'>):MarketView|null{
   const last=bucket.marketValue;
   if(!last)return null;
   const paid=BigInt(bucket.balanceCents);
-  const moved=paid-BigInt(last.balanceCents);
+  const before=BigInt(last.balanceCents);
+  const invested=followsPrices(bucket)?BigInt(last.investedCents!):null;
+  const moved=invested===null?paid-before:positive(paid-invested)-positive(before-invested);
   const carried=BigInt(last.valueCents)+moved;
-  const valueCents=carried>0n?carried:0n;
+  const valueCents=positive(carried);
   return {valueCents,gainCents:valueCents-paid,gainTenths:gainTenths(valueCents,paid),estimated:moved!==0n,valuedOn:last.valuedOn};
 }
 

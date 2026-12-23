@@ -7,6 +7,9 @@ export const centsSchema = z.string().regex(/^\d{1,15}$/);
 export const positiveCentsSchema = z.string().regex(/^[1-9]\d{0,14}$/);
 export const signedCentsSchema = z.string().regex(/^-?[1-9]\d{0,14}$/);
 
+// Number of shares, with the 8 decimals the database keeps.
+export const quantitySchema = z.string().regex(/^\d{1,9}(\.\d{1,8})?$/).refine((value) => /[1-9]/.test(value), 'Quantity must be positive');
+
 // RFC 5321 caps an address at 254 characters; the cap also keeps the e-mail
 // regular expression from running on arbitrarily large inputs.
 export const emailSchema = z.string().trim().max(254).email();

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Runs only against a disposable database, never a real one:
 //   TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/db npx vitest run test/integration
@@ -68,6 +68,10 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       bucketValuations: [
         { bucketLegacyId: second, valuedOn: '2026-07-31', valueCents: '2100', balanceCents: '2000', valuedAt: '2026-07-31T10:00:00.000Z' },
         { bucketLegacyId: second, valuedOn: '2026-08-31', valueCents: '1900', balanceCents: '2000', valuedAt: '2026-08-31T10:00:00.000Z' },
+      ],
+      bucketHoldings: [
+        { bucketLegacyId: first, isin: 'IE00B4L5Y983', name: 'MSCI World', quantity: '1.25', costCents: '9000', createdAt: '2026-07-31T10:00:00.000Z' },
+        { bucketLegacyId: second, isin: 'US0378331005', name: 'Apple', quantity: '0.00000001', costCents: '0', createdAt: '2026-08-31T10:00:00.000Z' },
       ],
       settings: { currency: 'EUR', locale: 'it-IT', theme: 'dark', hideAmounts: true, quickAmountsCents: ['5000', '7500'], notifyStaleReminder: true, notifyPlannedDue: true, notifyBalanceReminder: false, updatedAt: timestamp },
     };
@@ -227,14 +231,14 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     // The same day again: the value is corrected, not added.
     expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '654000' })).statusCode).toBe(204);
     expect((await send('GET', `/api/buckets/${id}/valuations`)).json().valuations).toEqual([{ valuedOn: today, valueCents: '654000', balanceCents: '654000' }]);
-    expect(await read()).toEqual({ total: '654000', balance: '654000', market: { valueCents: '654000', balanceCents: '654000', valuedOn: today } });
+    expect(await read()).toEqual({ total: '654000', balance: '654000', market: { valueCents: '654000', balanceCents: '654000', valuedOn: today, investedCents: null } });
     // A value answers the update reminder too.
     expect((await pool.query('SELECT balance_confirmed_at IS NOT NULL AS ok FROM buckets WHERE id=$1', [id])).rows[0].ok).toBe(true);
 
     // Setting the balance corrects the money paid in; the latest value stays as read. A payment keeps the snapshot.
     await pool.query(`INSERT INTO bucket_valuations(bucket_id,user_id,valued_on,value_cents,balance_cents) VALUES($1,$2,CURRENT_DATE-30,600000,600000)`, [id, owner.id]);
     await adjust('set', '622000');
-    expect((await read()).market).toEqual({ valueCents: '654000', balanceCents: '622000', valuedOn: today });
+    expect((await read()).market).toEqual({ valueCents: '654000', balanceCents: '622000', valuedOn: today, investedCents: null });
     await adjust('add', '10000');
     expect((await read()).market.balanceCents).toBe('622000');
     await adjust('set', '654000');
@@ -264,6 +268,101 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
       try { await resetUserData(client, owner.id, mode as 'partial' | 'total'); } finally { client.release(); }
       expect((await pool.query('SELECT count(*)::int AS n FROM bucket_valuations WHERE user_id=$1', [owner.id])).rows[0].n).toBe(0);
     }
+  });
+
+  it('values a bucket from the prices of its securities, without touching its balance', async () => {
+    const owner = await account();
+    const other = await account();
+    const send = (method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object, cookies = owner.cookies) =>
+      app.inject({ method, url, cookies, remoteAddress: '192.0.2.31', ...(payload ? { payload } : {}) });
+    const world = 'IE00B4L5Y983';
+    const apple = 'US0378331005';
+    // Known prices, checked just now: nothing is asked to the outside.
+    const setPrice = (isin: string, price: string) => pool.query(
+      `INSERT INTO instrument_prices(isin,name,price_eur,priced_at) VALUES($1,$1,$2,now()) ON CONFLICT(isin) DO UPDATE SET price_eur=EXCLUDED.price_eur,checked_at=now()`, [isin, price]);
+    await setPrice(world, '131.03');
+    await setPrice(apple, '200');
+    const id = (await send('POST', '/api/buckets', { name: 'ETF', description: null, type: 'investment', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null })).json().id as string;
+    const adjust = async (mode: string, amountCents: string) => expect((await send('POST', `/api/buckets/${id}/adjust`, { mode, amountCents, note: '', idempotencyKey: randomUUID() })).statusCode).toBe(201);
+    const read = async () => { const row = (await send('GET', '/api/dashboard')).json(); return { total: row.totalCents, ...row.buckets[0].marketValue }; };
+    const list = async (cookies = owner.cookies) => (await send('GET', `/api/buckets/${id}/holdings`, undefined, cookies)).json().holdings;
+    await adjust('add', '100000');
+
+    expect((await send('GET', `/api/instruments/${world.toLowerCase()}`)).json()).toMatchObject({ isin: world, priceEur: '131.03' });
+    expect((await send('GET', '/api/instruments/IE00B4L5Y984')).statusCode).toBe(400);
+
+    // Exact shares: 2.5 x 131.03 = 327.575, rounded to the cent. The 700 not invested yet still count.
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: world, name: 'World', quantity: '2.5', costCents: '30000' })).statusCode).toBe(204);
+    expect(await read()).toMatchObject({ total: '100000', valueCents: String(32758 + 70000), balanceCents: '100000', investedCents: '30000' });
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: world, name: 'World', quantity: '1', costCents: '0' })).json()).toEqual({ error: 'HOLDING_EXISTS' });
+    // From what it is worth: 700 euro at 200 each.
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', valueCents: '70000', costCents: '70000' })).statusCode).toBe(204);
+    const [first, second] = await list();
+    expect(first).toMatchObject({ isin: apple, quantity: '3.5', valueCents: '70000', costCents: '70000', priceEur: '200' });
+    expect(second).toMatchObject({ isin: world, quantity: '2.5', valueCents: '32758' });
+    for (const body of [{}, { quantity: '1', valueCents: '1' }, { quantity: '0' }, { quantity: '1.123456789' }, { quantity: '-1' }]) {
+      expect((await send('PATCH', `/api/buckets/${id}/holdings/${first.id}`, { name: 'Apple', costCents: '1', ...body })).statusCode).toBe(400);
+    }
+
+    // A value typed by hand would be overwritten by the next price, so it is refused.
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).json()).toEqual({ error: 'BUCKET_HAS_HOLDINGS' });
+
+    // A purchase buys shares at the latest price; the same request twice counts once.
+    const purchase = { items: [{ holdingId: first.id, amountCents: '10000', costCents: '70000' }, { holdingId: second.id, amountCents: '13103', costCents: '30000' }] };
+    expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, purchase)).statusCode).toBe(204);
+    expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, purchase)).json()).toEqual({ error: 'HOLDING_CHANGED' });
+    // One outdated line stops the whole purchase.
+    expect((await send('POST', `/api/buckets/${id}/holdings/purchases`, { items: [{ holdingId: first.id, amountCents: '1', costCents: '80000' }, { holdingId: second.id, amountCents: '1', costCents: '1' }] })).statusCode).toBe(409);
+    expect(await list()).toMatchObject([{ quantity: '4', costCents: '80000' }, { quantity: '3.5', costCents: '43103' }]);
+    // More invested than paid in: only the securities count.
+    expect(await read()).toMatchObject({ total: '100000', valueCents: String(80000 + 45861), balanceCents: '100000' });
+    // Correcting the money paid in values the bucket again at once.
+    await adjust('set', '130000');
+    expect(await read()).toMatchObject({ valueCents: String(80000 + 45861 + 6897), balanceCents: '130000' });
+
+    // The job: new prices for everyone, one source call per security, and a missing price keeps the last one.
+    const { refreshPrices } = await import('../../src/services/holdings.js');
+    const asked: string[] = [];
+    const sources = {
+      fetchQuote: async (isin: string) => { asked.push(isin); return isin === apple ? { priceEur: '210.00000000', pricedAt: new Date() } : null; },
+      findInstrument: async () => null,
+    };
+    const result = await refreshPrices(pool, sources);
+    expect(asked.filter((isin) => isin === apple)).toHaveLength(1);
+    expect(result.failed).toBeGreaterThan(0);
+    expect(await read()).toMatchObject({ valueCents: String(84000 + 45861 + 6897) });
+    // An older price from the other source never replaces a newer one.
+    await refreshPrices(pool, { ...sources, fetchQuote: async (isin) => isin === apple ? { priceEur: '1.00000000', pricedAt: new Date(Date.now() - 86_400_000) } : null });
+    expect((await list())[0]).toMatchObject({ priceEur: '210' });
+
+    // Nobody else sees or changes them.
+    expect(await list(other.cookies)).toEqual([]);
+    for (const [method, path, body] of [
+      ['POST', 'holdings', { isin: world, name: 'x', quantity: '1', costCents: '1' }], ['PATCH', `holdings/${first.id}`, { name: 'x', quantity: '1', costCents: '1' }],
+      ['DELETE', `holdings/${first.id}`, undefined], ['POST', 'holdings/purchases', { items: [{ holdingId: first.id, amountCents: '1', costCents: '80000' }] }],
+    ] as const) expect((await send(method, `/api/buckets/${id}/${path}`, body, other.cookies)).statusCode).toBe(404);
+    const strange = (await send('POST', '/api/buckets', { name: 'Altro', description: null, type: 'investment', icon: '💰', color: '#8B7CF6', monthlyTargetCents: null }, other.cookies)).json().id as string;
+    expect((await send('PATCH', `/api/buckets/${strange}/holdings/${first.id}`, { name: 'x', quantity: '1', costCents: '1' }, other.cookies)).statusCode).toBe(404);
+    expect((await send('POST', `/api/buckets/${strange}/holdings/purchases`, { items: [{ holdingId: first.id, amountCents: '1', costCents: '80000' }] }, other.cookies)).statusCode).toBe(409);
+
+    // An unknown ISIN with both sources down is an answer, not an error.
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: 'IT0003128367', name: 'Enel', quantity: '1', costCents: '1' })).json()).toEqual({ error: 'INSTRUMENT_NOT_FOUND' });
+    vi.unstubAllGlobals();
+
+    // Without its last security a bucket keeps the last value and goes back to values typed by hand.
+    expect((await send('DELETE', `/api/buckets/${id}/holdings/${second.id}`)).statusCode).toBe(204);
+    expect((await send('DELETE', `/api/buckets/${id}/holdings/${first.id}`)).statusCode).toBe(204);
+    expect(await read()).toMatchObject({ investedCents: null, valueCents: String(84000 + 50000) });
+    expect((await send('PUT', `/api/buckets/${id}/valuation`, { valueCents: '5' })).statusCode).toBe(204);
+
+    // Stopping removes securities and values together; both resets do too.
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', quantity: '1', costCents: '1' })).statusCode).toBe(204);
+    expect((await send('DELETE', `/api/buckets/${id}/valuations`)).statusCode).toBe(204);
+    expect(await list()).toEqual([]);
+    expect((await send('POST', `/api/buckets/${id}/holdings`, { isin: apple, name: 'Apple', quantity: '1', costCents: '1' })).statusCode).toBe(204);
+    expect((await send('POST', '/api/backup/reset', { mode: 'partial', confirmation: 'RESET_PARTIAL' })).statusCode).toBe(204);
+    expect((await pool.query('SELECT count(*)::int AS n FROM bucket_holdings WHERE user_id=$1', [owner.id])).rows[0].n).toBe(0);
   });
 
   it('imports a backup close to the 2 MiB limit in a few seconds', async () => {

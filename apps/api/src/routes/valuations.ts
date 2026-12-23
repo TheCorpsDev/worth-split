@@ -11,9 +11,10 @@ const valuationInput = z.object({ valueCents: centsSchema });
 /** The most recent days returned: more than three years of daily values. */
 const HISTORY_LIMIT = 1200;
 
-/** Latest valuation of bucket `b` as JSON, or null. */
+/** Latest valuation of bucket `b` as JSON, or null; `investedCents` is the money put into its securities, null when the value is typed by hand. */
 export const marketValueColumnB = `(
-  SELECT json_build_object('valueCents',v.value_cents::text,'balanceCents',v.balance_cents::text,'valuedOn',to_char(v.valued_on,'YYYY-MM-DD'))
+  SELECT json_build_object('valueCents',v.value_cents::text,'balanceCents',v.balance_cents::text,'valuedOn',to_char(v.valued_on,'YYYY-MM-DD'),
+    'investedCents',(SELECT SUM(h.cost_cents)::text FROM bucket_holdings h WHERE h.bucket_id=b.id))
   FROM bucket_valuations v WHERE v.bucket_id=b.id ORDER BY v.valued_on DESC LIMIT 1
 ) AS "marketValue"`;
 
@@ -37,6 +38,8 @@ export function registerValuationRoutes(app: FastifyInstance): void {
   app.put('/api/buckets/:id/valuation', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = bucketParams.parse(request.params);
     const input = valuationInput.parse(request.body);
+    const held = await pool.query('SELECT 1 FROM bucket_holdings WHERE bucket_id=$1 AND user_id=$2 LIMIT 1', [id, request.userId]);
+    if (held.rows.length) return reply.code(409).send({ error: 'BUCKET_HAS_HOLDINGS' });
     const result = await pool.query(
       `WITH valued AS (
          UPDATE buckets SET balance_confirmed_at=now() WHERE id=$1 AND user_id=$2 AND archived_at IS NULL
@@ -50,11 +53,16 @@ export function registerValuationRoutes(app: FastifyInstance): void {
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });
 
-  // Stops following the market value of a bucket: every value goes, the balance stays.
+  // Stops following the market value of a bucket: securities and values go, the balance stays.
   app.delete('/api/buckets/:id/valuations', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = bucketParams.parse(request.params);
-    const result = await pool.query('DELETE FROM bucket_valuations WHERE bucket_id=$1 AND user_id=$2', [id, request.userId]);
-    return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'VALUATION_NOT_FOUND' });
+    const result = await pool.query<{ removed: boolean }>(
+      `WITH holdings AS (DELETE FROM bucket_holdings WHERE bucket_id=$1 AND user_id=$2 RETURNING 1),
+            valuations AS (DELETE FROM bucket_valuations WHERE bucket_id=$1 AND user_id=$2 RETURNING 1)
+       SELECT EXISTS(SELECT 1 FROM holdings) OR EXISTS(SELECT 1 FROM valuations) AS removed`,
+      [id, request.userId],
+    );
+    return result.rows[0]!.removed ? reply.code(204).send() : reply.code(404).send({ error: 'VALUATION_NOT_FOUND' });
   });
 
   app.delete('/api/buckets/:id/valuations/:day', { preHandler: requireAuth }, async (request, reply) => {

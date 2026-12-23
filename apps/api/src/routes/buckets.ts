@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
+import { revalueHoldings } from '../services/holdings.js';
 import { recordOperation } from '../services/ledger.js';
 import { BUCKET_TYPES } from '../services/bucketTypes.js';
 import { goalFields } from '../services/goals.js';
@@ -252,6 +253,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
            WHERE bucket_id=$1 AND user_id=$2 AND valued_on=(SELECT MAX(valued_on) FROM bucket_valuations WHERE bucket_id=$1)`,
           [bucketId, request.userId, delta.toString()],
         );
+        await revalueHoldings(client, bucketId);
       }
       await client.query('COMMIT');
       return reply.code(201).send({ operationId });

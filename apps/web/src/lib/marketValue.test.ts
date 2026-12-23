@@ -4,6 +4,19 @@ import { chartPoints,formatGain,formatValueDay,gainTenths,marketView,roundedEuro
 const value=(valueCents:string,balanceCents:string)=>({valuedOn:'2026-11-30',valueCents,balanceCents});
 
 describe('marketView',()=>{
+  it('counts beside the securities only the money not invested yet',()=>{
+    const held=(valueCents:string,balanceCents:string,investedCents:string)=>({...value(valueCents,balanceCents),investedCents});
+    // Fully invested with a gain of 100, then a purchase of 150 whose payment is added to the balance afterwards.
+    expect(marketView({balanceCents:'100000',marketValue:held('125000','100000','115000')})).toMatchObject({valueCents:125000n});
+    expect(marketView({balanceCents:'115000',marketValue:held('125000','100000','115000')})).toMatchObject({valueCents:125000n,gainCents:10000n,estimated:false});
+    // Beyond the purchases, the rest of the payment is money to invest.
+    expect(marketView({balanceCents:'120000',marketValue:held('125000','100000','115000')})).toMatchObject({valueCents:130000n,gainCents:10000n});
+    // Taking out money that is all in the securities does not sell any of them.
+    expect(marketView({balanceCents:'90000',marketValue:held('110000','100000','100000')})).toMatchObject({valueCents:110000n});
+    // With money still to invest a payment raises the value and a withdrawal lowers it.
+    expect(marketView({balanceCents:'110000',marketValue:held('105000','100000','60000')})).toMatchObject({valueCents:115000n,gainCents:5000n});
+    expect(marketView({balanceCents:'90000',marketValue:held('105000','100000','60000')})).toMatchObject({valueCents:95000n,gainCents:5000n});
+  });
   it('is nothing without a value',()=>expect(marketView({balanceCents:'100',marketValue:null})).toBeNull());
   it('compares the value with the money paid in',()=>{
     expect(marketView({balanceCents:'622000',marketValue:value('654000','622000')})).toEqual({valueCents:654000n,gainCents:32000n,gainTenths:51n,estimated:false,valuedOn:'2026-11-30'});
