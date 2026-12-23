@@ -82,6 +82,20 @@ describe('Home',()=>{
     expect(await screen.findByText('Ciao, Giulia')).toBeInTheDocument();
   });
 
+  it('marks the market values that follow the exchange, not the ones typed by hand',async()=>{
+    const value={valuedOn:'2026-07-01',valueCents:'22000',balanceCents:'20000'};
+    const withValues=(first:string|null,second:string|null):Dashboard=>({...dashboard,buckets:[{...dashboard.buckets[0]!,plannedExpenseCents:'0',marketValue:{...value,investedCents:first}},{...dashboard.buckets[1]!,marketValue:{...value,investedCents:second}}]});
+    const fallback=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation(async(path:string,init?:RequestInit)=>path==='/dashboard'?withValues(null,'20000'):fallback(path,init));
+    renderHome();
+    const automatic=await screen.findByRole('link',{name:'Apri Risparmi'});
+    expect(automatic).toHaveTextContent('Vale €220');
+    expect(within(automatic).getByLabelText('Si aggiorna da solo')).toBeInTheDocument();
+    const manual=screen.getByRole('link',{name:'Apri Spese'});
+    expect(manual).toHaveTextContent('Vale');
+    expect(within(manual).queryByLabelText('Si aggiorna da solo')).not.toBeInTheDocument();
+  });
+
   it('explains on desktop how the month adds up',async()=>{
     document.documentElement.dataset.mobileUi='false';
     renderHome();

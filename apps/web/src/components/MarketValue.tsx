@@ -1,16 +1,16 @@
-import { ChevronRight,TrendingUp } from 'lucide-react';
+import { ChevronRight,RefreshCw,TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { chartPoints,formatGain,formatValueDay,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
+import { chartPoints,formatGain,formatValueDay,followsPrices,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
 import { formatEuro,formatEuroCompact } from '../lib/money';
 import { todayIso } from '../lib/updateReminder';
 import type { Bucket,Valuation } from '../types';
 import { Money } from './Money';
 
-/** Thin line on the Home tile. */
+/** Thin line on the Home tile; the sign marks a value that follows the exchange by itself. */
 export function MarketTileLine({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const view=marketView(bucket);
   if(!view)return null;
-  return <span className="market-tile"><span className="mono market-line"><span className="mu"><span className="market-word">Vale </span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></span>;
+  return <span className="market-tile"><span className="mono market-line">{followsPrices(bucket)&&<RefreshCw className="market-auto mu" role="img" aria-label="Si aggiorna da solo"/>}<span className="mu market-now"><span className="market-word">Vale </span><span>{formatEuroCompact(roundedEuroCents(view.valueCents),hidden)}</span></span>{view.gainTenths!==null&&<strong className={gainTone(view.gainCents)}>{formatGain(view.gainTenths)}</strong>}</span></span>;
 }
 
 /**

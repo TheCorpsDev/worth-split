@@ -505,25 +505,44 @@
 /* ---------- Market value ---------- */
 .market-tile {
   margin-top: auto;
-  container-type: inline-size;
 }
 .market-line {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  line-height: 16px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
-.market-line > .mu {
+.market-line > strong {
+  margin-left: auto;
+  padding-left: 8px;
+}
+.market-auto {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+}
+/*
+ * Without room for both, the word gives way and never the amount: the amount
+ * wraps to a second line, and only the last line of this box is visible.
+ */
+.market-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  height: 16px;
+  overflow: hidden;
+}
+.market-word {
+  white-space: pre;
+}
+/* If even the amount alone is too long, dots show that it is cut. */
+.market-now > :last-child {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* On a very narrow tile the word gives way, never the amount. */
-@container (max-width: 140px) {
-  .market-word {
-    display: none;
-  }
 }
 /* One low line on the coloured header: on phones the keypad below must stay in reach. */
 .bucket-hero-balance {
