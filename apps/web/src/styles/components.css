@@ -1371,6 +1371,11 @@ input[type="radio"] {
 .update-banner button:disabled {
   opacity: 0.6;
 }
+/* An open window makes the page inert: the button could not be pressed, and
+   updating would lose what is being written. It comes back on closing. */
+body.modal-open .update-banner {
+  display: none;
+}
 /* Below the offline notice when both are visible. */
 .update-banner.below-offline {
   top: calc(max(10px, env(safe-area-inset-top)) + 40px);
