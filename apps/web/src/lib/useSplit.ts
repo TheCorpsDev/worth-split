@@ -1,8 +1,8 @@
-import { useMemo,useState,type RefObject } from 'react';
+import { useMemo,useState,type ReactNode,type RefObject } from 'react';
 import { centsToInput,formatEuro,normalizePercentageInput,safeCents,sanitizeDecimalInput } from './money';
 import { basisPointsToInput,formatBasisPoints,percentageToBasisPoints,remainderTarget,splitByPercentage,type TemplateMode } from './templates';
 
-export type SplitTarget={id:string;name:string;color:string};
+export type SplitTarget={id:string;name:string;color:string;logo?:ReactNode};
 type Initial={total?:string;mode?:TemplateMode;values?:Record<string,string>;remainderId?:string|null};
 
 /**

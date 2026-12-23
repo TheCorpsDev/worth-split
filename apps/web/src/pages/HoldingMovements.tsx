@@ -2,6 +2,7 @@ import { useInfiniteQuery,useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft,Clock3,Gift,Minus,PencilLine,Plus } from 'lucide-react';
 import { Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { FlowHeader } from '../components/FlowHeader';
+import { HoldingLogo } from '../components/HoldingLogo';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api } from '../lib/api';
 import { groupMovements,movementShares,type MovementEvent } from '../lib/holdingMovements';
@@ -65,10 +66,9 @@ function EventRow({event,hidden}:{event:MovementEvent;hidden:boolean}){
     <span className="op-divider" aria-hidden="true"/>
     <div className="op-main">
       <div className="op-title"><Icon className="i16 mu" aria-hidden="true"/><strong>{label}</strong></div>
-      <p className="op-sub">{only?only.name:`${event.lines.length} titoli`}</p>
-      {only&&<p className="op-sub">{movementShares(only,hidden)}</p>}
+      {only?<div className="holding-only"><HoldingLogo isin={only.isin} name={only.name} small/><div><p className="op-sub">{only.name}</p><p className="op-sub">{movementShares(only,hidden)}</p></div></div>:<p className="op-sub">{event.lines.length} titoli</p>}
     </div>
     {total!==0n&&<div className={`mono op-amount ${total>0n?'positive':'negative'}`}>{formatEuro(total,hidden,{sign:true})}</div>}
-    {!only&&<ul className="op-detail op-detail-rows">{event.lines.map(line=><li key={line.id} className="op-detail-row"><span className="holding-line"><span>{line.name}</span><small>{movementShares(line,hidden)}</small></span><span className="mono op-detail-amount">{formatEuro(line.amountCents,hidden)}</span></li>)}</ul>}
+    {!only&&<ul className="op-detail op-detail-rows">{event.lines.map(line=><li key={line.id} className="op-detail-row"><HoldingLogo isin={line.isin} name={line.name} small/><span className="holding-line"><span>{line.name}</span><small>{movementShares(line,hidden)}</small></span><span className="mono op-detail-amount">{formatEuro(line.amountCents,hidden)}</span></li>)}</ul>}
   </article>;
 }

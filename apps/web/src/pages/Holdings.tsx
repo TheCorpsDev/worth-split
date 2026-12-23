@@ -3,6 +3,7 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { ChevronRight,History as HistoryIcon,Plus,Search,Trash2 } from 'lucide-react';
 import { Link,Navigate,useParams } from 'react-router-dom';
 import { FlowHeader } from '../components/FlowHeader';
+import { HoldingLogo } from '../components/HoldingLogo';
 import { MarketChart,ValueTotal } from '../components/MarketValue';
 import { Modal } from '../components/Modal';
 import { SplitShares,SplitTotal } from '../components/SplitEditor';
@@ -36,6 +37,7 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
       <ul>{holdings.map(holding=>{
         const gain=holdingGain(holding);
         return <li key={holding.id}><Link className="holding-row" to={`${path}/titoli/${holding.id}`}>
+          <HoldingLogo isin={holding.isin} name={holding.name}/>
           <span className="holding-main"><strong>{holding.name}</strong><small className="mono">{holding.valueCents===null?'Prezzo in arrivo':formatEuro(holding.valueCents,hidden)}{isLate(holding.pricedAt,latest)&&<span className="est">prezzo {formatPriceDay(holding.pricedAt!)}</span>}</small></span>
           {gain&&<span className={`mono holding-gain ${gainTone(gain.gainCents)}`}>{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}<small>{formatEuro(gain.gainCents,hidden,{sign:true})}</small></span>}
           <ChevronRight className="i16 mu" aria-hidden="true"/>
@@ -130,7 +132,7 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
     <h1 className="flow-title">{holding?'Modifica titolo':'Aggiungi titolo'}</h1>
     {searching&&<label className="field"><span className="cap">ISIN</span><span className="input on-surface"><Search aria-hidden="true"/><input className="mono" value={isin} onChange={event=>{lookup.reset();setIsin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}} placeholder="Es. IE00B4L5Y983" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"/></span><small className="field-note">Il codice di 12 caratteri nella pagina «Informazioni» del titolo, nell’app con cui investi.</small></label>}
     {!searching&&<>
-      <div className="holding-found"><span className="mono">{holding?.isin??found!.isin}</span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
+      <div className="holding-found"><span className="holding-code"><HoldingLogo isin={holding?.isin??found!.isin} name={name}/><span className="mono">{holding?.isin??found!.isin}</span></span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
       <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
       <label className="field"><span className="cap">Valore iniziale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="next"/></span><small className="field-note">Quanto ci hai messo finora{holding&&BigInt(holding.cashbackCents)>0n&&`, senza i ${formatEuro(holding.cashbackCents,hidden)} di cashback`}.</small></label>
       {byValue
@@ -176,7 +178,7 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
     // The colour follows the security, not its place in the list, which changes with the prices.
     const slots=rows.map(row=>row.isin).sort();
     const color=(isin:string)=>{const slot=slots.indexOf(isin)+1;return slot<=7?`var(--chart-${slot})`:'var(--chart-rest)'};
-    return rows.filter(row=>row.priceEur).map(row=>({id:row.id,name:row.name,color:color(row.isin)}));
+    return rows.filter(row=>row.priceEur).map(row=>({id:row.id,name:row.name,color:color(row.isin),logo:<HoldingLogo isin={row.isin} name={row.name} small/>}));
   });
   const waiting=rows.filter(row=>!row.priceEur).map(row=>row.name);
   const save=useMutation({
@@ -243,7 +245,7 @@ function CashbackForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
     <h1 className="flow-title">Registra cashback</h1>
     <label className="field"><span className="cap">Importo ricevuto</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={amount} onChange={event=>{save.reset();setAmount(sanitizeDecimalInput(event.target.value))}} placeholder="Es. 5,20" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Conta come guadagno: non cambia né il versato né il valore iniziale.</small></label>
-    <div className="field"><span className="cap" id="cashback-target">Investito in</span><div className="sheet-list tracking-choice" role="group" aria-labelledby="cashback-target">{rows.map(row=><button type="button" className="sheet-option" key={row.id} aria-pressed={chosen?.id===row.id} onClick={()=>setChosen(row)}><span>{row.name}</span></button>)}</div></div>
+    <div className="field"><span className="cap" id="cashback-target">Investito in</span><div className="sheet-list tracking-choice" role="group" aria-labelledby="cashback-target">{rows.map(row=><button type="button" className="sheet-option" key={row.id} aria-pressed={chosen?.id===row.id} onClick={()=>setChosen(row)}><HoldingLogo isin={row.isin} name={row.name}/><span>{row.name}</span></button>)}</div></div>
     {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot"><button className="btn" disabled={!ready||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(cents)}`}</button></div>

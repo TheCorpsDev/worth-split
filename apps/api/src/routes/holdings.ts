@@ -5,8 +5,11 @@ import { requireAuth } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { centsSchema, positiveCentsSchema, quantitySchema } from '../http/validation.js';
 import { type HoldingMovementKind, resolveInstrument, revalueHoldings } from '../services/holdings.js';
+import { instrumentLogo, LOGO_THEMES } from '../services/instrumentLogos.js';
 import { isinSchema } from '../services/isin.js';
 
+/** Un'immagine pubblica, non un dato dell'utente: è l'unica risposta che il browser può conservare. */
+export const INSTRUMENT_LOGO_PATH = '/api/instruments/:isin/logo';
 const MAX_HOLDINGS = 50;
 const bucketParams = z.object({ id: z.string().uuid() });
 const holdingParams = bucketParams.extend({ holdingId: z.string().uuid() });
@@ -21,6 +24,7 @@ const purchaseInput = z.object({
 });
 // cashbackCents is, again, the total the client saw.
 const cashbackInput = z.object({ amountCents: positiveCentsSchema, cashbackCents: centsSchema });
+const logoQuery = z.object({ theme: z.enum(LOGO_THEMES) });
 const movementsQuery = z.object({ isin: isinSchema.optional(), limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(1_000_000).default(0) });
 
 class HoldingError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } }
@@ -72,6 +76,21 @@ export function registerHoldingRoutes(app: FastifyInstance): void {
   app.get('/api/instruments/:isin', { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (request, reply) => {
     const isin = isinSchema.parse((request.params as { isin: string }).isin);
     return await resolveInstrument(pool, isin) ?? reply.code(404).send({ error: 'INSTRUMENT_NOT_FOUND' });
+  });
+
+  // Scarica il logo la prima volta che serve: anche i titoli aggiunti prima, o importati, lo trovano da soli.
+  app.get(INSTRUMENT_LOGO_PATH, { preHandler: requireAuth, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const isin = isinSchema.parse((request.params as { isin: string }).isin);
+    const { theme } = logoQuery.parse(request.query);
+    const svg = await instrumentLogo(pool, isin, theme);
+    if (!svg) return reply.code(404).send({ error: 'INSTRUMENT_LOGO_NOT_FOUND' });
+    return reply
+      .header('content-type', 'image/svg+xml')
+      .header('cache-control', 'private, max-age=2592000')
+      .header('x-content-type-options', 'nosniff')
+      // Aperto da solo, fuori da un'immagine, il disegno non può eseguire né caricare nulla.
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .send(svg);
   });
 
   app.get('/api/buckets/:id/holdings', { preHandler: requireAuth }, async (request) => {
