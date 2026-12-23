@@ -7,9 +7,10 @@ import { PinCheck } from '../../components/PinCheck';
 import { PinPad } from '../../components/PinPad';
 import type { CurrentUser } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { common } from '../../i18n/common';
+import { settings as t } from '../../i18n/settings';
 
 type Step='home'|'check-change'|'check-remove'|'new'|'repeat';
-const titles:Record<Exclude<Step,'home'>,string>={'check-change':'Inserisci il PIN attuale','check-remove':'Inserisci il PIN attuale',new:'Scegli un PIN di 6 cifre',repeat:'Ripeti il nuovo PIN'};
 
 /** PIN of the account, asked on every device: turn on, change, turn off. */
 export function SecurityPage({user}:{user:CurrentUser}){
@@ -29,12 +30,12 @@ export function SecurityPage({user}:{user:CurrentUser}){
   const finish=(message:string)=>{reset();setDone(message)};
 
   function choose(pin:string){
-    if(weakPin(pin)){setError('Troppo facile da indovinare: evita cifre uguali o in fila.');return}
+    if(weakPin(pin)){setError(t.pinWeak);return}
     setFirst(pin);go('repeat');
   }
   async function repeat(pin:string){
-    if(pin!==first){setFirst('');go('new','I due PIN non coincidono. Scegline uno da capo.');return}
-    await store(()=>pinOf.save(pin,current),active?'PIN cambiato.':'Fatto: d’ora in poi l’app chiederà il PIN su tutti i tuoi dispositivi.');
+    if(pin!==first){setFirst('');go('new',t.pinMismatch);return}
+    await store(()=>pinOf.save(pin,current),active?t.pinChanged:t.pinSet);
   }
   async function store(send:()=>Promise<PinAttempt>,message:string){
     setSaving(true);
@@ -42,37 +43,37 @@ export function SecurityPage({user}:{user:CurrentUser}){
       const outcome=await send();
       if(outcome.result==='ok')finish(message);
       // The PIN was changed on another device after it was checked here.
-      else{reset();setError('Il PIN è stato appena impostato o cambiato su un altro dispositivo. Riprova.')}
+      else{reset();setError(t.pinConflict)}
     }catch(caught){
       reset();
-      if(caught instanceof ApiError&&caught.status===409){void qc.invalidateQueries({queryKey:['me']});setError('Il PIN è stato appena impostato o cambiato su un altro dispositivo. Riprova.')}
-      else setError('Operazione non riuscita. Controlla la connessione e riprova.');
+      if(caught instanceof ApiError&&caught.status===409){void qc.invalidateQueries({queryKey:['me']});setError(t.pinConflict)}
+      else setError(t.pinFailed);
     }finally{setSaving(false)}
   }
 
-  if(step!=='home')return <SettingsPanel section="Sicurezza" title={titles[step]} onBack={reset} closeIcon>
+  if(step!=='home')return <SettingsPanel section={t.security} title={t.pinSteps[step]} onBack={reset} closeIcon>
     <div className="pin-step">
       {step==='new'||step==='repeat'
-        ?<><p className="pin-message" role={error?'alert':'status'}>{saving?'Salvataggio…':error}</p><PinPad key={step} label={titles[step]} disabled={saving} onComplete={step==='new'?choose:pin=>void repeat(pin)}/></>
-        :<PinCheck key={step} user={user} onCorrect={pin=>{if(step==='check-change'){setCurrent(pin);go('new')}else void store(()=>pinOf.remove(pin),'PIN disattivato su tutti i tuoi dispositivi.')}}/>}
-      <button type="button" className="text-btn center" onClick={reset} disabled={saving}>Annulla</button>
+        ?<><p className="pin-message" role={error?'alert':'status'}>{saving?common.saving:error}</p><PinPad key={step} label={t.pinSteps[step]} disabled={saving} onComplete={step==='new'?choose:pin=>void repeat(pin)}/></>
+        :<PinCheck key={step} user={user} onCorrect={pin=>{if(step==='check-change'){setCurrent(pin);go('new')}else void store(()=>pinOf.remove(pin),t.pinRemoved)}}/>}
+      <button type="button" className="text-btn center" onClick={reset} disabled={saving}>{common.cancel}</button>
     </div>
   </SettingsPanel>;
 
-  return <SettingsPanel title="PIN dell’app" lead="Protegge i tuoi importi se qualcuno usa il tuo telefono o computer già sbloccato.">
-    <div className="sheet-card pin-card">{active?<ShieldCheck aria-hidden="true"/>:<ShieldOff aria-hidden="true"/>}<strong className="grow">{active?'Attivo':'Non attivo'}</strong></div>
+  return <SettingsPanel title={t.pinTitle} lead={t.pinLead}>
+    <div className="sheet-card pin-card">{active?<ShieldCheck aria-hidden="true"/>:<ShieldOff aria-hidden="true"/>}<strong className="grow">{active?t.pinIsOn:t.pinIsOff}</strong></div>
     {done&&<p className="status-message" role="status">{done}</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     <ul className="pin-rules">
-      <li>Vale per il tuo account: è lo stesso su telefono, computer e ogni altro dispositivo.</li>
-      <li>Si chiede quando apri l’app, non dopo l’accesso con la password.</li>
-      <li>Nell’app installata si chiede anche dopo 5 minuti in secondo piano. Quello che stavi scrivendo e non hai salvato si perde.</li>
-      <li>Nel browser non si chiede passando da una scheda all’altra.</li>
-      <li>Dopo 5 errori esci da quel dispositivo e rientri con la password; il PIN resta.</li>
-      <li>Se lo dimentichi, tocca «PIN dimenticato?» quando te lo chiede: rientri con la password e il PIN viene tolto.</li>
+      <li>{t.pinRule1}</li>
+      <li>{t.pinRule2}</li>
+      <li>{t.pinRule3}</li>
+      <li>{t.pinRule4}</li>
+      <li>{t.pinRule5}</li>
+      <li>{t.pinRule6}</li>
     </ul>
     {active
-      ?<div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>go('check-remove')}>Disattiva</button><button type="button" className="btn" onClick={()=>go('check-change')}>Cambia PIN</button></div>
-      :<button type="button" className="btn" onClick={()=>go('new')}>Attiva il PIN</button>}
+      ?<div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>go('check-remove')}>{t.pinDisable}</button><button type="button" className="btn" onClick={()=>go('check-change')}>{t.pinChange}</button></div>
+      :<button type="button" className="btn" onClick={()=>go('new')}>{t.pinEnable}</button>}
   </SettingsPanel>;
 }

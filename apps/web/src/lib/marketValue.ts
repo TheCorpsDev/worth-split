@@ -1,4 +1,6 @@
+import { labels } from '../i18n/labels';
 import type { Bucket,Valuation } from '../types';
+import { dateFormat,decimalSeparator,groupDigits } from './language';
 
 /** What a bucket is worth now, next to the money paid in (its balance). Amounts stay in integer cents (bigint). */
 export type MarketView={
@@ -41,10 +43,10 @@ export function marketView(bucket:Pick<Bucket,'balanceCents'|'marketValue'>):Mar
   return {valueCents,gainCents:valueCents-paid,gainTenths:gainTenths(valueCents,paid),estimated:moved!==0n,valuedOn:last.valuedOn};
 }
 
-/** "+5,1%", "−3,0%", "0,0%". */
+/** "+5,1%", "−3,0%", "0,0%"; "+5.1%" in English. */
 export function formatGain(tenths:bigint):string{
   const absolute=tenths<0n?-tenths:tenths;
-  return `${tenths>0n?'+':tenths<0n?'−':''}${(absolute/10n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.')},${absolute%10n}%`;
+  return `${tenths>0n?'+':tenths<0n?'−':''}${groupDigits((absolute/10n).toString())}${decimalSeparator()}${absolute%10n}%`;
 }
 
 export const marketValuePath=(bucketId:string)=>`/bucket/${bucketId}/valore`;
@@ -59,11 +61,11 @@ export const gainTone=(cents:bigint)=>cents>0n?'pos':cents<0n?'neg':'mu';
 /** Whole euros, rounded: only for the narrow tiles. */
 export const roundedEuroCents=(cents:bigint)=>(cents+50n)/100n*100n;
 
-const dayFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long',timeZone:'UTC'});
-const dayYearFormatter=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const dayFormatter=dateFormat({day:'numeric',month:'long',timeZone:'UTC'});
+const dayYearFormatter=dateFormat({day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 /** "oggi", "30 novembre", "30 novembre 2025". */
 export function formatValueDay(day:string,today:string):string{
-  if(day===today)return 'oggi';
+  if(day===today)return labels.today;
   return (day.slice(0,4)===today.slice(0,4)?dayFormatter:dayYearFormatter).format(new Date(`${day}T00:00:00Z`));
 }
 

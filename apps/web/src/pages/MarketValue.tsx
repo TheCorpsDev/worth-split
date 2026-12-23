@@ -14,6 +14,8 @@ import { todayIso } from '../lib/updateReminder';
 import { useGoBack } from '../lib/useGoBack';
 import { HoldingsIntro,HoldingsOverview } from './Holdings';
 import type { Bucket,Dashboard,Holding,Valuation } from '../types';
+import { common } from '../i18n/common';
+import { market as t } from '../i18n/market';
 
 const FIRST_ROWS=12;
 
@@ -50,51 +52,51 @@ function MarketValueView({bucket,holdings,holdingsError}:{bucket:Bucket;holdings
     mutationFn:()=>api(`/buckets/${bucket.id}/valuations`,{method:'DELETE'}),
     onSuccess:()=>{refreshFinancialData(qc);goBack()},
   });
-  const header=<FlowHeader to={back} title={<span className="cap">{bucket.name}</span>} trailing={bucket.valueTracking?<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label="Altre azioni"><MoreHorizontal aria-hidden="true"/></button>:undefined}/>;
+  const header=<FlowHeader to={back} title={<span className="cap">{bucket.name}</span>} trailing={bucket.valueTracking?<button type="button" className="ib" onClick={()=>setSheet('actions')} aria-label={common.moreActions}><MoreHorizontal aria-hidden="true"/></button>:undefined}/>;
 
   return <>{!tracking?<div className="flow market-page">
     {header}
-    <h1 className="flow-title">Come vuoi seguire il valore?</h1>
+    <h1 className="flow-title">{t.howToFollow}</h1>
     <div className="sheet-list tracking-choice">
-      <Link className="sheet-option" to="?modo=automatic" replace><RefreshCw aria-hidden="true"/><span>Automatico<small>Aggiungi ETF e azioni, i prezzi arrivano dalla borsa</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
-      <Link className="sheet-option" to={valueEntryPath(bucket.id)}><PencilLine aria-hidden="true"/><span>A mano<small>Scrivi tu quanto vale, quando vuoi</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
+      <Link className="sheet-option" to="?modo=automatic" replace><RefreshCw aria-hidden="true"/><span>{t.automatic}<small>{t.automaticHint}</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
+      <Link className="sheet-option" to={valueEntryPath(bucket.id)}><PencilLine aria-hidden="true"/><span>{t.byHand}<small>{t.byHandHint}</small></span><ChevronRight className="mu" aria-hidden="true"/></Link>
     </div>
   </div>:automatic?<div className="flow market-page">
     {header}
-    {holdingsError?<p className="form-error" role="alert">Impossibile caricare i titoli. Riprova.</p>:holdings.length?<HoldingsOverview bucket={bucket} holdings={holdings} valuations={valuations} hidden={hidden}/>:<HoldingsIntro bucketId={bucket.id}/>}
+    {holdingsError?<p className="form-error" role="alert">{t.securitiesFailed}</p>:holdings.length?<HoldingsOverview bucket={bucket} holdings={holdings} valuations={valuations} hidden={hidden}/>:<HoldingsIntro bucketId={bucket.id}/>}
   </div>:<div className="flow market-page">
     {header}
     {bucket.marketValue?<>
       <ValueTotal bucket={bucket} hidden={hidden}/>
-      {history.isError&&<p className="form-error" role="alert">Impossibile caricare i valori inseriti.</p>}
+      {history.isError&&<p className="form-error" role="alert">{t.valuesFailed}</p>}
       {valuations.length>1&&<section className="market-history"><MarketChart valuations={valuations}/></section>}
-      {valuations.length>0&&<section className="holdings" aria-label="Valori">
-        <div className="section-row"><h2 className="cap">Valori <b className="mono">{valuations.length}</b></h2></div>
+      {valuations.length>0&&<section className="holdings" aria-label={t.values}>
+        <div className="section-row"><h2 className="cap">{t.values} <b className="mono">{valuations.length}</b></h2></div>
         <ul>{(all?valuations:valuations.slice(0,FIRST_ROWS)).map(row=>{
           const day=formatValueDay(row.valuedOn,today);
           const gainCents=BigInt(row.valueCents)-BigInt(row.balanceCents);
           const gain=gainTenths(BigInt(row.valueCents),BigInt(row.balanceCents));
-          return <li key={row.valuedOn} className="holding-row value-row"><span className="holding-main"><strong className="market-day">{day}</strong><small className="mono">{formatEuro(row.valueCents,hidden)}</small></span><span className={`mono holding-gain ${gainTone(gainCents)}`}>{gain!==null&&<strong>{formatGain(gain)}</strong>}<small>{formatEuro(gainCents,hidden,{sign:true})}</small></span><button type="button" className="market-remove" onClick={()=>{remove.reset();setRemoving(row)}} aria-label={`Cancella il valore: ${day}`}><Trash2 aria-hidden="true"/></button></li>;
+          return <li key={row.valuedOn} className="holding-row value-row"><span className="holding-main"><strong className="market-day">{day}</strong><small className="mono">{formatEuro(row.valueCents,hidden)}</small></span><span className={`mono holding-gain ${gainTone(gainCents)}`}>{gain!==null&&<strong>{formatGain(gain)}</strong>}<small>{formatEuro(gainCents,hidden,{sign:true})}</small></span><button type="button" className="market-remove" onClick={()=>{remove.reset();setRemoving(row)}} aria-label={t.deleteValue(day)}><Trash2 aria-hidden="true"/></button></li>;
         })}</ul>
-        {!all&&valuations.length>FIRST_ROWS&&<button type="button" className="text-btn" onClick={()=>setAll(true)}>Mostra tutti</button>}
+        {!all&&valuations.length>FIRST_ROWS&&<button type="button" className="text-btn" onClick={()=>setAll(true)}>{t.showAll}</button>}
       </section>}
-    </>:<div className="empty holdings-intro"><h2>Quanto vale oggi?</h2><p>Scrivi il valore quando vuoi: qui vedi quanto guadagni o perdi rispetto al versato.</p></div>}
+    </>:<div className="empty holdings-intro"><h2>{common.worthToday}</h2><p>{t.introHint}</p></div>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><Link className="btn" to={valueEntryPath(bucket.id)}>{bucket.marketValue?'Aggiorna valore':'Inserisci valore'}</Link></div>
+    <div className="flow-foot"><Link className="btn" to={valueEntryPath(bucket.id)}>{bucket.marketValue?t.updateValue:t.enterValue}</Link></div>
   </div>}
-    {sheet==='actions'&&<Modal title="Valore di mercato" onClose={()=>setSheet(null)}><div className="sheet-list">
-      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><Settings2 aria-hidden="true"/><span>Cambia modo<small>Adesso è {automatic?'automatico':'a mano'}</small></span></Link>
-      <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>Smetti di seguire il valore</span></button>
+    {sheet==='actions'&&<Modal title={common.marketValue} onClose={()=>setSheet(null)}><div className="sheet-list">
+      <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><Settings2 aria-hidden="true"/><span>{t.changeMode}<small>{automatic?t.nowAutomatic:t.nowByHand}</small></span></Link>
+      <button type="button" className="sheet-option danger" onClick={()=>{stop.reset();setSheet('stop')}}><Trash2 aria-hidden="true"/><span>{t.stop}</span></button>
     </div></Modal>}
-    {sheet==='stop'&&<Modal title="Smettere di seguire il valore?" onClose={()=>setSheet(null)}><div className="stack">
-      <p className="market-note">Titoli, movimenti dei titoli e valori inseriti per {bucket.name} si cancellano e non si possono recuperare. Il saldo non cambia.</p>
-      {stop.isError&&<p className="form-error" role="alert">Operazione non riuscita. Riprova.</p>}
-      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={stop.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>stop.mutate()} disabled={stop.isPending}>{stop.isPending?'Cancellazione…':'Cancella tutto'}</button></div>
+    {sheet==='stop'&&<Modal title={t.stopTitle} onClose={()=>setSheet(null)}><div className="stack">
+      <p className="market-note">{t.stopHint(bucket.name)}</p>
+      {stop.isError&&<p className="form-error" role="alert">{common.failed}</p>}
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setSheet(null)} disabled={stop.isPending}>{common.cancel}</button><button type="button" className="btn danger" onClick={()=>stop.mutate()} disabled={stop.isPending}>{stop.isPending?t.deleting:t.deleteAll}</button></div>
     </div></Modal>}
-    {removing&&<Modal title="Cancellare questo valore?" onClose={()=>setRemoving(null)}><div className="stack">
-      <p className="market-note">{formatEuro(removing.valueCents,hidden)}, inserito {removing.valuedOn===today?'oggi':`il ${formatValueDay(removing.valuedOn,today)}`}. Il saldo non cambia.</p>
-      {remove.isError&&<p className="form-error" role="alert">Operazione non riuscita. Riprova.</p>}
-      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setRemoving(null)} disabled={remove.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>remove.mutate(removing.valuedOn)} disabled={remove.isPending}>{remove.isPending?'Cancellazione…':'Cancella'}</button></div>
+    {removing&&<Modal title={t.removeTitle} onClose={()=>setRemoving(null)}><div className="stack">
+      <p className="market-note">{t.removeHint(formatEuro(removing.valueCents,hidden),removing.valuedOn===today?null:formatValueDay(removing.valuedOn,today))}</p>
+      {remove.isError&&<p className="form-error" role="alert">{common.failed}</p>}
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setRemoving(null)} disabled={remove.isPending}>{common.cancel}</button><button type="button" className="btn danger" onClick={()=>remove.mutate(removing.valuedOn)} disabled={remove.isPending}>{remove.isPending?t.deleting:t.delete}</button></div>
     </div></Modal>}
   </>;
 }

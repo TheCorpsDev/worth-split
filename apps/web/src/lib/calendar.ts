@@ -1,3 +1,4 @@
+import { dateFormat } from './language';
 import { daysInMonth } from './planned';
 
 const iso=(date:Date)=>date.toISOString().slice(0,10);
@@ -21,7 +22,7 @@ export function monthGrid(month:string):(string|null)[]{
   });
 }
 
-const shortDay=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-const longDay=new Intl.DateTimeFormat('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const shortDay=dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const longDay=dateFormat({weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 export const formatDay=(day:string)=>shortDay.format(utc(day));
 export const formatLongDay=(day:string)=>longDay.format(utc(day));

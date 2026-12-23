@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { errors as t } from '../i18n/errors';
 
 /** What the history screen is showing; empty values are left out. */
 export type MovementFilters={year?:string;month?:string;bucketId?:string;kind?:string;query?:string};
@@ -14,8 +15,8 @@ export function movementsExportParams({year,month,bucketId,kind,query}:MovementF
 }
 
 export function exportErrorMessage(error:unknown){
-  if(error instanceof ApiError&&error.code==='EXPORT_TOO_LARGE')return 'Sono troppi movimenti per un solo file: scegli un periodo più breve.';
-  return 'Esportazione non riuscita. Riprova.';
+  if(error instanceof ApiError&&error.code==='EXPORT_TOO_LARGE')return t.exportTooLarge;
+  return t.exportFailed;
 }
 
 /** Downloads the movements as a CSV file; the server applies the filters and the session cookie. */

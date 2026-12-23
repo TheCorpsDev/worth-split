@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
-import { message, greeting, type Recipient } from './passwordLinks.js';
+import { emailTexts } from '../i18n/emails.js';
+import { message, type Recipient } from './passwordLinks.js';
 import type { Mailer, MailMessage } from './mailer.js';
 
 /** Days without a movement or a bank check before the reminder goes out (and between two reminders). */
@@ -16,18 +17,10 @@ const MAX_PER_RUN = 50;
 export const localHour = (date: Date) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Rome' }).format(date));
 
 /** The mail carries no amounts: a mailbox is not as private as the app. */
-export const staleReminderEmail = (recipient: Recipient, appOrigin: string): MailMessage => message(
-  'stale_reminder',
-  recipient.email,
-  'Ricordati di aggiornare i tuoi bucket',
-  [
-    greeting(recipient),
-    `Sono passati almeno ${STALE_DAYS} giorni dall’ultimo aggiornamento. Se qualcosa è cambiato, registra i movimenti o controlla il saldo in banca: bastano due minuti.`,
-  ],
-  { label: 'Apri Worth Split', url: appOrigin.replace(/\/+$/, '') },
-  'Ricevi questa email perché hai attivato i promemoria. Puoi disattivarli da Impostazioni → Notifiche.',
-  { fallbackLink: false },
-);
+export function staleReminderEmail(recipient: Recipient, appOrigin: string): MailMessage {
+  const texts = emailTexts(recipient.locale);
+  return message('stale_reminder', recipient, texts.stale.title, [texts.stale.body(STALE_DAYS)], { label: texts.openApp, url: appOrigin.replace(/\/+$/, '') }, texts.stale.footer, { fallbackLink: false });
+}
 
 type Due = Recipient & { userId: string };
 
@@ -37,7 +30,7 @@ type Due = Recipient & { userId: string };
  */
 export async function findStaleReminderRecipients(db: Pick<Pool, 'query'>, now: Date, limit = MAX_PER_RUN): Promise<Due[]> {
   const result = await db.query<Due>(
-    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName"
+    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName", s.locale
        FROM users u JOIN user_settings s ON s.user_id = u.id
       WHERE s.notify_stale_reminder AND u.is_active AND NOT u.must_change_password
         AND GREATEST(

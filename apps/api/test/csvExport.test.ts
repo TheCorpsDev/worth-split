@@ -44,7 +44,7 @@ describe('csv cells', () => {
   });
 
   it('builds one line per movement with Italian labels', () => {
-    const text = movementsCsv([{ day: '21/12/2026', time: '10:30', kind: 'adjustment', bucketName: 'Vacanze', amountCents: '-5000', balanceAfterCents: '1725000', note: '=evil' }]);
+    const text = movementsCsv([{ day: '21/12/2026', time: '10:30', kind: 'adjustment', bucketName: 'Vacanze', amountCents: '-5000', balanceAfterCents: '1725000', note: '=evil' }], 'it-IT');
     expect(text).toBe("\uFEFFData;Ora;Tipo;Bucket;Importo;Saldo dopo;Nota\r\n21/12/2026;10:30;Rettifica;Vacanze;-50,00;17250,00;'=evil\r\n");
   });
 });

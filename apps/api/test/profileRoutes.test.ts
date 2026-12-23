@@ -22,7 +22,7 @@ describe('personal password changes',()=>{
 
   it('clears the temporary flag and revokes all sessions except the current one',async()=>{
     const app=Fastify();await app.register(cookie);registerProfileRoutes(app);await app.ready();
-    queryMock.mockResolvedValue({rows:[{passwordHash:'old-password-hash'}]});
+    queryMock.mockResolvedValue({rows:[{passwordHash:'old-password-hash',locale:'it-IT'}]});
     verifyMock.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     clientQueryMock.mockResolvedValue({rows:[]});
 
@@ -42,7 +42,7 @@ describe('personal password changes',()=>{
 
   it('rejects an incorrect current password without changing data',async()=>{
     const app=Fastify();await app.register(cookie);registerProfileRoutes(app);await app.ready();
-    queryMock.mockResolvedValue({rows:[{passwordHash:'old-password-hash'}]});
+    queryMock.mockResolvedValue({rows:[{passwordHash:'old-password-hash',locale:'it-IT'}]});
     verifyMock.mockResolvedValue(false);
 
     const response=await app.inject({method:'POST',url:'/api/profile/password',payload:{currentPassword:'wrong-password',newPassword:'personal-pass-456'}});

@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import { formatEuro } from '../lib/money';
 import { downloadMovementsCsv,exportErrorMessage } from '../lib/downloadCsv';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
+import { numberFormat,useLocale } from '../lib/language';
+import { monthNames } from '../lib/planned';
 import { formatOperationAmount,operationDay,operationTime,summarizeOperation } from '../lib/operations';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Dashboard,Operation,OperationEntry } from '../types';
@@ -13,13 +15,15 @@ import { SelectControl } from '../components/SelectControl';
 import { BackLink } from '../components/BackLink';
 import { Modal } from '../components/Modal';
 import { Facts } from '../components/Facts';
+import { labels } from '../i18n/labels';
+import { common } from '../i18n/common';
+import { history as t } from '../i18n/history';
 
 const PAGE_SIZE=30;
 // Desktop shows numbered pages over the loaded (and locally filtered) list.
 const DESKTOP_PAGE_SIZE=20;
-const monthNames=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 type Kind='all'|Operation['kind'];
-const kinds:{value:Kind;label:string}[]=[{value:'all',label:'Tutti'},{value:'transfer',label:'Trasferimenti'},{value:'distribution',label:'Distribuzioni'},{value:'adjustment',label:'Rettifiche'},{value:'rebalance',label:'Ribilanciamenti'}];
+const kinds:Kind[]=['all','transfer','distribution','adjustment','rebalance'];
 const icons={transfer:ArrowRightLeft,distribution:GitFork,rebalance:Scale,adjustment:PencilLine} as const;
 
 export function History(){
@@ -96,19 +100,19 @@ export function History(){
     catch(error){setExportError(exportErrorMessage(error))}
     finally{setExporting(false)}
   }
-  const exportLabel=filtered?'Esporta in CSV i movimenti filtrati':'Esporta in CSV tutti i movimenti';
+  const exportLabel=filtered?t.exportFiltered:t.exportAll;
   const exportStatus=exportError&&<p className="form-error" role="alert">{exportError}</p>;
 
-  const pager=!mobile&&(page>0||hasNextDesktopPage||hasNextPage)&&<nav className="pager" aria-label="Pagine dei movimenti">
-    <button type="button" className="ib" onClick={()=>goToPage(page-1)} disabled={page===0} aria-label="Pagina precedente"><ChevronLeft aria-hidden="true"/></button>
-    {pageNumbers(page,loadedPages).map((item,index)=>item===null?<span key={`gap-${index}`} className="pager-gap mono" aria-hidden="true">…</span>:<button type="button" key={item} className={`pager-page mono${item===page?' on':''}`} onClick={()=>goToPage(item)} aria-current={item===page?'page':undefined} aria-label={`Pagina ${item+1}`}>{item+1}</button>)}
+  const pager=!mobile&&(page>0||hasNextDesktopPage||hasNextPage)&&<nav className="pager" aria-label={t.pages}>
+    <button type="button" className="ib" onClick={()=>goToPage(page-1)} disabled={page===0} aria-label={t.previousPage}><ChevronLeft aria-hidden="true"/></button>
+    {pageNumbers(page,loadedPages).map((item,index)=>item===null?<span key={`gap-${index}`} className="pager-gap mono" aria-hidden="true">…</span>:<button type="button" key={item} className={`pager-page mono${item===page?' on':''}`} onClick={()=>goToPage(item)} aria-current={item===page?'page':undefined} aria-label={t.page(item+1)}>{item+1}</button>)}
     {hasNextPage&&<span className="pager-gap mono" aria-hidden="true">…</span>}
-    <button type="button" className="ib" onClick={()=>goToPage(page+1)} disabled={!hasNextDesktopPage} aria-label="Pagina successiva"><ChevronRight aria-hidden="true"/></button>
-    <span className="pager-info mono">{visible.length===0?'0':`${pageStart+1}–${pageStart+pageItems.length}`} di {visible.length}{hasNextPage?'+':''}</span>
+    <button type="button" className="ib" onClick={()=>goToPage(page+1)} disabled={!hasNextDesktopPage} aria-label={t.nextPage}><ChevronRight aria-hidden="true"/></button>
+    <span className="pager-info mono">{t.shown(visible.length===0?'0':`${pageStart+1}–${pageStart+pageItems.length}`,`${visible.length}${hasNextPage?'+':''}`)}</span>
   </nav>;
-  const desktopStatus=isFetchNextPageError?<div className="load-more"><button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>Riprova a caricare</button></div>:isFetchingNextPage&&pageItems.length<DESKTOP_PAGE_SIZE?<div className="load-more">Caricamento movimenti…</div>:null;
+  const desktopStatus=isFetchNextPageError?<div className="load-more"><button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>{t.retryLoading}</button></div>:isFetchingNextPage&&pageItems.length<DESKTOP_PAGE_SIZE?<div className="load-more">{t.loading}</div>:null;
   const list=isLoading?<div className="skeleton card"/>:visible.length===0&&!hasNextPage
-    ?<div className="empty"><span className="empty-icon"><Clock3/></span><h3>Nessuna operazione</h3><p>{filtered?'Non ci sono movimenti con i filtri selezionati.':'Le modifiche ai bucket compariranno qui.'}</p>{filtered&&<button className="btn sm" onClick={resetFilters}>Azzera filtri</button>}</div>
+    ?<div className="empty"><span className="empty-icon"><Clock3/></span><h3>{t.none}</h3><p>{filtered?t.noneFiltered:t.noneYet}</p>{filtered&&<button className="btn sm" onClick={resetFilters}>{common.clearFilters}</button>}</div>
     :!mobile?<>
       <div className="tile op-table">{pageItems.map(operation=><OperationRow key={operation.id} operation={operation} hidden={hidden} desktop colors={colors}/>)}</div>
       {desktopStatus}
@@ -116,23 +120,23 @@ export function History(){
     </>
     :<>
       <div className="op-list">{visible.map(operation=><OperationRow key={operation.id} operation={operation} hidden={hidden} desktop={false} colors={colors}/>)}</div>
-      {hasNextPage?<div className="load-more" ref={loadMoreRef}>{isFetchNextPageError?<button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>Riprova a caricare</button>:isFetchingNextPage?'Caricamento movimenti…':'Scorri per caricare altri movimenti'}</div>:<div className="load-more">Tutti i movimenti sono stati caricati</div>}
+      {hasNextPage?<div className="load-more" ref={loadMoreRef}>{isFetchNextPageError?<button type="button" className="btn outline sm" onClick={()=>void fetchNextPage()}>{t.retryLoading}</button>:isFetchingNextPage?t.loading:t.scrollForMore}</div>:<div className="load-more">{t.allLoaded}</div>}
     </>;
 
   if(mobile)return <div className="screen history">
     <header className="screen-head">
-      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
-      <div className="head-actions"><button className="ib" onClick={()=>setSearching(value=>!value)} aria-label="Cerca" aria-expanded={searching}><Search aria-hidden="true"/></button><button className={`ib${year||month||bucketId?' lime':''}`} onClick={()=>setFiltersOpen(true)} aria-label="Filtri: mese, anno, bucket"><SlidersHorizontal aria-hidden="true"/></button><button className="ib" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/></button></div>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label={common.back}><ChevronLeft aria-hidden="true"/></BackLink>}<h1>{common.operations}</h1></div>
+      <div className="head-actions"><button className="ib" onClick={()=>setSearching(value=>!value)} aria-label={t.search} aria-expanded={searching}><Search aria-hidden="true"/></button><button className={`ib${year||month||bucketId?' lime':''}`} onClick={()=>setFiltersOpen(true)} aria-label={t.filtersHint}><SlidersHorizontal aria-hidden="true"/></button><button className="ib" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/></button></div>
     </header>
-    {searching&&<label className="pill-input"><Search aria-hidden="true"/><input autoFocus placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/>{query&&<button type="button" className="text-btn" onClick={()=>setQuery('')} aria-label="Cancella ricerca"><X aria-hidden="true"/></button>}</label>}
-    <div className="chip-row" role="group" aria-label="Tipo di operazione">{kinds.map(item=><button key={item.value} type="button" className="chip" aria-pressed={kind===item.value} onClick={()=>setKind(item.value)}>{item.label}</button>)}</div>
+    {searching&&<label className="pill-input"><Search aria-hidden="true"/><input autoFocus placeholder={t.searchPlaceholder} aria-label={t.searchLabel} value={query} onChange={event=>setQuery(event.currentTarget.value)}/>{query&&<button type="button" className="text-btn" onClick={()=>setQuery('')} aria-label={t.clearSearch}><X aria-hidden="true"/></button>}</label>}
+    <div className="chip-row" role="group" aria-label={t.kind}>{kinds.map(item=><button key={item} type="button" className="chip" aria-pressed={kind===item} onClick={()=>setKind(item)}>{t.kinds[item]}</button>)}</div>
     {exportStatus}
     {list}
-    {filtersOpen&&<Modal title="Filtri" onClose={()=>setFiltersOpen(false)}><div className="stack">
-      <label>Mese<SelectControl value={month} onChange={setMonth} options={[{value:'',label:'Tutti'},...monthNames.map((label,index)=>({value:String(index+1),label}))]}/></label>
-      <label>Anno<SelectControl value={year} onChange={setYear} options={[{value:'',label:'Tutti'},...availableYears.map(value=>({value:String(value),label:String(value)}))]}/></label>
-      <label>Bucket<SelectControl value={bucketId} onChange={setBucketId} options={[{value:'',label:'Tutti'},...buckets.map(bucket=>({value:bucket.id,label:bucket.name,color:bucket.color}))]}/></label>
-      <div className="edit-actions"><button type="button" className="secondary" onClick={()=>{setYear('');setMonth('');setBucketId('')}}>Azzera</button><button type="button" className="primary" onClick={()=>setFiltersOpen(false)}>Mostra</button></div>
+    {filtersOpen&&<Modal title={t.filters} onClose={()=>setFiltersOpen(false)}><div className="stack">
+      <label>{common.month}<SelectControl value={month} onChange={setMonth} options={[{value:'',label:common.all},...monthNames().map((label,index)=>({value:String(index+1),label}))]}/></label>
+      <label>{common.year}<SelectControl value={year} onChange={setYear} options={[{value:'',label:common.all},...availableYears.map(value=>({value:String(value),label:String(value)}))]}/></label>
+      <label>{labels.grouping.bucket}<SelectControl value={bucketId} onChange={setBucketId} options={[{value:'',label:common.all},...buckets.map(bucket=>({value:bucket.id,label:bucket.name,color:bucket.color}))]}/></label>
+      <div className="edit-actions"><button type="button" className="secondary" onClick={()=>{setYear('');setMonth('');setBucketId('')}}>{t.clear}</button><button type="button" className="primary" onClick={()=>setFiltersOpen(false)}>{t.show}</button></div>
     </div></Modal>}
   </div>;
 
@@ -141,27 +145,27 @@ export function History(){
   const yearIndex=availableYears.indexOf(shownYear);
   return <div className="screen history history-desktop">
     <header className="desk-head">
-      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}<h1>Movimenti</h1></div>
-      <label className="pill-input desk-search"><Search aria-hidden="true"/><input placeholder="Cerca nota o bucket" aria-label="Cerca nei movimenti" value={query} onChange={event=>setQuery(event.currentTarget.value)}/></label>
-      <button type="button" className="btn outline sm" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/>{exporting?'Preparo il file…':'Esporta CSV'}</button>
+      <div className="head-title">{fromBucket&&<BackLink to={`/bucket/${fromBucket}`} label={common.back}><ChevronLeft aria-hidden="true"/></BackLink>}<h1>{common.operations}</h1></div>
+      <label className="pill-input desk-search"><Search aria-hidden="true"/><input placeholder={t.searchPlaceholder} aria-label={t.searchLabel} value={query} onChange={event=>setQuery(event.currentTarget.value)}/></label>
+      <button type="button" className="btn outline sm" onClick={()=>void exportCsv()} disabled={exporting} aria-label={exportLabel}><Download aria-hidden="true"/>{exporting?t.preparing:t.export}</button>
     </header>
     {exportStatus}
     <div className="history-layout">
-      <aside className="tile history-filters" aria-label="Filtri">
-        <div className="chip-row wrap" role="group" aria-label="Tipo di operazione">{kinds.map(item=><button key={item.value} type="button" className="chip" aria-pressed={kind===item.value} onClick={()=>setKind(item.value)}>{item.label}</button>)}</div>
+      <aside className="tile history-filters" aria-label={t.filters}>
+        <div className="chip-row wrap" role="group" aria-label={t.kind}>{kinds.map(item=><button key={item} type="button" className="chip" aria-pressed={kind===item} onClick={()=>setKind(item)}>{t.kinds[item]}</button>)}</div>
         <div>
-          <div className="row-between filter-head"><span className="cap">Anno</span><span className="year-step mono"><button type="button" onClick={()=>setYear(String(availableYears[yearIndex+1]??shownYear-1))} disabled={yearIndex>=availableYears.length-1&&availableYears.length>0} aria-label="Anno precedente"><ChevronLeft aria-hidden="true"/></button>{year||'Tutti'}<button type="button" onClick={()=>setYear(yearIndex>0?String(availableYears[yearIndex-1]):'')} disabled={!year} aria-label="Anno successivo"><ChevronRight aria-hidden="true"/></button></span></div>
-          <div className="month-grid">{monthNames.map((name,index)=>{
+          <div className="row-between filter-head"><span className="cap">{common.year}</span><span className="year-step mono"><button type="button" onClick={()=>setYear(String(availableYears[yearIndex+1]??shownYear-1))} disabled={yearIndex>=availableYears.length-1&&availableYears.length>0} aria-label={t.previousYear}><ChevronLeft aria-hidden="true"/></button>{year||common.all}<button type="button" onClick={()=>setYear(yearIndex>0?String(availableYears[yearIndex-1]):'')} disabled={!year} aria-label={t.nextYear}><ChevronRight aria-hidden="true"/></button></span></div>
+          <div className="month-grid">{monthNames().map((name,index)=>{
             const value=String(index+1);
             const future=shownYear===now.getFullYear()&&index>now.getMonth();
             return <button type="button" key={name} className={`mono month-cell${month===value?' on':''}`} disabled={future} aria-pressed={month===value} onClick={()=>setMonth(month===value?'':value)}>{name.slice(0,3)}</button>;
           })}</div>
         </div>
         <div>
-          <div className="cap filter-head">Bucket</div>
+          <div className="cap filter-head">{labels.grouping.bucket}</div>
           {buckets.map(bucket=>{const active=!bucketId||bucketId===bucket.id;return <button type="button" key={bucket.id} className="bucket-check" aria-pressed={bucketId===bucket.id} onClick={()=>setBucketId(bucketId===bucket.id?'':bucket.id)}><span className="check-box" style={{borderColor:bucket.color,background:active?bucket.color:'transparent'}}/>{bucket.name}</button>})}
         </div>
-        <button type="button" className="btn outline" onClick={resetFilters} disabled={!filtered}>Azzera filtri</button>
+        <button type="button" className="btn outline" onClick={resetFilters} disabled={!filtered}>{common.clearFilters}</button>
       </aside>
       <section className="history-results"><div ref={resultsTopRef} className="scroll-anchor"/>{list}</section>
     </div>
@@ -169,6 +173,8 @@ export function History(){
 }
 
 const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:{operation:Operation;hidden:boolean;desktop:boolean;colors:Map<string,string>}){
+  // `memo` ferma il ridisegno che arriva dall'alto: la riga deve seguire la lingua da sola.
+  useLocale();
   const [expanded,setExpanded]=useState(false);
   const detailId=useId();
   const summary=summarizeOperation(operation,hidden);
@@ -180,8 +186,8 @@ const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:
     <div className="op-title"><Icon className="i16 mu" aria-hidden="true"/><strong>{summary.title}</strong>{distribution&&<ChevronDown className="i16 mu op-chevron" aria-hidden="true"/>}</div>
     <p className="op-sub"><Facts items={summary.details}/></p>
     {distribution&&(desktop
-      ?<div className="op-entries" aria-label="Bucket destinatari">{recipients.map(entry=><span key={entry.bucketId} className="mono op-entry"><span>{entry.bucketName}</span> {formatEuro(entry.amountCents,hidden,{sign:true})}</span>)}</div>
-      :<div className="op-bar" role="img" aria-label={`Bucket destinatari: ${recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', ')}`}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}
+      ?<div className="op-entries" aria-label={t.recipients}>{recipients.map(entry=><span key={entry.bucketId} className="mono op-entry"><span>{entry.bucketName}</span> {formatEuro(entry.amountCents,hidden,{sign:true})}</span>)}</div>
+      :<div className="op-bar" role="img" aria-label={t.recipientsList(recipients.map(entry=>`${entry.bucketName} ${formatEuro(entry.amountCents,hidden,{sign:true})}`).join(', '))}>{recipients.map(entry=><span key={entry.bucketId} style={{flex:Number(BigInt(entry.amountCents)),background:colors.get(entry.bucketId)??'var(--ink)'}}/>)}</div>)}
   </>;
   return <article className={`op${expanded?' expanded':''}`}>
     <div className="op-date"><div className="mono op-day">{day.day}</div><div className="cap">{day.month}</div>{desktop&&<div className="cap">{operationTime(operation.occurredAt)}</div>}</div>
@@ -194,6 +200,7 @@ const OperationRow=memo(function OperationRow({operation,hidden,desktop,colors}:
   </article>;
 });
 
+const shareFormat=numberFormat({minimumFractionDigits:1,maximumFractionDigits:1});
 /** How a distribution was split: amount and share of the distributed total for every recipient bucket. */
 function DistributionDetail({id,recipients,hidden,colors}:{id:string;recipients:OperationEntry[];hidden:boolean;colors:Map<string,string>}){
   const total=recipients.reduce((sum,entry)=>sum+BigInt(entry.amountCents),0n);
@@ -201,10 +208,10 @@ function DistributionDetail({id,recipients,hidden,colors}:{id:string;recipients:
     const amount=BigInt(entry.amountCents);
     return {entry,amount,share:distributionShare(amount,total)};
   }).sort((a,b)=>b.amount>a.amount?1:b.amount<a.amount?-1:0);
-  return <div className="op-detail" id={id} role="region" aria-label="Dettaglio distribuzione">
+  return <div className="op-detail" id={id} role="region" aria-label={t.splitDetail}>
     <ul className="op-detail-rows">{rows.map(({entry,amount,share})=><li key={entry.bucketId} className="op-detail-row">
       <span className="comp-name"><i className="dot" style={{background:colors.get(entry.bucketId)??'var(--ink)'}}/>{entry.bucketName}</span>
-      <span className="mono mu op-detail-share">{share.toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1})}%</span>
+      <span className="mono mu op-detail-share">{shareFormat.format(share)}%</span>
       <span className="mono op-detail-amount">{formatEuro(amount,hidden)}</span>
     </li>)}</ul>
   </div>;

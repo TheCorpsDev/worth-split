@@ -1,23 +1,13 @@
+import { labels } from '../i18n/labels';
 import type { Bucket,Institution,ProductType } from '../types';
 
-export const productTypeLabels:Record<ProductType,string>={
-  current_account:'Conto corrente',
-  savings_account:'Conto risparmio',
-  deposit_account:'Conto deposito',
-  postal_savings:'Libretto postale',
-  investment_account:'Conto titoli',
-  pension_fund:'Fondo pensione',
-  prepaid_card:'Carta prepagata',
-  cash:'Contanti',
-  other:'Altro',
-};
-export const productTypes=Object.keys(productTypeLabels) as ProductType[];
+export const productTypes:ProductType[]=['current_account','savings_account','deposit_account','postal_savings','investment_account','pension_fund','prepaid_card','cash','other'];
 
 type Placement=Pick<Bucket,'institution'|'productType'|'accountReference'>;
 
 /** Institution, product and reference that are known, in this order. */
 export function placementParts(bucket:Placement):string[]{
-  return [bucket.institution,bucket.productType?productTypeLabels[bucket.productType]:null,bucket.accountReference].filter((part):part is string=>Boolean(part));
+  return [bucket.institution,bucket.productType?labels.productType[bucket.productType]:null,bucket.accountReference].filter((part):part is string=>Boolean(part));
 }
 
 /** Institutions already used, to suggest them when typing a new one. */

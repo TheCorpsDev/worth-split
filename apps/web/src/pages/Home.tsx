@@ -3,15 +3,17 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft,Check,Eye,EyeOff,GitFork,GripVertical,Lock,Plus,Scale,TrendingDown,TrendingUp,WifiOff } from 'lucide-react';
 import { Link,useNavigate } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
-import { formatEuro,percent,safeCents,sanitizeDecimalInput } from '../lib/money';
+import { formatEuro,formatPercent,percent,safeCents,sanitizeDecimalInput,shownDecimal } from '../lib/money';
+import { dateFormat } from '../lib/language';
+import { labels } from '../i18n/labels';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { sessionQuery } from '../lib/session';
 import { refreshFinancialData } from '../lib/queryInvalidation';
-import { dueDayOf,monthName,pendingAmount,plannedSummary,todayMonth } from '../lib/planned';
+import { capitalize,dueDayOf,monthInText,pendingAmount,plannedSummary,shortMonthInText,todayMonth } from '../lib/planned';
 import { formatOperationAmount,operationDay,summarizeOperation } from '../lib/operations';
 import { Avatar } from '../components/Avatar';
 import { useMobileLayout } from '../lib/useMobileLayout';
-import type { Bucket,CurrentUser,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
+import type { Bucket,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
 import { MarketTileLine } from '../components/MarketValue';
 import { GoalProgress } from '../components/GoalProgress';
@@ -25,10 +27,11 @@ import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../lib/withdrawal';
 import { Sparkline } from '../components/Sparkline';
 import { BrandMark } from '../components/BrandMark';
+import { common } from '../i18n/common';
+import { home as t } from '../i18n/home';
 
-const dateCap=new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'});
-const dateLong=new Intl.DateTimeFormat('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-function capitalize(value:string){return value.charAt(0).toUpperCase()+value.slice(1)}
+const dateCap=dateFormat({weekday:'short',day:'numeric',month:'short'});
+const dateLong=dateFormat({weekday:'long',day:'numeric',month:'long',year:'numeric'});
 
 export function Home(){
   const qc=useQueryClient();
@@ -65,11 +68,11 @@ export function Home(){
 
   // Same places as the page to come, so nothing moves when the data arrives.
   if(dashboard.isLoading&&!mobile)return <div className="screen home home-desktop">
-    <header className="desk-head"><div><div className="cap">{capitalize(dateLong.format(new Date()))}</div><h1>{greetingName(me.data?.user)}</h1></div></header>
+    <header className="desk-head"><div><div className="cap">{capitalize(dateLong.format(new Date()))}</div><h1>{t.greeting(me.data?.user.firstName)}</h1></div></header>
     <div className="bento desk-loading"><div className="s6"><div className="skeleton"/></div><div className="s3"><div className="skeleton"/></div><div className="s3"><div className="skeleton"/></div></div>
   </div>;
   if(dashboard.isLoading)return <div className="screen"><div className="skeleton hero"/><div className="skeleton card"/></div>;
-  if(dashboard.isError||!dashboard.data)return <div className="screen"><div className="state"><WifiOff/><h2>Impossibile caricare i dati</h2><p>Controlla la connessione e riprova.</p></div></div>;
+  if(dashboard.isError||!dashboard.data)return <div className="screen"><div className="state"><WifiOff/><h2>{t.loadFailed}</h2><p>{common.checkConnection}</p></div></div>;
   const data=dashboard.data;
   const user=me.data?.user;
   const rank=new Map(order?.map((id,index)=>[id,index]));
@@ -83,51 +86,51 @@ export function Home(){
   const now=new Date();
 
 
-  const changeChip=<span className="hero-chip">{change>=0n?<TrendingUp className="i16" aria-hidden="true"/>:<TrendingDown className="i16" aria-hidden="true"/>}{hidden?'••••':`${change>=0n?'+':'−'}${formatEuro(change<0n?-change:change).slice(1)}`} {monthName(month).slice(0,3).toLowerCase()}</span>;
-  const allocationBar=allocation.length>0&&<div className="allocation" role="img" aria-label="Ripartizione del patrimonio">{allocation.map(bucket=><span key={bucket.id} style={{flex:percent(bucket.balanceCents,data.totalCents),background:bucket.color}} title={`${bucket.name}: ${percent(bucket.balanceCents,data.totalCents).toLocaleString('it-IT')}%`}/>)}</div>;
+  const changeChip=<span className="hero-chip">{change>=0n?<TrendingUp className="i16" aria-hidden="true"/>:<TrendingDown className="i16" aria-hidden="true"/>}{hidden?'••••':`${change>=0n?'+':'−'}${formatEuro(change<0n?-change:change).slice(1)}`} {shortMonthInText(month)}</span>;
+  const allocationBar=allocation.length>0&&<div className="allocation" role="img" aria-label={t.allocation}>{allocation.map(bucket=><span key={bucket.id} style={{flex:percent(bucket.balanceCents,data.totalCents),background:bucket.color}} title={`${bucket.name}: ${formatPercent(percent(bucket.balanceCents,data.totalCents))}`}/>)}</div>;
   const bucketTiles=data.buckets.length===0
-    ?<div className="empty"><span className="empty-icon"><Plus/></span><h3>Nessun bucket</h3><p>Crea il primo bucket per iniziare a dividere il patrimonio.</p><button className="btn sm" onClick={()=>openNewBucket()}>Crea bucket</button></div>
+    ?<div className="empty"><span className="empty-icon"><Plus/></span><h3>{common.noBuckets}</h3><p>{t.noBucketsHint}</p><button className="btn sm" onClick={()=>openNewBucket()}>{t.createBucket}</button></div>
     :<SortableGrid arranging={arranging} onReorder={ids=>{setOrder(ids);orderMutation.mutate(ids)}} items={buckets.map(bucket=>{
         const share=percent(bucket.balanceCents,data.totalCents);
-        return {id:bucket.id,name:bucket.name,to:`/bucket/${bucket.id}`,className:`bucket-tile${bucket.includeInTotal?'':' excluded'}`,label:`Apri ${bucket.name}${needsUpdate(bucket)?', saldo da controllare':''}`,content:<>
-          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="bucket-tile-meta">{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label="Protetto da prelievi" role="img"/>}<span className="mono mu bucket-share">{bucket.includeInTotal?`${share.toLocaleString('it-IT')}%`:'escluso'}</span></span></div>
+        return {id:bucket.id,name:bucket.name,to:`/bucket/${bucket.id}`,className:`bucket-tile${bucket.includeInTotal?'':' excluded'}`,label:t.openBucket(bucket.name,needsUpdate(bucket)),content:<>
+          <div className="bucket-tile-top"><BucketSquare type={bucket.type} color={bucket.color} size={mobile?28:30} logo={bucketLogo(bucket)}/><span className="bucket-tile-meta">{bucket.withdrawalProtected&&<Lock className="protected-lock" aria-label={common.withdrawalProtected} role="img"/>}<span className="mono mu bucket-share">{bucket.includeInTotal?formatPercent(share):t.excluded}</span></span></div>
           <div><h3>{bucket.name}</h3><Money className="mono bucket-amount" cents={bucket.balanceCents} hidden={hidden}/></div>
           {hasGoal(bucket)&&BigInt(bucket.plannedExpenseCents??'0')===0n?<GoalProgress bucket={bucket} hidden={hidden} variant="tile"/>:bucket.marketValue&&BigInt(bucket.plannedExpenseCents??'0')===0n?<MarketTileLine bucket={bucket} hidden={hidden}/>:<PlannedCommitment bucket={bucket} hidden={hidden}/>}
-          {needsUpdate(bucket)&&<span className="bucket-due-dot" title="Saldo da controllare" aria-hidden="true"/>}
+          {needsUpdate(bucket)&&<span className="bucket-due-dot" title={t.checkBalance} aria-hidden="true"/>}
         </>};
       })}/>;
   const bucketHeader=<div className="section-row">
-    <span className="cap">Bucket <b className="mono">{data.buckets.length}</b></span>
+    <span className="cap">{t.buckets} <b className="mono">{data.buckets.length}</b></span>
     <div className="section-actions">{arranging
-      ?<button className="text-btn" onClick={()=>setArranging(false)}><Check aria-hidden="true"/>Fatto</button>
-      :<>{data.buckets.length>1&&<button className="text-btn" onClick={()=>setArranging(true)}><GripVertical aria-hidden="true"/>Riordina</button>}{mobile&&<button className="text-btn" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>Nuovo</button>}</>}
+      ?<button className="text-btn" onClick={()=>setArranging(false)}><Check aria-hidden="true"/>{common.done}</button>
+      :<>{data.buckets.length>1&&<button className="text-btn" onClick={()=>setArranging(true)}><GripVertical aria-hidden="true"/>{t.arrange}</button>}{mobile&&<button className="text-btn" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>{t.new}</button>}</>}
     </div>
   </div>;
-  const arrangeHint=arranging&&<p className="arrange-hint" role="status">Tieni premuto un bucket e spostalo dove vuoi.</p>;
+  const arrangeHint=arranging&&<p className="arrange-hint" role="status">{t.arrangeHint}</p>;
 
   if(mobile)return <div className="screen home">
     <header className="home-head">
-      <div className="home-hello"><BrandMark className="brand-mark home-mark"/><div><div className="cap">{capitalize(dateCap.format(now)).replaceAll('.','')}</div><div className="home-name">{greetingName(user)}</div></div></div>
-      <div className="home-head-actions"><button className="ib" onClick={toggle} disabled={isUpdating} aria-label={hidden?'Mostra importi':'Nascondi importi'}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}</button>{user&&<Link to="/impostazioni" aria-label="Profilo e impostazioni"><Avatar user={user} className="ib ink"/></Link>}</div>
+      <div className="home-hello"><BrandMark className="brand-mark home-mark"/><div><div className="cap">{capitalize(dateCap.format(now)).replaceAll('.','')}</div><div className="home-name">{t.greeting(user?.firstName)}</div></div></div>
+      <div className="home-head-actions"><button className="ib" onClick={toggle} disabled={isUpdating} aria-label={hidden?common.showAmounts:common.hideAmounts}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}</button>{user&&<Link to="/impostazioni" aria-label={t.profile}><Avatar user={user} className="ib ink"/></Link>}</div>
     </header>
-    <section className="hero-tile home-hero" aria-label="Patrimonio">
-      <div className="cap">Patrimonio netto</div>
+    <section className="hero-tile home-hero" aria-label={t.netWorth}>
+      <div className="cap">{common.netWorth}</div>
       <Money className="mono home-total" cents={data.totalCents} hidden={hidden}/>
       <div className="home-hero-row">{changeChip}<Sparkline className="home-spark" months={sparkMonths}/></div>
       {allocationBar}
     </section>
-    <nav className="quick-actions" aria-label="Sposta denaro">
-      <Link className="qa" to="/sposta/trasferisci" aria-disabled={data.buckets.length<2}><ArrowRightLeft aria-hidden="true"/>Trasferisci</Link>
-      <Link className="qa" to="/sposta/distribuisci"><GitFork aria-hidden="true"/>Distribuisci</Link>
-      <Link className="qa" to="/sposta/ribilancia"><Scale aria-hidden="true"/>Ribilancia</Link>
+    <nav className="quick-actions" aria-label={t.moveMoney}>
+      <Link className="qa" to="/sposta/trasferisci" aria-disabled={data.buckets.length<2}><ArrowRightLeft aria-hidden="true"/>{common.transfer}</Link>
+      <Link className="qa" to="/sposta/distribuisci"><GitFork aria-hidden="true"/>{common.distribute}</Link>
+      <Link className="qa" to="/sposta/ribilancia"><Scale aria-hidden="true"/>{common.rebalance}</Link>
     </nav>
-    <Link className="tile home-due" to="/previsioni" aria-label="Spese previste del mese">
-      <div><div className="cap">Da pagare a {monthName(month).toLowerCase()} <b className="mono">{summary.pendingIncluded.length}</b></div><Money className="mono home-due-amount" cents={summary.pending} hidden={hidden}/></div>
-      <div className="home-due-after"><div className="cap">Poi resta</div><Money className="mono" cents={afterPlanned} hidden={hidden}/></div>
+    <Link className="tile home-due" to="/previsioni" aria-label={t.plannedOfMonth}>
+      <div><div className="cap">{t.dueIn(monthInText(month))} <b className="mono">{summary.pendingIncluded.length}</b></div><Money className="mono home-due-amount" cents={summary.pending} hidden={hidden}/></div>
+      <div className="home-due-after"><div className="cap">{t.thenLeft}</div><Money className="mono" cents={afterPlanned} hidden={hidden}/></div>
     </Link>
     {bucketHeader}
     {arrangeHint}
-    {orderMutation.isError&&<p className="form-error">Impossibile salvare l’ordine. Riprova.</p>}
+    {orderMutation.isError&&<p className="form-error">{t.orderFailed}</p>}
     {bucketTiles}
   </div>;
 
@@ -138,47 +141,47 @@ export function Home(){
   const short=committed.filter(bucket=>BigInt(bucket.plannedExpenseCents??'0')>BigInt(bucket.balanceCents));
   return <div className="screen home home-desktop">
     <header className="desk-head">
-      <div><div className="cap">{capitalize(dateLong.format(now))}</div><h1>{greetingName(user)}</h1></div>
-      <div className="desk-head-actions"><button className="btn outline sm" onClick={toggle} disabled={isUpdating}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}{hidden?'Mostra':'Nascondi'}</button><button className="btn sm" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>Nuovo bucket</button></div>
+      <div><div className="cap">{capitalize(dateLong.format(now))}</div><h1>{t.greeting(user?.firstName)}</h1></div>
+      <div className="desk-head-actions"><button className="btn outline sm" onClick={toggle} disabled={isUpdating}>{hidden?<EyeOff aria-hidden="true"/>:<Eye aria-hidden="true"/>}{hidden?t.show:t.hide}</button><button className="btn sm" onClick={()=>openNewBucket()}><Plus aria-hidden="true"/>{t.newBucket}</button></div>
     </header>
     <div className="bento">
-      <section className="hero-tile s6 desk-hero" aria-label="Patrimonio">
-        <div className="row-between"><span className="cap">Patrimonio netto</span>{changeChip}</div>
+      <section className="hero-tile s6 desk-hero" aria-label={t.netWorth}>
+        <div className="row-between"><span className="cap">{common.netWorth}</span>{changeChip}</div>
         <Money className="mono desk-total" cents={data.totalCents} hidden={hidden}/>
         <Sparkline className="desk-spark" months={sparkMonths}/>
         {allocationBar}
       </section>
       <Link className="tile s3 desk-stat" to="/previsioni">
-        <span className="cap">Da pagare a {monthName(month).toLowerCase()}</span>
+        <span className="cap">{t.dueIn(monthInText(month))}</span>
         <Money className="mono desk-stat-amount" cents={summary.pending} hidden={hidden}/>
         <div className="progress"><span style={{width:`${plannedProgress}%`}}/></div>
         <StatRows rows={[
-          ['Spese aperte',String(summary.pendingIncluded.length)],
-          ['Già pagati',formatEuro(summary.actual,hidden)],
-          ['Totale del mese',formatEuro(summary.actual+summary.pending,hidden)],
-          [nextDay?`Prossima, il ${nextDay}`:'Prossima',nextDue?.name??'Nessuna'],
+          [t.openExpenses,String(summary.pendingIncluded.length)],
+          [t.alreadyPaid,formatEuro(summary.actual,hidden)],
+          [t.monthTotal,formatEuro(summary.actual+summary.pending,hidden)],
+          [t.nextDue(nextDay),nextDue?.name??t.noneDue],
         ]}/>
       </Link>
       <section className="tile s3 desk-stat">
-        <span className="cap">Dopo le previste</span>
+        <span className="cap">{t.afterPlanned}</span>
         <Money className="mono desk-stat-amount act" cents={afterPlanned} hidden={hidden}/>
         <div className="progress"><span className="act" style={{width:`${percent(String(afterPlanned>0n?afterPlanned:0n),data.totalCents)}%`}}/></div>
         <StatRows rows={[
-          ['Patrimonio oggi',formatEuro(data.totalCents,hidden)],
-          ['Da pagare',formatEuro(-summary.pending,hidden)],
-          ['Bucket coinvolti',String(committed.length)],
-          ['Bucket scoperti',short.length===0?'Nessuno':<span className="neg">{short.length===1?short[0]!.name:`${short.length} bucket`}</span>],
+          [t.netWorthToday,formatEuro(data.totalCents,hidden)],
+          [common.stillDue,formatEuro(-summary.pending,hidden)],
+          [t.bucketsInvolved,String(committed.length)],
+          [t.bucketsShort,short.length===0?t.noneShort:<span className="neg">{short.length===1?short[0]!.name:labels.buckets(short.length)}</span>],
         ]}/>
       </section>
-      <div className="s12">{bucketHeader}{arrangeHint}{orderMutation.isError&&<p className="form-error">Impossibile salvare l’ordine. Riprova.</p>}{bucketTiles}</div>
+      <div className="s12">{bucketHeader}{arrangeHint}{orderMutation.isError&&<p className="form-error">{t.orderFailed}</p>}{bucketTiles}</div>
       <QuickTransfer buckets={data.buckets} hidden={hidden} onMore={mode=>navigate(`/sposta/${mode}`)}/>
       <section className="tile s4">
-        <div className="row-between tile-head"><span className="cap">Ultimi movimenti</span><Link className="text-btn" to="/storico">Tutti</Link></div>
-        {(recent.data?.operations??[]).length===0?<p className="tile-empty">Nessun movimento.</p>:recent.data!.operations.map(operation=>{const summary=summarizeOperation(operation,hidden);const day=operationDay(operation.occurredAt);return <div className="li" key={operation.id}><span className="mono li-date">{day.day} {day.month.toUpperCase()}</span><span className="li-text">{operation.kind==='transfer'?summary.details[0]:summary.title}</span><span className={`mono li-amount ${summary.tone}`}>{formatOperationAmount(summary,hidden)}</span></div>})}
+        <div className="row-between tile-head"><span className="cap">{t.latest}</span><Link className="text-btn" to="/storico">{t.allOperations}</Link></div>
+        {(recent.data?.operations??[]).length===0?<p className="tile-empty">{t.noOperations}</p>:recent.data!.operations.map(operation=>{const summary=summarizeOperation(operation,hidden);const day=operationDay(operation.occurredAt);return <div className="li" key={operation.id}><span className="mono li-date">{day.day} {day.month.toUpperCase()}</span><span className="li-text">{operation.kind==='transfer'?summary.details[0]:summary.title}</span><span className={`mono li-amount ${summary.tone}`}>{formatOperationAmount(summary,hidden)}</span></div>})}
       </section>
       <section className="tile s4">
-        <div className="row-between tile-head"><span className="cap">In scadenza</span><Link className="text-btn" to="/previsioni">Previsioni</Link></div>
-        {upcoming.length===0?<p className="tile-empty">Nessuna spesa da pagare questo mese.</p>:upcoming.map(expense=>{const day=dueDayOf(expense,month);return <div className="li" key={expense.id}><span className="mono li-date">{day?String(day).padStart(2,'0'):'—'} {monthName(month).slice(0,3).toUpperCase()}</span><span className="li-text">{expense.name}{expense.amountMode==='estimated'&&BigInt(expense.actualAmountCents)>0n?' (residuo)':''}</span><span className="mono li-amount">{formatEuro(pendingAmount(expense),hidden)}</span></div>})}
+        <div className="row-between tile-head"><span className="cap">{t.upcoming}</span><Link className="text-btn" to="/previsioni">{common.planned}</Link></div>
+        {upcoming.length===0?<p className="tile-empty">{t.nothingDue}</p>:upcoming.map(expense=>{const day=dueDayOf(expense,month);return <div className="li" key={expense.id}><span className="mono li-date">{day?String(day).padStart(2,'0'):'—'} {shortMonthInText(month).toUpperCase()}</span><span className="li-text">{expense.amountMode==='estimated'&&BigInt(expense.actualAmountCents)>0n?t.leftOf(expense.name):expense.name}</span><span className="mono li-amount">{formatEuro(pendingAmount(expense),hidden)}</span></div>})}
       </section>
     </div>
   </div>;
@@ -196,21 +199,19 @@ function PlannedCommitment({bucket,hidden}:{bucket:Bucket;hidden:boolean}){
   const reserved=planned<available?planned:available;
   const free=available-reserved;
   return <div className="bucket-commit">
-    <span className="bucket-bar" aria-hidden="true" title={planned>0n&&!hidden?`Spese previste del mese: ${formatEuro(planned)}`:undefined}>
+    <span className="bucket-bar" aria-hidden="true" title={planned>0n&&!hidden?t.plannedTitle(formatEuro(planned)):undefined}>
       {reserved>0n&&<span className="reserved" style={{flex:Number(reserved)}}/>}
       {free>0n&&<span style={{flex:Number(free),background:bucket.color}}/>}
     </span>
     {planned>0n
-      ?<span className="mono bucket-net"><span className="mu">Restano</span> <span className={net<0n?'neg':''}>{formatEuro(net,hidden)}</span></span>
-      :<span className="mono mu bucket-net">Nessuna spesa prevista</span>}
+      ?<span className="mono bucket-net"><span className="mu">{t.netAfterPlanned}</span> <span className={net<0n?'neg':''}>{formatEuro(net,hidden)}</span></span>
+      :<span className="mono mu bucket-net">{t.nothingPlanned}</span>}
   </div>;
 }
 
 function StatRows({rows}:{rows:[string,ReactNode][]}){
   return <dl className="desk-stat-rows">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
-
-function greetingName(user:CurrentUser|undefined){return user?.firstName?`Ciao, ${user.firstName}`:'Ciao'}
 
 function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;onMore:(mode:'distribuisci'|'ribilancia')=>void}){
   const qc=useQueryClient();
@@ -226,25 +227,25 @@ function QuickTransfer({buckets,hidden,onMore}:{buckets:Bucket[];hidden:boolean;
   const mutation=useMutation({
     mutationFn:()=>api('/transfers',{method:'POST',body:JSON.stringify({fromBucketId:from,toBucketId:to,amountCents:cents.toString(),note:'',idempotencyKey:newKey()})}),
     onSuccess:()=>{setAmount('');refreshFinancialData(qc)},
-    onError:()=>setError('Trasferimento non riuscito. Controlla il saldo.'),
+    onError:()=>setError(t.transferFailed),
   });
   function submit(event:FormEvent){
     event.preventDefault();
     setError('');
-    if(!fromBucket||!toBucket||from===to){setError('Scegli due bucket diversi.');return}
-    if(cents<=0n){setError('Inserisci un importo.');return}
+    if(!fromBucket||!toBucket||from===to){setError(t.pickTwo);return}
+    if(cents<=0n){setError(t.enterAmount);return}
     if(protectedWithdrawals([{bucket:fromBucket,cents}]).length){setConfirming(true);return}
     mutation.mutate();
   }
-  if(buckets.length<2)return <section className="tile s4"><span className="cap">Trasferimento rapido</span><p className="tile-empty">Servono almeno due bucket.</p></section>;
+  if(buckets.length<2)return <section className="tile s4"><span className="cap">{t.quickTransfer}</span><p className="tile-empty">{t.needTwo}</p></section>;
   return <form className="tile s4 quick-transfer" onSubmit={submit}>
-    <div className="row-between"><span className="cap">Trasferimento rapido</span><span className="quick-links"><button type="button" className="text-btn" onClick={()=>onMore('distribuisci')}>Distribuisci</button><button type="button" className="text-btn" onClick={()=>onMore('ribilancia')}>Ribilancia</button></span></div>
-    <button type="button" className="pick" onClick={()=>setPicking('from')} aria-label={`Da: ${fromBucket?.name??'scegli'}`}><i className="dot" style={{background:fromBucket?.color}}/><span>{fromBucket?.name}</span><span className="mono mu">{fromBucket&&formatEuro(fromBucket.balanceCents,hidden)}</span></button>
-    <button type="button" className="pick" onClick={()=>setPicking('to')} aria-label={`A: ${toBucket?.name??'scegli'}`}><i className="dot" style={{background:toBucket?.color}}/><span>{toBucket?.name}</span><span className="mono mu">{toBucket&&formatEuro(toBucket.balanceCents,hidden)}</span></button>
-    <div className="quick-row"><label className="pick mono quick-amount"><span>€</span><input aria-label="Importo da trasferire" inputMode="decimal" placeholder="0,00" value={amount} onChange={event=>setAmount(sanitizeDecimalInput(event.currentTarget.value))}/></label><button className="btn sm" disabled={mutation.isPending}>{mutation.isPending?'Invio…':'Invia'}</button></div>
+    <div className="row-between"><span className="cap">{t.quickTransfer}</span><span className="quick-links"><button type="button" className="text-btn" onClick={()=>onMore('distribuisci')}>{common.distribute}</button><button type="button" className="text-btn" onClick={()=>onMore('ribilancia')}>{common.rebalance}</button></span></div>
+    <button type="button" className="pick" onClick={()=>setPicking('from')} aria-label={t.from(fromBucket?.name)}><i className="dot" style={{background:fromBucket?.color}}/><span>{fromBucket?.name}</span><span className="mono mu">{fromBucket&&formatEuro(fromBucket.balanceCents,hidden)}</span></button>
+    <button type="button" className="pick" onClick={()=>setPicking('to')} aria-label={t.to(toBucket?.name)}><i className="dot" style={{background:toBucket?.color}}/><span>{toBucket?.name}</span><span className="mono mu">{toBucket&&formatEuro(toBucket.balanceCents,hidden)}</span></button>
+    <div className="quick-row"><label className="pick mono quick-amount"><span>€</span><input aria-label={t.amountToTransfer} inputMode="decimal" placeholder={shownDecimal('0,00')} value={shownDecimal(amount)} onChange={event=>setAmount(sanitizeDecimalInput(event.currentTarget.value))}/></label><button className="btn sm" disabled={mutation.isPending}>{mutation.isPending?t.sending:t.send}</button></div>
     {error&&<p className="form-error">{error}</p>}
-    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} verb="trasferire" confirmLabel="Sì, trasferisci" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
-    {picking&&<BucketPicker title={picking==='from'?'Da quale bucket':'Verso quale bucket'} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>picking==='from'?setFrom(id):setTo(id)} onClose={()=>setPicking(null)}/>}
+    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} action="transfer" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
+    {picking&&<BucketPicker title={picking==='from'?common.whichFrom:common.whichTo} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>picking==='from'?setFrom(id):setTo(id)} onClose={()=>setPicking(null)}/>}
   </form>;
 }
 

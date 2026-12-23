@@ -11,11 +11,13 @@ import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { api,ApiError } from '../lib/api';
 import { formatPrice,formatPriceDay,formatPriceTime,formatQuantity,holdingError,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,quantityToInput,sanitizeQuantityInput,shortInstrumentName,worthCents } from '../lib/holdings';
 import { formatGain,gainTenths,gainTone,marketValuePath,marketView } from '../lib/marketValue';
-import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput } from '../lib/money';
+import { centsToInput,formatEuro,safeCents,sanitizeDecimalInput,shownDecimal } from '../lib/money';
 import { refreshFinancialData } from '../lib/queryInvalidation';
 import { useGoBack } from '../lib/useGoBack';
 import { useSplit } from '../lib/useSplit';
 import type { Bucket,Dashboard,Holding,Instrument,Valuation } from '../types';
+import { common } from '../i18n/common';
+import { securities as t } from '../i18n/securities';
 
 const useHoldings=(bucketId:string)=>useQuery({queryKey:['holdings',bucketId],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${bucketId}/holdings`,{signal})});
 const errorText=(error:unknown,searching=false)=>holdingError(error instanceof ApiError?error.code:undefined,searching);
@@ -30,35 +32,35 @@ export function HoldingsOverview({bucket,holdings,valuations,hidden}:{bucket:Buc
   const history=valuations.map(row=>view&&row.valuedOn===view.valuedOn?{...row,valueCents:view.valueCents.toString(),balanceCents:bucket.balanceCents}:row);
   return <>
     <ValueTotal bucket={bucket} hidden={hidden}/>
-    {missingCents>0n&&<p className="notice est">Nei titoli ci sono {formatEuro(missingCents,hidden)} in più del versato: il guadagno risulta troppo alto. Aggiungi il versamento al bucket.</p>}
+    {missingCents>0n&&<p className="notice est">{t.missing(formatEuro(missingCents,hidden))}</p>}
     {valuations.length>1&&<section className="market-history"><MarketChart valuations={history}/></section>}
-    <section className="holdings" aria-label="Titoli">
-      <div className="section-row"><h2 className="cap">Titoli <b className="mono">{holdings.length}</b></h2><Link className="text-btn" to={`${path}/titoli/nuovo`}><Plus aria-hidden="true"/>Aggiungi</Link></div>
+    <section className="holdings" aria-label={t.securities}>
+      <div className="section-row"><h2 className="cap">{t.securities} <b className="mono">{holdings.length}</b></h2><Link className="text-btn" to={`${path}/titoli/nuovo`}><Plus aria-hidden="true"/>{common.add}</Link></div>
       <ul>{holdings.map(holding=>{
         const gain=holdingGain(holding);
         return <li key={holding.id}><Link className="holding-row" to={`${path}/titoli/${holding.id}`}>
           <HoldingLogo isin={holding.isin} name={holding.name}/>
-          <span className="holding-main"><strong>{holding.name}</strong><small className="mono">{holding.valueCents===null?'Prezzo in arrivo':formatEuro(holding.valueCents,hidden)}{isLate(holding.pricedAt,latest)&&<span className="est">prezzo {formatPriceDay(holding.pricedAt!)}</span>}</small></span>
+          <span className="holding-main"><strong>{holding.name}</strong><small className="mono">{holding.valueCents===null?t.priceSoon:formatEuro(holding.valueCents,hidden)}{isLate(holding.pricedAt,latest)&&<span className="est">{t.latePrice(formatPriceDay(holding.pricedAt!))}</span>}</small></span>
           {gain&&<span className={`mono holding-gain ${gainTone(gain.gainCents)}`}>{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}<small>{formatEuro(gain.gainCents,hidden,{sign:true})}</small></span>}
           <ChevronRight className="i16 mu" aria-hidden="true"/>
         </Link></li>;
       })}
-        {toInvestCents>0n&&<li className="holding-row to-invest"><span className="holding-main"><strong>Da investire</strong><small>Versato e non ancora nei titoli</small></span><strong className="mono">{formatEuro(toInvestCents,hidden)}</strong></li>}
+        {toInvestCents>0n&&<li className="holding-row to-invest"><span className="holding-main"><strong>{t.toInvest}</strong><small>{t.toInvestHint}</small></span><strong className="mono">{formatEuro(toInvestCents,hidden)}</strong></li>}
       </ul>
-      <Link className="holding-row holdings-history" to={`${path}/movimenti`}><HistoryIcon className="i16 mu" aria-hidden="true"/><strong>Movimenti dei titoli</strong><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
+      <Link className="holding-row holdings-history" to={`${path}/movimenti`}><HistoryIcon className="i16 mu" aria-hidden="true"/><strong>{common.securityOperations}</strong><ChevronRight className="i16 mu" aria-hidden="true"/></Link>
     </section>
-    {latest&&<p className="holdings-time">Prezzi {formatPriceTime(latest)}, in ritardo di circa 15 minuti.</p>}
+    {latest&&<p className="holdings-time">{t.prices(formatPriceTime(latest))}</p>}
     <div className="flow-spacer"/>
-    <div className="flow-foot holdings-foot"><Link className="btn outline" to={`${path}/titoli/cashback`}>Cashback</Link><Link className="btn" to={`${path}/titoli/acquisto`}>Registra acquisto</Link></div>
+    <div className="flow-foot holdings-foot"><Link className="btn outline" to={`${path}/titoli/cashback`}>{t.cashback}</Link><Link className="btn" to={`${path}/titoli/acquisto`}>{t.recordPurchase}</Link></div>
   </>;
 }
 
 /** What the securities tab says before the first one is added. */
 export function HoldingsIntro({bucketId}:{bucketId:string}){
   return <>
-    <div className="empty holdings-intro"><h2>Il valore si aggiorna da solo</h2><p>Per ogni titolo scrivi una volta quanto ci hai messo e quanto vale adesso. Poi nei giorni di borsa i prezzi si aggiornano da soli.</p></div>
+    <div className="empty holdings-intro"><h2>{t.introTitle}</h2><p>{t.introHint}</p></div>
     <div className="flow-spacer"/>
-    <div className="flow-foot"><Link className="btn" to={`${marketValuePath(bucketId)}/titoli/nuovo`}>Aggiungi titolo</Link></div>
+    <div className="flow-foot"><Link className="btn" to={`${marketValuePath(bucketId)}/titoli/nuovo`}>{common.addSecurity}</Link></div>
   </>;
 }
 
@@ -129,30 +131,30 @@ function HoldingForm({bucket,holding}:{bucket:Bucket;holding?:Holding}){
   const searching=!holding&&!found;
   return <><form className="flow holding-form" noValidate onSubmit={submit}>
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
-    <h1 className="flow-title">{holding?'Modifica titolo':'Aggiungi titolo'}</h1>
-    {searching&&<label className="field"><span className="cap">ISIN</span><span className="input on-surface"><Search aria-hidden="true"/><input className="mono" value={isin} onChange={event=>{lookup.reset();setIsin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}} placeholder="Es. IE00B4L5Y983" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"/></span><small className="field-note">Il codice di 12 caratteri nella pagina «Informazioni» del titolo, nell’app con cui investi.</small></label>}
+    <h1 className="flow-title">{holding?t.editSecurity:common.addSecurity}</h1>
+    {searching&&<label className="field"><span className="cap">{t.isin}</span><span className="input on-surface"><Search aria-hidden="true"/><input className="mono" value={isin} onChange={event=>{lookup.reset();setIsin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))}} placeholder={t.isinExample} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"/></span><small className="field-note">{t.isinHint}</small></label>}
     {!searching&&<>
-      <div className="holding-found"><span className="holding-code"><HoldingLogo isin={holding?.isin??found!.isin} name={name}/><span className="mono">{holding?.isin??found!.isin}</span></span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>Prezzo {formatPriceTime(pricedAt)}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>Cambia titolo</button>}</div>
-      <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
-      <label className="field"><span className="cap">Valore iniziale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={cost} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1100" autoComplete="off" enterKeyHint="next"/></span><small className="field-note">Quanto ci hai messo finora{holding&&BigInt(holding.cashbackCents)>0n&&`, senza i ${formatEuro(holding.cashbackCents,hidden)} di cashback`}.</small></label>
+      <div className="holding-found"><span className="holding-code"><HoldingLogo isin={holding?.isin??found!.isin} name={name}/><span className="mono">{holding?.isin??found!.isin}</span></span>{price&&<strong className="mono">{formatPrice(price)}</strong>}{found?.name&&<small>{found.name}</small>}{pricedAt&&<small>{t.price(formatPriceTime(pricedAt))}</small>}{!holding&&<button type="button" className="text-btn" onClick={()=>{setFound(null);save.reset()}}>{t.changeSecurity}</button>}</div>
+      <label className="field"><span className="cap">{common.name}</span><span className="input on-surface"><input value={name} onChange={event=>setName(event.target.value)} maxLength={80} autoComplete="off" enterKeyHint="next"/></span></label>
+      <label className="field"><span className="cap">{t.initialValue}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(cost)} onChange={event=>setCost(sanitizeDecimalInput(event.target.value))} placeholder={t.initialExample} autoComplete="off" enterKeyHint="next"/></span><small className="field-note">{t.initialHint(holding&&BigInt(holding.cashbackCents)>0n?formatEuro(holding.cashbackCents,hidden):null)}</small></label>
       {byValue
-        ?<label className="field"><span className="cap">Valore attuale</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={value} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder="Es. 1250,40" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Quanto vale adesso, guadagno compreso. Da qui in poi lo aggiorna l’app.</small></label>
-        :<label className="field"><span className="cap">Numero di quote</span><span className="input on-surface"><input inputMode="decimal" value={quantity} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder="Es. 12,3456" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?`Valore attuale ${formatEuro(worth)}`:'Le trovi nella pagina del titolo.'}</small></label>}
-      {gain&&<p className="holding-result"><span>{gain.cents<0n?'Perdita':'Guadagno'}</span><span className={`mono ${gainTone(gain.cents)}`}>{formatEuro(gain.cents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
-      {price&&<button type="button" className="text-btn" onClick={()=>setByValue(current=>!current)}>{byValue?'Usa il numero di quote':'Usa il valore attuale'}</button>}
-      {holding&&<Link className="text-btn" to={`${back}/movimenti?titolo=${holding.isin}`}><HistoryIcon aria-hidden="true"/>Movimenti del titolo</Link>}
-      {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>Togli titolo</button>}
+        ?<label className="field"><span className="cap">{t.currentValue}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(value)} onChange={event=>setValue(sanitizeDecimalInput(event.target.value))} placeholder={t.currentExample} autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{t.currentHint}</small></label>
+        :<label className="field"><span className="cap">{t.shares}</span><span className="input on-surface"><input inputMode="decimal" value={shownDecimal(quantity)} onChange={event=>setQuantity(sanitizeQuantityInput(event.target.value))} placeholder={t.sharesExample} autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{worth>0n?t.valueNow(formatEuro(worth)):t.sharesHint}</small></label>}
+      {gain&&<p className="holding-result"><span>{gain.cents<0n?t.loss:t.gain}</span><span className={`mono ${gainTone(gain.cents)}`}>{formatEuro(gain.cents,false,{sign:true})}{gain.tenths!==null&&<strong>{formatGain(gain.tenths)}</strong>}</span></p>}
+      {price&&<button type="button" className="text-btn" onClick={()=>setByValue(current=>!current)}>{byValue?t.useShares:t.useValue}</button>}
+      {holding&&<Link className="text-btn" to={`${back}/movimenti?titolo=${holding.isin}`}><HistoryIcon aria-hidden="true"/>{t.operations}</Link>}
+      {holding&&<button type="button" className="text-btn danger-text" onClick={()=>{remove.reset();setRemoving(true)}}><Trash2 aria-hidden="true"/>{t.remove}</button>}
     </>}
     {(lookup.isError||save.isError)&&<p className="form-error" role="alert">{errorText(lookup.error??save.error,lookup.isError)}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">{searching
-      ?<button className="btn" disabled={isin.length!==12||lookup.isPending}>{lookup.isPending?'Ricerca…':'Cerca titolo'}</button>
-      :<button className="btn" disabled={!ready||save.isPending}>{save.isPending?'Salvataggio…':holding?'Salva modifiche':'Aggiungi titolo'}</button>}</div>
+      ?<button className="btn" disabled={isin.length!==12||lookup.isPending}>{lookup.isPending?t.searching:t.find}</button>
+      :<button className="btn" disabled={!ready||save.isPending}>{save.isPending?common.saving:holding?common.saveChanges:common.addSecurity}</button>}</div>
   </form>
-    {removing&&holding&&<Modal title="Togliere questo titolo?" onClose={()=>setRemoving(false)}><div className="stack">
-      <p className="market-note">{holding.name}, {formatQuantity(holding.quantity)} quote{holding.valueCents!==null&&` per ${formatEuro(holding.valueCents,hidden)}`}. Il saldo del bucket non cambia: se hai venduto e ritirato i soldi, registralo con Sottrai o Trasferisci.</p>
+    {removing&&holding&&<Modal title={t.removeTitle} onClose={()=>setRemoving(false)}><div className="stack">
+      <p className="market-note">{t.removeHint(holding.name,formatQuantity(holding.quantity),holding.valueCents===null?null:formatEuro(holding.valueCents,hidden))}</p>
       {remove.isError&&<p className="form-error" role="alert">{errorText(remove.error)}</p>}
-      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setRemoving(false)} disabled={remove.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>remove.mutate()} disabled={remove.isPending}>{remove.isPending?'Rimozione…':'Togli'}</button></div>
+      <div className="confirm-actions"><button type="button" className="btn outline" onClick={()=>setRemoving(false)} disabled={remove.isPending}>{common.cancel}</button><button type="button" className="btn danger" onClick={()=>remove.mutate()} disabled={remove.isPending}>{remove.isPending?t.removing:t.removeShort}</button></div>
     </div></Modal>}
   </>;
 }
@@ -206,15 +208,15 @@ function PurchaseForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
   }
   return <form className="flow holding-form" noValidate onSubmit={submit} onKeyDown={event=>{if(event.key==='Escape')split.setChoosing(false)}}>
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
-    <h1 className="flow-title">Registra acquisto</h1>
-    <SplitTotal split={split} label="Totale investito" inputLabel="Totale investito"/>
-    {last.length>0&&<div className="chip-row"><button type="button" className="chip lime" aria-pressed={repeated} onClick={repeatLast}>Come l’ultima volta</button></div>}
-    <div className="purchase-split"><SplitShares split={split} choosePrompt="Scegli il titolo"/></div>
-    {waiting.length>0&&<p className="market-note mu">Prezzo in arrivo per {waiting.join(', ')}.</p>}
-    {totalCents>toInvestCents&&<p className="notice est">Superi di {formatEuro(totalCents-toInvestCents,hidden)} i soldi versati e non ancora investiti. Se è un nuovo versamento, aggiungilo anche al saldo del bucket.</p>}
+    <h1 className="flow-title">{t.recordPurchase}</h1>
+    <SplitTotal split={split} label={t.totalInvested} inputLabel={t.totalInvested}/>
+    {last.length>0&&<div className="chip-row"><button type="button" className="chip lime" aria-pressed={repeated} onClick={repeatLast}>{t.likeLastTime}</button></div>}
+    <div className="purchase-split"><SplitShares split={split} choosePrompt={t.pickSecurity}/></div>
+    {waiting.length>0&&<p className="market-note mu">{t.waiting(waiting.join(', '))}</p>}
+    {totalCents>toInvestCents&&<p className="notice est">{t.overInvested(formatEuro(totalCents-toInvestCents,hidden))}</p>}
     {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><button ref={submitButton} className="btn" disabled={!split.complete||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(totalCents,hidden)}`}</button></div>
+    <div className="flow-foot"><button ref={submitButton} className="btn" disabled={!split.complete||save.isPending}>{save.isPending?common.saving:t.record(formatEuro(totalCents,hidden))}</button></div>
   </form>;
 }
 
@@ -243,11 +245,11 @@ function CashbackForm({bucket,holdings}:{bucket:Bucket;holdings:Holding[]}){
   const ready=Boolean(chosen)&&cents>0n;
   return <form className="flow holding-form" noValidate onSubmit={event=>{event.preventDefault();if(ready&&!save.isPending)save.mutate()}}>
     <FlowHeader to={back} title={<span className="cap">{bucket.name}</span>}/>
-    <h1 className="flow-title">Registra cashback</h1>
-    <label className="field"><span className="cap">Importo ricevuto</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={amount} onChange={event=>{save.reset();setAmount(sanitizeDecimalInput(event.target.value))}} placeholder="Es. 5,20" autoComplete="off" enterKeyHint="done"/></span><small className="field-note">Conta come guadagno: non cambia né il versato né il valore iniziale.</small></label>
-    <div className="field"><span className="cap" id="cashback-target">Investito in</span><div className="sheet-list tracking-choice" role="group" aria-labelledby="cashback-target">{rows.map(row=><button type="button" className="sheet-option" key={row.id} aria-pressed={chosen?.id===row.id} onClick={()=>setChosen(row)}><HoldingLogo isin={row.isin} name={row.name}/><span>{row.name}</span></button>)}</div></div>
+    <h1 className="flow-title">{t.recordCashback}</h1>
+    <label className="field"><span className="cap">{t.amountReceived}</span><span className="input on-surface"><span aria-hidden="true">€</span><input inputMode="decimal" value={shownDecimal(amount)} onChange={event=>{save.reset();setAmount(sanitizeDecimalInput(event.target.value))}} placeholder={t.cashbackExample} autoComplete="off" enterKeyHint="done"/></span><small className="field-note">{t.cashbackHint}</small></label>
+    <div className="field"><span className="cap" id="cashback-target">{t.investedIn}</span><div className="sheet-list tracking-choice" role="group" aria-labelledby="cashback-target">{rows.map(row=><button type="button" className="sheet-option" key={row.id} aria-pressed={chosen?.id===row.id} onClick={()=>setChosen(row)}><HoldingLogo isin={row.isin} name={row.name}/><span>{row.name}</span></button>)}</div></div>
     {save.isError&&<p className="form-error" role="alert">{errorText(save.error)}</p>}
     <div className="flow-spacer"/>
-    <div className="flow-foot"><button className="btn" disabled={!ready||save.isPending}>{save.isPending?'Salvataggio…':`Registra ${formatEuro(cents)}`}</button></div>
+    <div className="flow-foot"><button className="btn" disabled={!ready||save.isPending}>{save.isPending?common.saving:t.record(formatEuro(cents))}</button></div>
   </form>;
 }

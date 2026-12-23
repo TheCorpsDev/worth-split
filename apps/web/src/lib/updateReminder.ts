@@ -2,7 +2,6 @@ import type { Bucket,ProductType } from '../types';
 
 export const reminderMonths=[1,2,3,6,12] as const;
 export type ReminderMonths=(typeof reminderMonths)[number];
-export const reminderLabels:Record<ReminderMonths,string>={1:'Ogni mese',2:'Ogni 2 mesi',3:'Ogni 3 mesi',6:'Ogni 6 mesi',12:'Ogni anno'};
 
 /** Pension funds are usually paid in every quarter: a new one starts with this calendar, which can be changed or removed. */
 export const defaultReminder=(type:Bucket['type'],product:ProductType|''=''):ReminderMonths|null=>type==='pension'||product==='pension_fund'?3:null;

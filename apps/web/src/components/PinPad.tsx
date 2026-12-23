@@ -1,6 +1,7 @@
 import { useEffect,useRef,useState } from 'react';
 import { Delete } from 'lucide-react';
 import { PIN_LENGTH } from '../lib/pin';
+import { components as t } from '../i18n/components';
 
 const digits=['1','2','3','4','5','6','7','8','9','0'] as const;
 
@@ -28,10 +29,10 @@ export function PinPad({label,disabled,onComplete}:{label:string;disabled?:boole
     return ()=>window.removeEventListener('keydown',down);
   },[]);
   return <div className="pin-pad">
-    <div className="pin-dots" role="img" aria-label={`${label}: ${value.length} cifre su ${PIN_LENGTH}`}>{Array.from({length:PIN_LENGTH},(_,index)=><i key={index} className={index<value.length?'on':undefined}/>)}</div>
-    <div className="keypad" role="group" aria-label="Tastierino del PIN">
+    <div className="pin-dots" role="img" aria-label={t.pinDigits(label,value.length,PIN_LENGTH)}>{Array.from({length:PIN_LENGTH},(_,index)=><i key={index} className={index<value.length?'on':undefined}/>)}</div>
+    <div className="keypad" role="group" aria-label={t.pinKeypad}>
       {digits.map(digit=><button type="button" key={digit} onClick={()=>press(digit)} disabled={disabled}>{digit}</button>)}
-      <button type="button" onClick={erase} disabled={disabled||!value} aria-label="Cancella"><Delete aria-hidden="true"/></button>
+      <button type="button" onClick={erase} disabled={disabled||!value} aria-label={t.eraseDigit}><Delete aria-hidden="true"/></button>
     </div>
   </div>;
 }

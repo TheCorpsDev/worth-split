@@ -1,9 +1,8 @@
 import type { BucketType,TrendBucket,TrendMonth } from '../types';
-import { bucketTypeLabels } from './bucketTypes';
+import { labels } from '../i18n/labels';
 
 export type Grouping='bucket'|'institution'|'type';
-export const groupings:{value:Grouping;label:string}[]=[{value:'bucket',label:'Bucket'},{value:'institution',label:'Istituto'},{value:'type',label:'Tipo'}];
-export const NO_INSTITUTION='Senza istituto';
+export const groupings:Grouping[]=['bucket','institution','type'];
 
 export type CompositionItem={key:string;name:string;color:string;balance:bigint;share:number;/** Change since the previous month; null when nothing of the group existed then. */delta:bigint|null};
 
@@ -27,10 +26,10 @@ export function institutionColors(buckets:Pick<TrendBucket,'institution'>[]):Map
 export function composition(month:TrendMonth,previous:TrendMonth|undefined,grouping:Grouping,colors:Map<string,string>):CompositionItem[]{
   const before=new Map(previous?.buckets.map(bucket=>[bucket.id,BigInt(bucket.balanceCents)])??[]);
   const describe=(bucket:TrendBucket)=>{
-    if(grouping==='type')return {key:bucket.type,name:bucketTypeLabels[bucket.type],color:slotColor(typeSlots[bucket.type])};
+    if(grouping==='type')return {key:bucket.type,name:labels.bucketType[bucket.type],color:slotColor(typeSlots[bucket.type])};
     if(grouping==='institution')return bucket.institution
       ?{key:`institution:${bucket.institution}`,name:bucket.institution,color:colors.get(bucket.institution)??slotColor(0)}
-      :{key:'none',name:NO_INSTITUTION,color:slotColor(0)};
+      :{key:'none',name:labels.noInstitution,color:slotColor(0)};
     return {key:bucket.id,name:bucket.name,color:bucket.color};
   };
   const groups=new Map<string,{key:string;name:string;color:string;balance:bigint;before:bigint|null}>();

@@ -5,10 +5,11 @@ import { z } from 'zod';
 import { passwordSchema, requireAdmin } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { emailSchema } from '../http/validation.js';
+import { localeColumn, localeSchema } from '../i18n/locale.js';
 import { avatarVersionColumn } from '../services/avatar.js';
 import { resetUserData } from '../services/dataReset.js';
 import { disabledMailer, sendInBackground, type Mailer } from '../services/mailer.js';
-import { emailChangedEmail, inviteEmail, issuePasswordToken, passwordChangedEmail, passwordLink, resetEmail } from '../services/passwordLinks.js';
+import { emailChangedEmail, inviteEmail, issuePasswordToken, passwordChangedEmail, passwordLink, resetEmail, type Recipient } from '../services/passwordLinks.js';
 
 const userId = z.string().uuid();
 const optionalName = z.union([z.string().trim().max(60), z.null()]);
@@ -21,6 +22,8 @@ const createUserInput = z.object({
   firstName: optionalName.optional(),
   lastName: optionalName.optional(),
   role: roleSchema.default('user'),
+  // Lingua dell'app e dell'invito; senza indicazioni è quella di chi crea l'account.
+  locale: localeSchema.optional(),
 });
 const updateUserInput = z.object({ email: emailSchema, firstName: optionalName, lastName: optionalName });
 const roleInput = z.object({ role: roleSchema });
@@ -48,6 +51,7 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
   }, async (request, reply) => {
     const input = createUserInput.parse(request.body);
     const invite = input.temporaryPassword === undefined;
+    const locale = input.locale ?? request.locale;
     if (invite && !mail.mailer.enabled) return reply.code(503).send({ error: 'MAIL_NOT_CONFIGURED' });
     const passwordHash = await argon2.hash(input.temporaryPassword ?? randomBytes(32).toString('base64url'), { type: argon2.argon2id });
     const client = await pool.connect();
@@ -59,13 +63,13 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
         [input.email.toLowerCase(), passwordHash, input.role, clean(input.firstName), clean(input.lastName)],
       );
       const user = result.rows[0]!;
-      await client.query('INSERT INTO user_settings(user_id) VALUES($1)', [user.id]);
+      await client.query('INSERT INTO user_settings(user_id,locale) VALUES($1,$2)', [user.id, locale]);
       const token = invite ? await issuePasswordToken(client, user.id, 'invite') : null;
       await client.query('COMMIT');
       if (!token) return reply.code(201).send({ user });
       // The account exists even if delivery fails: the administrator can
       // send the invitation again from the account list.
-      const inviteSent = await mail.mailer.send(inviteEmail(user, passwordLink(mail.appOrigin, token))).then(() => true, (error: unknown) => {
+      const inviteSent = await mail.mailer.send(inviteEmail({ ...user, locale }, passwordLink(mail.appOrigin, token, locale))).then(() => true, (error: unknown) => {
         request.log.error({ errorClass: error instanceof Error ? error.constructor.name : 'UnknownError' }, 'Invitation e-mail not sent');
         return false;
       });
@@ -86,11 +90,11 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
     if (targetId === request.userId) return reply.code(409).send({ error: 'CANNOT_MANAGE_SELF' });
     const email = input.email.toLowerCase();
     const client = await pool.connect();
-    let previous: { email: string; firstName: string | null } | undefined;
+    let previous: Recipient | undefined;
     try {
       await client.query('BEGIN');
-      previous = (await client.query<{ email: string; firstName: string | null }>(
-        `SELECT email,first_name AS "firstName" FROM users WHERE id=$1 AND role='user' FOR UPDATE`,
+      previous = (await client.query<Recipient>(
+        `SELECT email,first_name AS "firstName",${localeColumn} FROM users WHERE id=$1 AND role='user' FOR UPDATE`,
         [targetId],
       )).rows[0];
       if (!previous) {
@@ -240,9 +244,9 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await client.query<{ email: string; firstName: string | null }>(
+      const result = await client.query<Recipient>(
         `UPDATE users SET password_hash=$1,must_change_password=true,updated_at=now()
-         WHERE id=$2 AND role='user' RETURNING email,first_name AS "firstName"`,
+         WHERE id=$2 AND role='user' RETURNING email,first_name AS "firstName",${localeColumn}`,
         [passwordHash, targetId],
       );
       const user = result.rows[0];
@@ -276,11 +280,11 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
     if (targetId === request.userId) return reply.code(409).send({ error: 'CANNOT_MANAGE_SELF' });
     if (!mail.mailer.enabled) return reply.code(503).send({ error: 'MAIL_NOT_CONFIGURED' });
     const client = await pool.connect();
-    let issued: { user: { email: string; firstName: string | null }; token: string };
+    let issued: { user: Recipient; token: string };
     try {
       await client.query('BEGIN');
-      const user = (await client.query<{ email: string; firstName: string | null }>(
-        `SELECT email,first_name AS "firstName" FROM users WHERE id=$1 AND role='user' AND is_active=true FOR UPDATE`,
+      const user = (await client.query<Recipient>(
+        `SELECT email,first_name AS "firstName",${localeColumn} FROM users WHERE id=$1 AND role='user' AND is_active=true FOR UPDATE`,
         [targetId],
       )).rows[0];
       if (!user) {
@@ -295,7 +299,7 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
     } finally {
       client.release();
     }
-    const url = passwordLink(mail.appOrigin, issued.token);
+    const url = passwordLink(mail.appOrigin, issued.token, issued.user.locale);
     try {
       await mail.mailer.send(input.purpose === 'invite' ? inviteEmail(issued.user, url) : resetEmail(issued.user, url));
     } catch (error) {

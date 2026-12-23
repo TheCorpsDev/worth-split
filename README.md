@@ -16,7 +16,7 @@
 
 WorthSplit is a personal, mobile-first and installable web app that splits your net worth into **buckets** and keeps track of where every euro sits. It is not a budgeting app: it focuses on balances, moves between buckets, the expenses that are coming and what your investments are worth today, with a clear overview on both phone and desktop.
 
-> The app interface is in Italian, as the screenshots show.
+> The app is available in English and Italian: each account chooses its language in Settings, and e-mails follow it. The screenshots show the Italian version.
 
 <p align="center">
   <img src="docs/media/screenshots/dark-home.webp" width="250" alt="Home with net worth, this month's expenses and buckets">

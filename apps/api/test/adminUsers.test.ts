@@ -6,12 +6,12 @@ vi.mock('../src/db/pool.js',()=>({pool:{query:poolQueryMock,connect:connectMock}
 vi.mock('argon2',()=>({default:{hash:hashMock},argon2id:2}));
 vi.mock('../src/auth.js',async()=>{
   const actual=await vi.importActual<typeof import('../src/auth.js')>('../src/auth.js');
-  return {...actual,requireAdmin:async(request:{userId:string;userRole:string})=>{request.userId='00000000-0000-4000-8000-000000000001';request.userRole='admin'}};
+  return {...actual,requireAdmin:async(request:{userId:string;userRole:string;locale:string})=>{request.userId='00000000-0000-4000-8000-000000000001';request.userRole='admin';request.locale='it-IT'}};
 });
 
 import { registerAdminUserRoutes } from '../src/routes/adminUsers.js';
 
-const createdUser={id:'00000000-0000-4000-8000-000000000002',email:'nuovo@example.it',role:'user',firstName:null,lastName:null,gender:null,isActive:true,mustChangePassword:true,createdAt:'2026-08-22T10:00:00Z'};
+const createdUser={id:'00000000-0000-4000-8000-000000000002',email:'nuovo@example.it',role:'user',firstName:null,locale:'it-IT' as const,lastName:null,gender:null,isActive:true,mustChangePassword:true,createdAt:'2026-08-22T10:00:00Z'};
 
 describe('admin account management',()=>{
   beforeEach(()=>{
@@ -148,8 +148,8 @@ describe('admin account management',()=>{
     const app=Fastify();registerAdminUserRoutes(app,{mailer:{enabled:true,send:sendMock},appOrigin:''});await app.ready();
     clientQueryMock
       .mockResolvedValueOnce({rows:[]})
-      .mockResolvedValueOnce({rows:[{email:'vecchia@example.it',firstName:'Sara'}],rowCount:1})
-      .mockResolvedValueOnce({rows:[{...createdUser,email:'nuova@example.it',firstName:'Sara'}],rowCount:1})
+      .mockResolvedValueOnce({rows:[{email:'vecchia@example.it',firstName:'Sara',locale:'it-IT' as const}],rowCount:1})
+      .mockResolvedValueOnce({rows:[{...createdUser,email:'nuova@example.it',firstName:'Sara',locale:'it-IT' as const}],rowCount:1})
       .mockResolvedValue({rows:[]});
 
     const response=await app.inject({method:'PATCH',url:`/api/admin/users/${createdUser.id}`,payload:{email:'Nuova@Example.it',firstName:' Sara ',lastName:''}});
@@ -174,7 +174,7 @@ describe('admin account management',()=>{
     const app=Fastify();registerAdminUserRoutes(app,{mailer:{enabled:true,send:sendMock},appOrigin:''});await app.ready();
     clientQueryMock
       .mockResolvedValueOnce({rows:[]})
-      .mockResolvedValueOnce({rows:[{email:'nuovo@example.it',firstName:null}],rowCount:1})
+      .mockResolvedValueOnce({rows:[{email:'nuovo@example.it',firstName:null,locale:'it-IT' as const}],rowCount:1})
       .mockResolvedValueOnce({rows:[{...createdUser,firstName:'Sara'}],rowCount:1})
       .mockResolvedValue({rows:[]});
 

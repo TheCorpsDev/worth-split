@@ -5,11 +5,12 @@ import { z } from 'zod';
 import { pool } from './db/pool.js';
 import type { Config } from './config.js';
 import { emailSchema } from './http/validation.js';
+import { defaultLocale, localeColumn, localeColumnU, type Locale } from './i18n/locale.js';
 import { LoginThrottle } from './security/loginThrottle.js';
 import { UserWriteLimiter } from './security/userWriteLimit.js';
 import { avatarVersionColumn } from './services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from './services/mailer.js';
-import { issuePasswordToken, passwordChangedEmail, passwordLink, passwordTokenDigest, resetEmail } from './services/passwordLinks.js';
+import { issuePasswordToken, passwordChangedEmail, passwordLink, passwordTokenDigest, resetEmail, type Recipient } from './services/passwordLinks.js';
 
 export type UserRole = 'user' | 'admin';
 
@@ -18,6 +19,8 @@ declare module 'fastify' {
     userId: string;
     userRole: UserRole;
     mustChangePassword: boolean;
+    /** Lingua dell'account: per i testi che il server scrive o restituisce. */
+    locale: Locale;
   }
 }
 
@@ -65,6 +68,7 @@ type UserRow = {
   mustChangePassword: boolean;
   avatarVersion: string | null;
   hasPin: boolean;
+  locale: Locale;
 };
 
 // Every answer the client keeps as "who is signed in" must carry it: without
@@ -72,7 +76,7 @@ type UserRow = {
 export const hasPinColumn = '(pin_hash IS NOT NULL) AS "hasPin"';
 
 const userSelection = `SELECT id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn} FROM users`;
+  is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn},${localeColumn} FROM users`;
 const publicUser = (user: UserRow): UserRow => ({
   id: user.id,
   email: user.email,
@@ -84,6 +88,7 @@ const publicUser = (user: UserRow): UserRow => ({
   mustChangePassword: user.mustChangePassword,
   avatarVersion: user.avatarVersion,
   hasPin: user.hasPin,
+  locale: user.locale,
 });
 
 /**
@@ -115,11 +120,11 @@ async function sendResetLink(email: string, mailer: Mailer, appOrigin: string, l
     return;
   }
   const client = await pool.connect();
-  let issued: { recipient: { email: string; firstName: string | null }; token: string } | undefined;
+  let issued: { recipient: Recipient; token: string } | undefined;
   try {
     await client.query('BEGIN');
-    const user = (await client.query<{ id: string; email: string; firstName: string | null }>(
-      `SELECT id,email,first_name AS "firstName" FROM users WHERE email=$1 AND is_active=true FOR UPDATE`,
+    const user = (await client.query<Recipient & { id: string }>(
+      `SELECT id,email,first_name AS "firstName",${localeColumn} FROM users WHERE email=$1 AND is_active=true FOR UPDATE`,
       [email],
     )).rows[0];
     // At most one link per minute and account, so the form cannot be used to
@@ -135,13 +140,14 @@ async function sendResetLink(email: string, mailer: Mailer, appOrigin: string, l
   } finally {
     client.release();
   }
-  if (issued) await mailer.send(resetEmail(issued.recipient, passwordLink(appOrigin, issued.token)));
+  if (issued) await mailer.send(resetEmail(issued.recipient, passwordLink(appOrigin, issued.token, issued.recipient.locale)));
 }
 
 export function registerAuth(app: FastifyInstance, config: Config, mailer: Mailer = disabledMailer): void {
   app.decorateRequest('userId', '');
   app.decorateRequest('userRole', 'user');
   app.decorateRequest('mustChangePassword', false);
+  app.decorateRequest('locale', defaultLocale);
   const loginThrottle = new LoginThrottle(loginThrottleOptions);
 
   app.post('/api/auth/login', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (request, reply) => {
@@ -156,7 +162,7 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
     }
     const result = await pool.query<UserRow & { passwordHash: string }>(
       `SELECT id,email,role,first_name AS "firstName",last_name AS "lastName",gender,
-         is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn},
+         is_active AS "isActive",must_change_password AS "mustChangePassword",${avatarVersionColumn},${hasPinColumn},${localeColumn},
          password_hash AS "passwordHash"
        FROM users WHERE email=$1`,
       [email],
@@ -250,8 +256,8 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const link = (await client.query<{ userId: string; role: UserRole; email: string; firstName: string | null; purpose: 'invite' | 'reset' }>(
-        `SELECT t.user_id AS "userId",u.role,u.email,u.first_name AS "firstName",t.purpose
+      const link = (await client.query<Recipient & { userId: string; role: UserRole; purpose: 'invite' | 'reset' }>(
+        `SELECT t.user_id AS "userId",u.role,u.email,u.first_name AS "firstName",t.purpose,${localeColumnU}
          FROM password_tokens t JOIN users u ON u.id=t.user_id
          WHERE t.token_hash=$1 AND t.expires_at>now() AND u.is_active=true
          FOR UPDATE OF t`,
@@ -295,8 +301,8 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
 async function loadSession(request: FastifyRequest): Promise<boolean> {
   const digests = presentedSessionTokens(request).map(sessionDigest);
   if (!digests.length) return false;
-  const sessions = (await pool.query<{ userId: string; role: UserRole; mustChangePassword: boolean }>(
-    `SELECT u.id AS "userId",u.role,u.must_change_password AS "mustChangePassword"
+  const sessions = (await pool.query<{ userId: string; role: UserRole; mustChangePassword: boolean; locale: Locale }>(
+    `SELECT u.id AS "userId",u.role,u.must_change_password AS "mustChangePassword",${localeColumnU}
      FROM sessions s JOIN users u ON u.id=s.user_id
      WHERE s.token_hash=ANY($1::text[]) AND s.expires_at>now() AND u.is_active=true`,
     [digests],
@@ -308,6 +314,7 @@ async function loadSession(request: FastifyRequest): Promise<boolean> {
   request.userId = session.userId;
   request.userRole = session.role;
   request.mustChangePassword = session.mustChangePassword;
+  request.locale = session.locale;
   return true;
 }
 

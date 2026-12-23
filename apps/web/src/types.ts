@@ -1,3 +1,5 @@
+import type { Locale } from './lib/language';
+
 export type BucketType = 'spending'|'saving'|'goal'|'investment'|'pension'|'cash'|'other';
 export type LogoBackground = 'auto'|'white'|'black'|'color';
 export type ProductType = 'current_account'|'savings_account'|'deposit_account'|'postal_savings'|'investment_account'|'pension_fund'|'prepaid_card'|'cash'|'other';
@@ -78,6 +80,8 @@ export type CurrentUser = {
   firstName:string|null;
   lastName:string|null;
   gender:'male'|'female'|null;
+  /** Language of the app and of the e-mails; missing in the list of accounts. */
+  locale?:Locale;
   isActive:boolean;
   mustChangePassword:boolean;
   /** Changes whenever the profile photo changes; null without a photo. */

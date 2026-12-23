@@ -6,6 +6,7 @@ import { FlowHeader } from '../../components/FlowHeader';
 import { Modal } from '../../components/Modal';
 import { useGoBack } from '../../lib/useGoBack';
 import { useMobileLayout } from '../../lib/useMobileLayout';
+import { common } from '../../i18n/common';
 
 export const SETTINGS_PATH='/impostazioni';
 
@@ -17,7 +18,7 @@ export const SETTINGS_PATH='/impostazioni';
  * drawer closes to the settings home, but an editor (`closeIcon`) closes to
  * the screen it was opened from.
  */
-export function SettingsPanel({section='Impostazioni',title,lead,back=SETTINGS_PATH,onBack,closeIcon=false,action,footer,children}:{
+export function SettingsPanel({section=common.settings,title,lead,back=SETTINGS_PATH,onBack,closeIcon=false,action,footer,children}:{
   section?:string;
   title:string;
   lead?:ReactNode;
@@ -41,7 +42,7 @@ export function SettingsPanel({section='Impostazioni',title,lead,back=SETTINGS_P
   </div>;
   const close=closeIcon?onBack??goBack:()=>void navigate(SETTINGS_PATH,{replace:true});
   const nested=!closeIcon&&back!==SETTINGS_PATH;
-  return <Modal variant="drawer" title={title} eyebrow={section} onClose={close} footer={footer} actions={<>{action}{nested&&<BackLink to={back} label="Indietro" title="Indietro"><ChevronLeft aria-hidden="true"/></BackLink>}</>}>
+  return <Modal variant="drawer" title={title} eyebrow={section} onClose={close} footer={footer} actions={<>{action}{nested&&<BackLink to={back} label={common.back} title={common.back}><ChevronLeft aria-hidden="true"/></BackLink>}</>}>
     {lead&&<p className="sub-lead">{lead}</p>}
     {children}
   </Modal>;

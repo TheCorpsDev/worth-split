@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { ArrowUpDown,GripVertical,PencilLine,TriangleAlert } from 'lucide-react';
 import { Link,Navigate,useParams,useSearchParams } from 'react-router-dom';
 import { api,newKey } from '../lib/api';
-import { centsToInput,formatEuro,formatEuroCompact,safeCents,sanitizeDecimalInput } from '../lib/money';
+import { centsToInput,formatEuro,formatEuroCompact,safeCents,sanitizeDecimalInput,shownDecimal } from '../lib/money';
 import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
@@ -21,13 +21,16 @@ import { protectedWithdrawals } from '../lib/withdrawal';
 import { TextInputModal } from '../components/TextInputModal';
 import { SplitShares,SplitTotal } from '../components/SplitEditor';
 import { useSplit } from '../lib/useSplit';
+import { common } from '../i18n/common';
+import { move as t } from '../i18n/move';
 
 type Mode='trasferisci'|'distribuisci'|'ribilancia';
-const modes:{value:Mode;label:string}[]=[{value:'trasferisci',label:'Trasferisci'},{value:'distribuisci',label:'Distribuisci'},{value:'ribilancia',label:'Ribilancia'}];
+const modes:Mode[]=['trasferisci','distribuisci','ribilancia'];
+const modeLabel=(mode:Mode)=>mode==='trasferisci'?common.transfer:mode==='distribuisci'?common.distribute:common.rebalance;
 
 export function MoveMoney(){
   const params=useParams();
-  const mode=modes.find(item=>item.value===params.mode)?.value;
+  const mode=modes.find(item=>item===params.mode);
   const [search]=useSearchParams();
   const requestedTemplate=search.get('template');
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
@@ -38,9 +41,9 @@ export function MoveMoney(){
   const waitingTemplate=mode==='distribuisci'&&requestedTemplate!==null&&templates.isLoading;
   const initialTemplate=requestedTemplate?templates.data?.templates.find(template=>template.id===requestedTemplate):undefined;
   return <div className="flow move-money">
-    <FlowHeader to="/" kind="close" title={<span className="flow-title">Sposta denaro</span>}/>
-    <nav className="pills" aria-label="Tipo di operazione">{modes.map(item=><Link key={item.value} to={`/sposta/${item.value}`} replace className={item.value===mode?'on':''} aria-current={item.value===mode?'page':undefined}>{item.label}</Link>)}</nav>
-    {dashboard.isLoading||waitingTemplate?<div className="skeleton card"/>:buckets.length===0?<div className="empty"><h3>Nessun bucket</h3><p>Crea un bucket dalla Home per iniziare.</p><Link className="btn sm" to="/">Vai alla Home</Link></div>
+    <FlowHeader to="/" kind="close" title={<span className="flow-title">{t.moveMoney}</span>}/>
+    <nav className="pills" aria-label={t.kind}>{modes.map(item=><Link key={item} to={`/sposta/${item}`} replace className={item===mode?'on':''} aria-current={item===mode?'page':undefined}>{modeLabel(item)}</Link>)}</nav>
+    {dashboard.isLoading||waitingTemplate?<div className="skeleton card"/>:buckets.length===0?<div className="empty"><h3>{common.noBuckets}</h3><p>{t.noBucketsHint}</p><Link className="btn sm" to="/">{t.goHome}</Link></div>
       :mode==='trasferisci'?<TransferPanel buckets={buckets} initialFrom={search.get('da')}/>
       :mode==='distribuisci'?<DistributionPanel buckets={buckets} initialTemplate={initialTemplate}/>
       :<RebalancePanel buckets={buckets}/>}
@@ -75,37 +78,37 @@ export function TransferPanel({buckets,initialFrom}:{buckets:Bucket[];initialFro
   const mutation=useMutation({
     mutationFn:()=>api('/transfers',{method:'POST',body:JSON.stringify({fromBucketId:from,toBucketId:to,amountCents:cents.toString(),note:note.trim(),idempotencyKey:key.current})}),
     onSuccess:finish,
-    onError:()=>setError('Trasferimento non riuscito. Controlla il saldo di origine.'),
+    onError:()=>setError(t.transferFailed),
   });
   function change(value:string){key.current=newKey();setAmount(value);setError('')}
   function share(part:bigint){change(centsToInput((fromBalance*part/100n).toString()))}
   function submit(event:FormEvent){
     event.preventDefault();
-    if(!fromBucket||!toBucket||from===to){setError('Scegli due bucket diversi per il trasferimento.');return}
+    if(!fromBucket||!toBucket||from===to){setError(t.pickTwo);return}
     if(cents<=0n)return;
-    if(cents>fromBalance){setError('L’importo supera il saldo del bucket di origine.');return}
+    if(cents>fromBalance){setError(t.overBalance);return}
     if(protectedWithdrawals([{bucket:fromBucket,cents}]).length){setConfirming(true);return}
     mutation.mutate();
   }
-  if(buckets.length<2)return <div className="empty"><h3>Serve un altro bucket</h3><p>Per trasferire denaro ti servono almeno due bucket.</p></div>;
+  if(buckets.length<2)return <div className="empty"><h3>{t.needAnother}</h3><p>{t.needTwo}</p></div>;
   return <><form className="flow-body" onSubmit={submit}>
     <div className="transfer-ends">
-      <button type="button" className="end-tile" onClick={()=>setPicking('from')} aria-label={`Da: ${fromBucket?.name??'scegli'}`}><span className="end-main"><span className="cap">Da</span><span className="end-name"><i className="dot" style={{background:fromBucket?.color}}/>{fromBucket?.name}</span></span><span className="mono end-preview"><span>{formatEuroCompact(fromBalance,hidden)}</span><span className={`end-after${cents>0n?' neg':''}`}>{formatEuroCompact(fromBalance-cents,hidden)}</span></span></button>
-      <button type="button" className="end-tile" onClick={()=>setPicking('to')} aria-label={`A: ${toBucket?.name??'scegli'}`}><span className="end-main"><span className="cap">A</span><span className="end-name"><i className="dot" style={{background:toBucket?.color}}/>{toBucket?.name}</span></span><span className="mono end-preview"><span>{formatEuroCompact(toBalance,hidden)}</span><span className={`end-after${cents>0n?' pos':''}`}>{formatEuroCompact(toBalance+cents,hidden)}</span></span></button>
-      <button type="button" className="swap" onClick={()=>{setFrom(to);setTo(from);key.current=newKey()}} aria-label="Inverti origine e destinazione"><ArrowUpDown aria-hidden="true"/></button>
+      <button type="button" className="end-tile" onClick={()=>setPicking('from')} aria-label={t.from(fromBucket?.name)}><span className="end-main"><span className="cap">{t.fromLabel}</span><span className="end-name"><i className="dot" style={{background:fromBucket?.color}}/>{fromBucket?.name}</span></span><span className="mono end-preview"><span>{formatEuroCompact(fromBalance,hidden)}</span><span className={`end-after${cents>0n?' neg':''}`}>{formatEuroCompact(fromBalance-cents,hidden)}</span></span></button>
+      <button type="button" className="end-tile" onClick={()=>setPicking('to')} aria-label={t.to(toBucket?.name)}><span className="end-main"><span className="cap">{t.toLabel}</span><span className="end-name"><i className="dot" style={{background:toBucket?.color}}/>{toBucket?.name}</span></span><span className="mono end-preview"><span>{formatEuroCompact(toBalance,hidden)}</span><span className={`end-after${cents>0n?' pos':''}`}>{formatEuroCompact(toBalance+cents,hidden)}</span></span></button>
+      <button type="button" className="swap" onClick={()=>{setFrom(to);setTo(from);key.current=newKey()}} aria-label={t.swap}><ArrowUpDown aria-hidden="true"/></button>
     </div>
-    <AmountEntry label="Importo" value={amount} onChange={change} autoFocus/>
-    <div className="chip-center"><button type="button" className="chip mono" onClick={()=>share(25n)}>25%</button><button type="button" className="chip mono" onClick={()=>share(50n)}>50%</button><button type="button" className="chip mono" onClick={()=>share(100n)}>Tutto</button></div>
-    <label className="pill-input"><PencilLine aria-hidden="true"/><input placeholder="Aggiungi una nota" aria-label="Nota" value={note} maxLength={300} onChange={event=>{key.current=newKey();setNote(event.currentTarget.value)}}/></label>
+    <AmountEntry label={common.amount} value={amount} onChange={change} autoFocus/>
+    <div className="chip-center"><button type="button" className="chip mono" onClick={()=>share(25n)}>25%</button><button type="button" className="chip mono" onClick={()=>share(50n)}>50%</button><button type="button" className="chip mono" onClick={()=>share(100n)}>{t.everything}</button></div>
+    <label className="pill-input"><PencilLine aria-hidden="true"/><input placeholder={common.addNote} aria-label={common.note} value={note} maxLength={300} onChange={event=>{key.current=newKey();setNote(event.currentTarget.value)}}/></label>
     <Keypad value={amount} onChange={change}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
-      <button className="btn" disabled={cents<=0n||mutation.isPending}>{mutation.isPending?'Trasferimento…':`Trasferisci ${formatEuro(cents,hidden)}`}</button>
+      <button className="btn" disabled={cents<=0n||mutation.isPending}>{mutation.isPending?t.transferring:t.transfer(formatEuro(cents,hidden))}</button>
     </div>
   </form>
-  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} verb="trasferire" confirmLabel="Sì, trasferisci" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
-  {picking&&<BucketPicker title={picking==='from'?'Da quale bucket':'Verso quale bucket'} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>{key.current=newKey();if(picking==='from')setFrom(id);else setTo(id)}} onClose={()=>setPicking(null)}/>}
+  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket:fromBucket,cents}])} action="transfer" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
+  {picking&&<BucketPicker title={picking==='from'?common.whichFrom:common.whichTo} buckets={buckets} selected={picking==='from'?from:to} disabledId={picking==='from'?to:from} onSelect={id=>{key.current=newKey();if(picking==='from')setFrom(id);else setTo(id)}} onClose={()=>setPicking(null)}/>}
   </>;
 }
 
@@ -137,7 +140,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   const mutation=useMutation({
     mutationFn:()=>api('/distributions',{method:'POST',body:JSON.stringify({totalCents:totalCents.toString(),entries,note:note.trim(),idempotencyKey:key.current})}),
     onSuccess:finish,
-    onError:()=>setError('Distribuzione non riuscita. Riprova.'),
+    onError:()=>setError(t.distributionFailed),
   });
 
   function applyTemplate(template:DistributionTemplate){
@@ -159,29 +162,29 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   }
   function submit(event:FormEvent){
     event.preventDefault();
-    if(totalCents<=0n){setError('Inserisci il totale da distribuire.');return}
-    if(remaining>0n){setError(`Restano ancora ${formatEuro(remaining,hidden)} da distribuire.`);return}
-    if(remaining<0n){setError(`Hai superato il totale di ${formatEuro(-remaining,hidden)}.`);return}
+    if(totalCents<=0n){setError(t.enterTotal);return}
+    if(remaining>0n){setError(t.leftToDistribute(formatEuro(remaining,hidden)));return}
+    if(remaining<0n){setError(t.overTotal(formatEuro(-remaining,hidden)));return}
     mutation.mutate();
   }
   // A percentage template needs the shares to total 100%, as the server checks.
   const canSaveTemplate=mode==='fixed'?entries.length>0:percentagePoints===10000;
 
   return <><form className="flow-body" onSubmit={submit} onKeyDown={event=>{if(event.key==='Escape')split.setChoosing(false)}}>
-    <SplitTotal split={split} label="Totale in entrata" inputLabel="Totale da distribuire"/>
-    <div className="chip-row" aria-label="Template">
+    <SplitTotal split={split} label={t.incoming} inputLabel={t.totalToDistribute}/>
+    <div className="chip-row" aria-label={t.templates}>
       {(templates.data?.templates??[]).map(template=><button type="button" key={template.id} className="chip lime" aria-pressed={template.id===templateId} onClick={()=>applyTemplate(template)}>{template.name}</button>)}
-      <button type="button" className="chip" onClick={()=>setNaming(true)} disabled={!canSaveTemplate}>+ Template</button>
+      <button type="button" className="chip" onClick={()=>setNaming(true)} disabled={!canSaveTemplate}>{t.newTemplate}</button>
     </div>
-    {missing.length>0&&<p className="notice est" role="status"><TriangleAlert aria-hidden="true"/>Il template include {missing.length===1?'un bucket non più attivo':'bucket non più attivi'} ({missing.join(', ')}): la sua quota non è stata applicata. Riparti la percentuale tra gli altri.</p>}
-    <SplitShares split={split} choosePrompt="Scegli il bucket"/>
+    {missing.length>0&&<p className="notice est" role="status"><TriangleAlert aria-hidden="true"/>{t.missing(missing)}</p>}
+    <SplitShares split={split} choosePrompt={t.pickBucket}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
-      <button ref={submitButton} className="btn" disabled={!split.complete||mutation.isPending}>{mutation.isPending?'Distribuzione…':`Distribuisci ${formatEuro(totalCents,hidden)}`}</button>
+      <button ref={submitButton} className="btn" disabled={!split.complete||mutation.isPending}>{mutation.isPending?t.distributing:t.distribute(formatEuro(totalCents,hidden))}</button>
     </div>
   </form>
-  {naming&&<TextInputModal title="Salva template" label="Nome del template" submitLabel="Salva" onSubmit={saveTemplate} onClose={()=>setNaming(false)}/>}
+  {naming&&<TextInputModal title={t.saveTemplate} label={t.templateName} submitLabel={common.save} onSubmit={saveTemplate} onClose={()=>setNaming(false)}/>}
   </>;
 }
 
@@ -212,7 +215,7 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
   const mutation=useMutation({
     mutationFn:()=>api('/rebalances',{method:'POST',body:JSON.stringify({bucketIds:selectedIds,targetTotalCents:target.toString(),idempotencyKey:key.current})}),
     onSuccess:finish,
-    onError:()=>setError(difference>0n?'Accredito non riuscito. Riprova.':'Sottrazione non riuscita. Riprova.'),
+    onError:()=>setError(difference>0n?t.creditFailed:t.subtractionFailed),
   });
   function toggle(id:string){key.current=newKey();setError('');setSelectedIds(current=>current.includes(id)?current.filter(item=>item!==id):[...current,id])}
   function finishDrag(event:DragEndEvent){
@@ -222,8 +225,8 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
   }
   function submit(event:FormEvent){
     event.preventDefault();
-    if(!selected.length){setError('Seleziona almeno un bucket.');return}
-    if(!hasReal){setError('Inserisci il totale reale.');return}
+    if(!selected.length){setError(t.pickOne);return}
+    if(!hasReal){setError(t.enterReal);return}
     if(aligned)return;
     if(protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change}))).length){setConfirming(true);return}
     mutation.mutate();
@@ -232,25 +235,25 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
 
   return <><form className="flow-body" onSubmit={submit}>
     <div className="rebalance-totals">
-      <div className="tile"><div className="cap">Nell’app</div><div className="mono rebalance-figure">{formatEuro(appTotal,hidden)}</div></div>
-      <label className="tile rebalance-real"><span className="cap">Sul conto</span><span className="rebalance-input"><span className="mono">€</span><input className="mono" aria-label="Totale reale" inputMode="decimal" placeholder="0,00" value={real} onChange={event=>{setReal(sanitizeDecimalInput(event.currentTarget.value));key.current=newKey();setError('')}}/></span></label>
+      <div className="tile"><div className="cap">{t.inApp}</div><div className="mono rebalance-figure">{formatEuro(appTotal,hidden)}</div></div>
+      <label className="tile rebalance-real"><span className="cap">{t.inAccount}</span><span className="rebalance-input"><span className="mono">€</span><input className="mono" aria-label={t.realTotal} inputMode="decimal" placeholder={shownDecimal('0,00')} value={shownDecimal(real)} onChange={event=>{setReal(sanitizeDecimalInput(event.currentTarget.value));key.current=newKey();setError('')}}/></span></label>
     </div>
-    <div className="chip-center">{selected.length>0&&hasReal?<span className={aligned?'chip mono':'lime-chip'}>{aligned?'Totale già allineato':`Differenza ${formatEuro(difference,hidden,{sign:true})}`}</span>:<span className="mono mu rebalance-hint">Scegli i bucket e inserisci il saldo reale</span>}</div>
-    <div className="row-between section-row"><span className="cap">Ordine di utilizzo</span><span className="mu small">Trascina per riordinare</span></div>
+    <div className="chip-center">{selected.length>0&&hasReal?<span className={aligned?'chip mono':'lime-chip'}>{aligned?t.aligned:t.difference(formatEuro(difference,hidden,{sign:true}))}</span>:<span className="mono mu rebalance-hint">{t.rebalanceHint}</span>}</div>
+    <div className="row-between section-row"><span className="cap">{t.order}</span><span className="mu small">{t.dragToOrder}</span></div>
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={finishDrag}>
       <SortableContext items={selectedIds} strategy={verticalListSortingStrategy}>
         <div className="rebalance-list">{selected.map((bucket,index)=><RebalanceRow key={bucket.id} bucket={bucket} order={index+1} hidden={hidden} onToggle={toggle} sortable/>)}{others.map(bucket=><RebalanceRow key={bucket.id} bucket={bucket} order={0} hidden={hidden} onToggle={toggle}/>)}</div>
       </SortableContext>
     </DndContext>
-    {selected.length>0&&hasReal&&<section className="tile rebalance-result" aria-label="Anteprima ribilanciamento"><span className="cap">Risultato</span>{changes.length===0?<p className="mono mu">Nessuna variazione</p>:changes.map(({bucket,change,next})=><div key={bucket.id} className="rebalance-result-row"><span className="rebalance-result-name"><span>{bucket.name}</span><small className={`mono ${change>0n?'pos':'neg'}`}>{formatEuro(change,hidden,{sign:true})}</small></span><span className="mono rebalance-result-values" aria-label={`Da ${formatEuro(bucket.balanceCents,hidden)} a ${formatEuro(next,hidden)}`}><span className="mu">{formatEuro(bucket.balanceCents,hidden)}</span><span className="mu" aria-hidden="true">→</span><span className={change>0n?'pos':'neg'}>{formatEuro(next,hidden)}</span></span></div>)}</section>}
+    {selected.length>0&&hasReal&&<section className="tile rebalance-result" aria-label={t.preview}><span className="cap">{t.result}</span>{changes.length===0?<p className="mono mu">{common.noChange}</p>:changes.map(({bucket,change,next})=><div key={bucket.id} className="rebalance-result-row"><span className="rebalance-result-name"><span>{bucket.name}</span><small className={`mono ${change>0n?'pos':'neg'}`}>{formatEuro(change,hidden,{sign:true})}</small></span><span className="mono rebalance-result-values" aria-label={t.fromTo(formatEuro(bucket.balanceCents,hidden),formatEuro(next,hidden))}><span className="mu">{formatEuro(bucket.balanceCents,hidden)}</span><span className="mu" aria-hidden="true">→</span><span className={change>0n?'pos':'neg'}>{formatEuro(next,hidden)}</span></span></div>)}</section>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="flow-spacer"/>
     <div className="flow-foot">
-      <p className="flow-note">Nessuna modifica finché non confermi</p>
-      <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?'Ribilanciamento…':aligned?'Totale già allineato':'Ribilancia'}</button>
+      <p className="flow-note">{t.noChangeYet}</p>
+      <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?t.rebalancing:aligned?t.aligned:common.rebalance}</button>
     </div>
   </form>
-  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change})))} confirmLabel="Sì, ribilancia" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
+  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change})))} action="rebalance" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
   </>;
 }
 
@@ -259,13 +262,13 @@ function RebalanceRow({bucket,order,hidden,onToggle,sortable}:{bucket:Bucket;ord
   const style:CSSProperties=sortable?{transform:CSS.Transform.toString(transform),transition}:{};
   const selected=order>0;
   return <div ref={sortable?setNodeRef:undefined} className={`rebalance-row${selected?'':' off'}`} style={style}>
-    <button type="button" className="rebalance-toggle" onClick={()=>onToggle(bucket.id)} aria-pressed={selected} aria-label={selected?`${bucket.name}, ordine ${order}`:`Seleziona ${bucket.name}`}>
+    <button type="button" className="rebalance-toggle" onClick={()=>onToggle(bucket.id)} aria-pressed={selected} aria-label={selected?t.inOrder(bucket.name,order):t.pick(bucket.name)}>
       <span className={`order-chip mono${selected?' on':''}`}>{selected?order:'—'}</span>
       <i className="dot" style={{background:bucket.color}}/>
       <span className="rebalance-name">{bucket.name}</span>
       <span className="mono mu">{formatEuro(bucket.balanceCents,hidden)}</span>
     </button>
-    {sortable?<button type="button" className="rebalance-grip" ref={setActivatorNodeRef} style={{touchAction:'none'}} {...attributes} {...listeners} aria-label={`Trascina ${bucket.name} per cambiare ordine`}><GripVertical aria-hidden="true"/></button>:<span className="rebalance-grip" aria-hidden="true"><GripVertical/></span>}
+    {sortable?<button type="button" className="rebalance-grip" ref={setActivatorNodeRef} style={{touchAction:'none'}} {...attributes} {...listeners} aria-label={t.drag(bucket.name)}><GripVertical aria-hidden="true"/></button>:<span className="rebalance-grip" aria-hidden="true"><GripVertical/></span>}
   </div>;
 }
 

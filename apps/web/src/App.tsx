@@ -1,6 +1,7 @@
-import { lazy,Suspense,useEffect } from 'react';
+import { lazy,Suspense,useEffect,useLayoutEffect } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { Navigate,Route,Routes,useLocation } from 'react-router-dom';
+import { applyLanguage,useLocale } from './lib/language';
 import { sessionQuery } from './lib/session';
 import { SESSION_REFUSED } from './lib/sessionRefused';
 import { usePinLock } from './lib/usePinLock';
@@ -10,6 +11,7 @@ import { AsyncBoundary,reloadApplication } from './components/AsyncBoundary';
 import { AmountPrivacyProvider } from './lib/amountPrivacy';
 import { BrandMark } from './components/BrandMark';
 import { ConnectionError } from './components/ConnectionError';
+import { components as t } from './i18n/components';
 
 const Login=lazy(()=>import('./pages/Login').then(module=>({default:module.Login})));
 const Home=lazy(()=>import('./pages/Home').then(module=>({default:module.Home})));
@@ -36,12 +38,14 @@ function preloadScreens(){
 }
 
 function RouteFallback(){return <div className="screen"><div className="skeleton card"/></div>}
-function RouteLoadError(){return <div className="screen"><div className="state"><h2>Impossibile aprire questa schermata</h2><p>Riprova a caricare l’app.</p><button className="primary" onClick={reloadApplication}>Ricarica</button></div></div>}
+function RouteLoadError(){return <div className="screen"><div className="state"><h2>{t.screenFailed}</h2><p>{t.screenFailedHint}</p><button className="primary" onClick={reloadApplication}>{t.reload}</button></div></div>}
 function withFallback(element:React.ReactNode){return <AsyncBoundary fallback={<RouteLoadError/>}><Suspense fallback={<RouteFallback/>}>{element}</Suspense></AsyncBoundary>}
 
 export function App(){
   const qc=useQueryClient();
   const location=useLocation();
+  // Cambiando lingua si ridisegna tutto da qui: le schermate rileggono testi e formati, senza ripartire da capo.
+  useLocale();
   const me=useQuery(sessionQuery);
   const session=me.data;
   const signedOut=session===null;
@@ -57,13 +61,17 @@ export function App(){
   },[qc]);
   const {locked,checking,unlock}=usePinLock(session?.user,signedOut);
   const signedIn=Boolean(session);
+  // Il link di un'email resta nella lingua di chi l'ha ricevuta, anche se qui è entrato qualcun altro.
+  const fromEmail=location.pathname==='/reimposta-password';
+  const accountLocale=session?.user.locale;
+  useLayoutEffect(()=>{if(accountLocale&&!fromEmail)applyLanguage(accountLocale)},[accountLocale,fromEmail]);
   useEffect(()=>{
     if(!signedIn)return;
     const timer=window.setTimeout(preloadScreens,1200);
     return()=>window.clearTimeout(timer);
   },[signedIn]);
   // Links from invitation and reset e-mails work with or without a session.
-  if(location.pathname==='/reimposta-password')return withFallback(<ResetPassword/>);
+  if(fromEmail)return withFallback(<ResetPassword/>);
   if(session===undefined&&me.isFetched)return <ConnectionError busy={me.isFetching} onRetry={()=>void me.refetch()}/>;
   if(session===undefined||checking)return <div className="splash"><BrandMark className="brand-mark" label="WorthSplit"/></div>;
   if(session===null)return <Routes><Route path="/login" element={withFallback(<Login/>)}/><Route path="*" element={<Navigate to="/login" replace/>}/></Routes>;

@@ -1,5 +1,6 @@
 import { readImage } from './readImage';
 import type { Bucket,LogoBackground } from '../types';
+import { errors as t } from '../i18n/errors';
 
 const SIZE=128;
 // The API accepts up to 64 KB; base64 adds a third on top of the bytes.
@@ -17,8 +18,7 @@ export function bucketLogo(bucket:Pick<Bucket,'id'|'logoVersion'|'logoBackground
   return url?{url,background:bucket.logoBackground??'auto'}:null;
 }
 
-export const logoBackgroundLabels:Record<LogoBackground,string>={auto:'Auto',white:'Bianco',black:'Nero',color:'Colore'};
-export const logoBackgrounds=Object.keys(logoBackgroundLabels) as LogoBackground[];
+export const logoBackgrounds:LogoBackground[]=['auto','white','black','color'];
 
 const hex=(value:number)=>Math.round(value).toString(16).padStart(2,'0');
 
@@ -56,7 +56,7 @@ export async function prepareLogo(file:File):Promise<{dataUrl:string;color:strin
     const canvas=document.createElement('canvas');
     canvas.width=SIZE;canvas.height=SIZE;
     const context=canvas.getContext('2d',{willReadFrequently:true});
-    if(!context)throw new Error('Il browser non può elaborare l’immagine.');
+    if(!context)throw new Error(t.imageUnsupported);
     const scale=Math.min(SIZE/bitmap.width,SIZE/bitmap.height);
     const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
     context.imageSmoothingQuality='high';
@@ -74,6 +74,6 @@ export async function prepareLogo(file:File):Promise<{dataUrl:string;color:strin
       const dataUrl=canvas.toDataURL('image/jpeg',quality);
       if(dataUrl.length<=MAX_DATA_URL_LENGTH)return {dataUrl,color};
     }
-    throw new Error('L’immagine è troppo pesante.');
+    throw new Error(t.imageTooHeavy);
   }finally{bitmap.close()}
 }

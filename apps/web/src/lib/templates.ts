@@ -1,3 +1,5 @@
+import { labels } from '../i18n/labels';
+import { numberFormat } from './language';
 import { centsToInput } from './money';
 import type { Bucket } from '../types';
 
@@ -6,14 +8,15 @@ export type DistributionTemplate={id:string;name:string;mode:TemplateMode;items:
 
 export const percentageToBasisPoints=(value:string)=>{const match=value.trim().replace('.',',').match(/^(\d+)(?:,(\d{1,2}))?$/);return match?Number(match[1])*100+Number((match[2]??'').padEnd(2,'0')):0};
 export const basisPointsToInput=(value:number)=>value%100===0?`${value/100}`:`${Math.floor(value/100)},${String(value%100).padStart(2,'0')}`;
-export const formatPercentage=(value:number)=>`${(value/100).toLocaleString('it-IT',{maximumFractionDigits:2})}%`;
+const percentage=numberFormat({maximumFractionDigits:2});
+export const formatBasisPoints=(value:number)=>`${percentage.format(value/100)}%`;
 
 /** Coloured weights of a template, in item order, for its share bar. */
 export function templateShares(template:DistributionTemplate,buckets:Bucket[]){
   const byId=new Map(buckets.map(bucket=>[bucket.id,bucket]));
   return template.items.map(item=>{
     const bucket=byId.get(item.bucketId);
-    return {bucketId:item.bucketId,name:bucket?.name??item.bucketName??'Bucket',color:bucket?.color??'var(--mu)',weight:template.mode==='percentage'?item.percentageBasisPoints??0:Number(BigInt(item.amountCents??'0')),amountCents:item.amountCents,basisPoints:item.percentageBasisPoints};
+    return {bucketId:item.bucketId,name:bucket?.name??item.bucketName??labels.grouping.bucket,color:bucket?.color??'var(--mu)',weight:template.mode==='percentage'?item.percentageBasisPoints??0:Number(BigInt(item.amountCents??'0')),amountCents:item.amountCents,basisPoints:item.percentageBasisPoints};
   }).filter(share=>share.weight>0);
 }
 
@@ -55,10 +58,8 @@ export function splitByPercentage(totalCents:bigint,shares:PercentageShare[],cho
 /** Names of template buckets that can no longer take part (archived or deleted since the template was saved). */
 export function unavailableBuckets(template:DistributionTemplate,buckets:Pick<Bucket,'id'>[]){
   const active=new Set(buckets.map(bucket=>bucket.id));
-  return template.items.filter(item=>!active.has(item.bucketId)).map(item=>item.bucketName??'Bucket');
+  return template.items.filter(item=>!active.has(item.bucketId)).map(item=>item.bucketName??labels.grouping.bucket);
 }
-
-export const formatBasisPoints=(value:number)=>`${(value/100).toLocaleString('it-IT',{maximumFractionDigits:2})}%`;
 
 /** The bucket a template gives the cents left over by rounding, if it names one. */
 export const templateRemainder=(template:DistributionTemplate)=>template.items.find(item=>item.receivesRemainder)?.bucketId??null;

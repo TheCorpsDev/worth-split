@@ -1,7 +1,8 @@
-/** Opens the chosen picture, with an Italian message when the browser cannot read it. */
+import { errors as t } from '../i18n/errors';
+/** Opens the chosen picture, with a message of ours when the browser cannot read it. */
 export async function readImage(file:File):Promise<ImageBitmap>{
-  if(!file.type.startsWith('image/'))throw new Error('Scegli un file immagine.');
+  if(!file.type.startsWith('image/'))throw new Error(t.notAnImage);
   try{return await createImageBitmap(file)}
-  // The browser's own message is in English and says nothing about what to do.
-  catch{throw new Error('Non riesco ad aprire questa immagine. Provane un’altra, in formato JPG o PNG.')}
+  // The browser's own message says nothing about what to do.
+  catch{throw new Error(t.imageUnreadable)}
 }

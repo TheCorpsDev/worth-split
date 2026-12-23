@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { defaultLocale,localeSchema } from '../i18n/locale.js';
 import { centsSchema,daySchema,positiveCentsSchema,quantitySchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
@@ -102,7 +103,8 @@ const operationSchema=z.object({
 
 const settingsSchema=z.object({
   currency:z.literal('EUR'),
-  locale:z.string().min(1).max(35),
+  // Un backup senza lingua, o con una che qui non c'è, si importa in italiano.
+  locale:localeSchema.catch(defaultLocale),
   theme:z.enum(['light','dark','system']),
   hideAmounts:z.boolean(),
   quickAmountsCents:z.array(positiveCents).min(1).max(8),

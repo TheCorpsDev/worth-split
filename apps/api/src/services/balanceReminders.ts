@@ -2,7 +2,9 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Mailer, MailMessage } from './mailer.js';
-import { greeting, message, type Recipient } from './passwordLinks.js';
+import { emailTexts } from '../i18n/emails.js';
+import { defaultLocale } from '../i18n/locale.js';
+import { message, type Recipient } from './passwordLinks.js';
 import { romeDate } from './plannedDueReminders.js';
 import { isSendingHours } from './reminders.js';
 
@@ -60,23 +62,18 @@ export function withReminder<T extends Partial<ReminderColumns>>(row: T, today: 
 }
 
 /** Bucket names only, never amounts. */
-export const balanceReminderEmail = (recipient: Recipient, names: string[], appOrigin: string): MailMessage => {
-  const many = names.length > 1;
+export function balanceReminderEmail(recipient: Recipient, names: string[], appOrigin: string): MailMessage {
+  const texts = emailTexts(recipient.locale);
   return message(
     'balance_reminder',
-    recipient.email,
-    many ? `${names.length} bucket da aggiornare` : `È ora di aggiornare ${names[0]}`,
-    [
-      greeting(recipient),
-      many ? 'È il momento di controllare il saldo di questi bucket:' : 'È il momento di controllare il saldo di questo bucket:',
-      ...names.map((name) => `• ${name}`),
-      'Se è cambiato, correggilo nell’app; se è già giusto, confermalo con un tocco.',
-    ],
-    { label: 'Apri Worth Split', url: appOrigin.replace(/\/+$/, '') },
-    'Ricevi questa email perché hai impostato un promemoria sul bucket. Puoi toglierlo dal bucket o spegnere queste email da Impostazioni → Notifiche.',
+    recipient,
+    texts.balance.title(names),
+    [texts.balance.body(names.length), ...names.map((name) => `• ${name}`), texts.balance.howTo],
+    { label: texts.openApp, url: appOrigin.replace(/\/+$/, '') },
+    texts.balance.footer,
     { fallbackLink: false },
   );
-};
+}
 
 type DueRow = Recipient & ReminderColumns & { userId: string; bucketId: string; name: string; notifiedOn: string | null };
 export type DueBuckets = Recipient & { userId: string; buckets: { id: string; name: string; dueOn: string }[] };
@@ -85,7 +82,7 @@ export type DueBuckets = Recipient & { userId: string; buckets: { id: string; na
 export async function findDueBuckets(db: Pick<Pool, 'query'>, now: Date): Promise<DueBuckets[]> {
   const today = romeDate(now);
   const result = await db.query<DueRow>(
-    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName", b.id AS "bucketId", b.name,
+    `SELECT u.id AS "userId", u.email, u.first_name AS "firstName", COALESCE(s.locale, $2) AS locale, b.id AS "bucketId", b.name,
             b.update_reminder_months AS "reminderMonths",
             to_char(b.update_reminder_start_on, 'YYYY-MM-DD') AS "reminderStartOn",
             to_char(b.balance_confirmed_at AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS "balanceConfirmedOn",
@@ -94,13 +91,13 @@ export async function findDueBuckets(db: Pick<Pool, 'query'>, now: Date): Promis
       WHERE b.archived_at IS NULL AND b.update_reminder_start_on <= $1::date
         AND COALESCE(s.notify_balance_reminder, true) AND u.is_active AND NOT u.must_change_password
       ORDER BY u.id, b.sort_order, b.id`,
-    [today],
+    [today, defaultLocale],
   );
   const users = new Map<string, DueBuckets>();
   for (const row of result.rows) {
     const dueOn = reminderState(row, today)?.dueOn;
     if (!dueOn || (row.notifiedOn && row.notifiedOn >= dueOn)) continue;
-    const user = users.get(row.userId) ?? { userId: row.userId, email: row.email, firstName: row.firstName, buckets: [] };
+    const user = users.get(row.userId) ?? { userId: row.userId, email: row.email, firstName: row.firstName, locale: row.locale, buckets: [] };
     user.buckets.push({ id: row.bucketId, name: row.name, dueOn });
     users.set(row.userId, user);
   }

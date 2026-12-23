@@ -11,8 +11,9 @@ import { Avatar } from '../../components/Avatar';
 import { PasswordInput } from '../../components/PasswordInput';
 import type { CurrentUser } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
+import { profile as t } from '../../i18n/profile';
 
-const genders=[{value:'male',label:'Uomo'},{value:'female',label:'Donna'},{value:null,label:'Non specificato'}] as const;
+const genders=['male','female',null] as const;
 
 export function ProfilePage({user}:{user:CurrentUser}){
   const qc=useQueryClient();
@@ -36,16 +37,16 @@ export function ProfilePage({user}:{user:CurrentUser}){
       setMessage({text:done});
     }catch(caught){
       const text=caught instanceof ApiError
-        ?caught.code==='AVATAR_TOO_LARGE'?'L’immagine è troppo pesante.':caught.code==='AVATAR_INVALID'?'Formato non supportato: usa una foto JPG, PNG o WebP.':'Aggiornamento della foto non riuscito.'
-        :(caught as Error).message||'Aggiornamento della foto non riuscito.';
+        ?caught.code==='AVATAR_TOO_LARGE'?t.photoTooLarge:caught.code==='AVATAR_INVALID'?t.photoInvalid:t.photoFailed
+        :(caught as Error).message||t.photoFailed;
       setMessage({text,error:true});
     }finally{setPhotoBusy(false)}
   }
   function upload(file:File){
-    void changePhoto(async()=>api<{user:CurrentUser}>('/profile/avatar',{method:'PUT',body:JSON.stringify({image:await prepareAvatar(file)})}),'Foto profilo aggiornata.');
+    void changePhoto(async()=>api<{user:CurrentUser}>('/profile/avatar',{method:'PUT',body:JSON.stringify({image:await prepareAvatar(file)})}),t.photoUpdated);
   }
   function removePhoto(){
-    void changePhoto(()=>api<{user:CurrentUser}>('/profile/avatar',{method:'DELETE'}),'Foto profilo rimossa.');
+    void changePhoto(()=>api<{user:CurrentUser}>('/profile/avatar',{method:'DELETE'}),t.photoRemoved);
   }
 
   async function save(event:FormEvent<HTMLFormElement>){
@@ -59,39 +60,39 @@ export function ProfilePage({user}:{user:CurrentUser}){
       qc.setQueryData(['me'],result);
       void qc.invalidateQueries({queryKey:['admin-users']});
       setMessage(null);setSaved(true);
-    }catch{setMessage({text:'Aggiornamento del profilo non riuscito.',error:true})}finally{setBusy(false)}
+    }catch{setMessage({text:t.updateFailed,error:true})}finally{setBusy(false)}
   }
 
-  return <SettingsPanel title={mobile?'Profilo':'Profilo e sicurezza'} footer={<button type="submit" form="profile-form" className="btn" disabled={busy||!changed} aria-busy={busy}>{saved&&!changed?<><Check aria-hidden="true"/>Salvato</>:'Salva profilo'}</button>}>
+  return <SettingsPanel title={mobile?t.profile:t.profileAndSecurity} footer={<button type="submit" form="profile-form" className="btn" disabled={busy||!changed} aria-busy={busy}>{saved&&!changed?<><Check aria-hidden="true"/>{t.saved}</>:t.saveProfile}</button>}>
     <section className="hero-tile profile-hero">
-      <button type="button" className="avatar-button" onClick={()=>fileInput.current?.click()} disabled={photoBusy} aria-label={user.avatarVersion?'Cambia foto profilo':'Aggiungi foto profilo'}>
+      <button type="button" className="avatar-button" onClick={()=>fileInput.current?.click()} disabled={photoBusy} aria-label={user.avatarVersion?t.changePhotoLabel:t.addPhotoLabel}>
         <Avatar user={user} className="settings-avatar big"/>
         <span className="avatar-badge" aria-hidden="true"><Camera/></span>
       </button>
       <div className="settings-profile-text">
-        <strong>{displayName(user)}</strong><small>{user.role==='admin'?'Amministratore':'Utente'}</small>
-        <span className="photo-actions"><button type="button" onClick={()=>fileInput.current?.click()} disabled={photoBusy}>{photoBusy?'Caricamento…':user.avatarVersion?'Cambia foto':'Aggiungi foto'}</button>{user.avatarVersion&&<button type="button" onClick={removePhoto} disabled={photoBusy}>Rimuovi</button>}</span>
+        <strong>{displayName(user)}</strong><small>{user.role==='admin'?t.administrator:t.user}</small>
+        <span className="photo-actions"><button type="button" onClick={()=>fileInput.current?.click()} disabled={photoBusy}>{photoBusy?t.loading:user.avatarVersion?t.changePhoto:t.addPhoto}</button>{user.avatarVersion&&<button type="button" onClick={removePhoto} disabled={photoBusy}>{t.remove}</button>}</span>
       </div>
       <input ref={fileInput} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)upload(file)}}/>
     </section>
     <form id="profile-form" className="sub-form" onSubmit={save}>
       <div className="grid-2">
-        <label className="field"><span className="cap">Nome</span><span className="input on-surface"><input name="firstName" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={60} autoComplete="given-name"/></span></label>
-        <label className="field"><span className="cap">Cognome</span><span className="input on-surface"><input name="lastName" value={lastName} onChange={event=>setLastName(event.target.value)} maxLength={60} autoComplete="family-name"/></span></label>
+        <label className="field"><span className="cap">{t.firstName}</span><span className="input on-surface"><input name="firstName" value={firstName} onChange={event=>setFirstName(event.target.value)} maxLength={60} autoComplete="given-name"/></span></label>
+        <label className="field"><span className="cap">{t.lastName}</span><span className="input on-surface"><input name="lastName" value={lastName} onChange={event=>setLastName(event.target.value)} maxLength={60} autoComplete="family-name"/></span></label>
       </div>
-      <div className="field"><label className="cap" htmlFor="profile-email">Email di accesso</label><span className="input locked"><LockKeyhole aria-hidden="true"/><input id="profile-email" value={user.email} disabled aria-describedby="profile-email-note"/></span><small id="profile-email-note" className="field-note">L’email identifica il tuo account: può cambiarla solo un amministratore.</small></div>
-      <div className="field"><span className="cap" id="profile-gender">Sesso (facoltativo)</span><div className="pills" role="radiogroup" aria-labelledby="profile-gender">{genders.map(option=><button key={option.label} type="button" role="radio" aria-checked={gender===option.value} onClick={()=>setGender(option.value)}>{option.label}</button>)}</div></div>
-      <span className="sr-only" role="status">{saved&&!changed?'Profilo aggiornato.':''}</span>
+      <div className="field"><label className="cap" htmlFor="profile-email">{t.signInEmail}</label><span className="input locked"><LockKeyhole aria-hidden="true"/><input id="profile-email" value={user.email} disabled aria-describedby="profile-email-note"/></span><small id="profile-email-note" className="field-note">{t.emailNote}</small></div>
+      <div className="field"><span className="cap" id="profile-gender">{t.gender}</span><div className="pills" role="radiogroup" aria-labelledby="profile-gender">{genders.map(option=><button key={option??'unspecified'} type="button" role="radio" aria-checked={gender===option} onClick={()=>setGender(option)}>{t.genders[option??'unspecified']}</button>)}</div></div>
+      <span className="sr-only" role="status">{saved&&!changed?t.updated:''}</span>
       {message&&<p className={message.error?'form-error':'status-message'} role={message.error?'alert':'status'}>{message.text}</p>}
     </form>
     {mobile
-      ?<Link className="link-tile" to="/impostazioni/password"><span className="link-tile-icon"><KeyRound aria-hidden="true"/></span><span className="grow"><strong>Cambia password</strong><small>Le altre sessioni verranno disconnesse</small></span><ChevronRight aria-hidden="true"/></Link>
-      :<><div className="cap sub-section">Cambia password</div><PasswordForm embedded/></>}
+      ?<Link className="link-tile" to="/impostazioni/password"><span className="link-tile-icon"><KeyRound aria-hidden="true"/></span><span className="grow"><strong>{t.changePassword}</strong><small>{t.otherSessions}</small></span><ChevronRight aria-hidden="true"/></Link>
+      :<><div className="cap sub-section">{t.changePassword}</div><PasswordForm embedded/></>}
   </SettingsPanel>;
 }
 
 export function PasswordPage(){
-  return <SettingsPanel title="Cambia password" back="/impostazioni/profilo" lead="Dopo il cambio verranno chiuse le sessioni aperte sugli altri dispositivi.">
+  return <SettingsPanel title={t.changePassword} back="/impostazioni/profilo" lead={t.passwordLead}>
     <PasswordForm/>
   </SettingsPanel>;
 }
@@ -105,33 +106,33 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
   const [message,setMessage]=useState('');
   const strength=passwordStrength(next);
   const rules=[
-    {ok:next.length>=MIN_PASSWORD_LENGTH,label:`Almeno ${MIN_PASSWORD_LENGTH} caratteri`},
-    {ok:next.length>0&&next!==current,label:'Diversa dall’attuale'},
-    {ok:next.length>0&&next===confirmation,label:'Le due password coincidono'},
+    {ok:next.length>=MIN_PASSWORD_LENGTH,label:t.atLeast(MIN_PASSWORD_LENGTH)},
+    {ok:next.length>0&&next!==current,label:t.different},
+    {ok:next.length>0&&next===confirmation,label:t.matching},
   ];
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    if(next!==confirmation){setError('Le nuove password non coincidono.');return}
+    if(next!==confirmation){setError(t.mismatch);return}
     setBusy(true);setError('');setMessage('');
     try{
       await api('/profile/password',{method:'POST',body:JSON.stringify({currentPassword:current,newPassword:next})});
       setCurrent('');setNext('');setConfirmation('');
-      setMessage('Password aggiornata. Le altre sessioni sono state disconnesse.');
+      setMessage(t.passwordUpdated);
     }catch(caught){
-      if(caught instanceof ApiError&&caught.code==='CURRENT_PASSWORD_INVALID')setError('La password attuale non è corretta.');
-      else if(caught instanceof ApiError&&caught.code==='PASSWORD_UNCHANGED')setError('La nuova password deve essere diversa da quella attuale.');
-      else setError('Cambio password non riuscito.');
+      if(caught instanceof ApiError&&caught.code==='CURRENT_PASSWORD_INVALID')setError(t.wrongCurrent);
+      else if(caught instanceof ApiError&&caught.code==='PASSWORD_UNCHANGED')setError(t.sameAsCurrent);
+      else setError(t.passwordFailed);
     }finally{setBusy(false)}
   }
 
-  const button=<button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?'Aggiornamento…':'Aggiorna password'}</button>;
+  const button=<button className={embedded?'btn ink sm':'btn'} disabled={busy}>{busy?t.updating:t.updatePassword}</button>;
   return <form className={`sub-form${embedded?' tile':' fill'}`} onSubmit={submit} aria-busy={busy}>
-    <label className="field"><span className="cap">Password attuale</span><PasswordInput name="currentPassword" autoComplete="current-password" required value={current} onChange={event=>{setCurrent(event.target.value);setError('')}}/></label>
-    <label className="field"><span className="cap">Nuova password</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={next} onChange={event=>{setNext(event.target.value);setError('')}}/></label>
-    <label className="field"><span className="cap">Ripeti la nuova password</span><PasswordInput name="confirmation" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={confirmation} onChange={event=>{setConfirmation(event.target.value);setError('')}}/></label>
+    <label className="field"><span className="cap">{t.currentPassword}</span><PasswordInput name="currentPassword" autoComplete="current-password" required value={current} onChange={event=>{setCurrent(event.target.value);setError('')}}/></label>
+    <label className="field"><span className="cap">{t.newPassword}</span><PasswordInput name="newPassword" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={next} onChange={event=>{setNext(event.target.value);setError('')}}/></label>
+    <label className="field"><span className="cap">{t.repeatPassword}</span><PasswordInput name="confirmation" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={128} required value={confirmation} onChange={event=>{setConfirmation(event.target.value);setError('')}}/></label>
     <div className="strength" aria-live="polite"><span className="strength-bar" data-score={strength.score} aria-hidden="true"><i/><i/><i/><i/></span><span className="mono">{next?strength.label:'—'}</span></div>
-    <ul className="rule-list">{rules.map(rule=><li key={rule.label} className={rule.ok?'ok':''}><span className="rule-dot" aria-hidden="true">{rule.ok?<Check/>:<X/>}</span>{rule.label}<span className="visually-hidden">{rule.ok?': soddisfatto':': da completare'}</span></li>)}</ul>
+    <ul className="rule-list">{rules.map(rule=><li key={rule.label} className={rule.ok?'ok':''}><span className="rule-dot" aria-hidden="true">{rule.ok?<Check/>:<X/>}</span>{rule.label}<span className="visually-hidden">{rule.ok?t.ruleMet:t.ruleMissing}</span></li>)}</ul>
     {error&&<p className="form-error" role="alert">{error}</p>}
     {message&&<p className="status-message" role="status">{message}</p>}
     {!embedded&&<div className="flow-spacer"/>}

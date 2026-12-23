@@ -1,3 +1,6 @@
+import type { Locale } from '../i18n/locale.js';
+import { csvTexts } from '../i18n/records.js';
+
 // CSV for Italian spreadsheets: semicolon separator, decimal comma, a byte-order
 // mark so Excel reads the accents as UTF-8, and CRLF line ends.
 
@@ -28,20 +31,18 @@ export function toCsv(header: string[], rows: string[][]): string {
   return BOM + [header, ...rows].map((row) => row.join(SEPARATOR)).join('\r\n') + '\r\n';
 }
 
-export const kindLabels: Record<string, string> = {
-  transfer: 'Trasferimento',
-  distribution: 'Distribuzione',
-  adjustment: 'Rettifica',
-  rebalance: 'Ribilanciamento',
-};
-
 export type MovementRow = {
   day: string; time: string; kind: string; bucketName: string; amountCents: string; balanceAfterCents: string; note: string | null;
 };
 
-export const movementsHeader = ['Data', 'Ora', 'Tipo', 'Bucket', 'Importo', 'Saldo dopo', 'Nota'];
-
-/** One line per bucket touched by a movement, newest first as in the app. */
-export const movementsCsv = (rows: MovementRow[]): string => toCsv(movementsHeader, rows.map((row) => [
-  row.day, row.time, csvText(kindLabels[row.kind] ?? row.kind), csvText(row.bucketName), csvAmount(row.amountCents), csvAmount(row.balanceAfterCents), csvText(row.note),
-]));
+/**
+ * One line per bucket touched by a movement, newest first as in the app. Only
+ * the words follow the language: with a decimal point, or a comma as separator,
+ * the same file would no longer open in columns in an Italian spreadsheet.
+ */
+export function movementsCsv(rows: MovementRow[], locale: Locale): string {
+  const { header, kinds } = csvTexts(locale);
+  return toCsv(header, rows.map((row) => [
+    row.day, row.time, csvText(kinds[row.kind] ?? row.kind), csvText(row.bucketName), csvAmount(row.amountCents), csvAmount(row.balanceAfterCents), csvText(row.note),
+  ]));
+}

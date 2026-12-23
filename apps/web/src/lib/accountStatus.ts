@@ -1,20 +1,22 @@
+import { labels } from '../i18n/labels';
 import type { ManagedUser } from '../types';
+import { dateFormat } from './language';
 
 export type AccountState='active'|'waiting'|'expired'|'disabled';
-const shortDate=new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long'});
+const shortDate=dateFormat({day:'numeric',month:'long'});
 
 /**
  * Where an account stands. "Waiting" is anyone who still has to choose their
  * own password: invited by e-mail, or holding a temporary password.
  */
 export function accountStatus(user:Pick<ManagedUser,'isActive'|'mustChangePassword'|'inviteExpiresAt'>,now=Date.now()):{state:AccountState;label:string;detail:string|null}{
-  if(!user.isActive)return {state:'disabled',label:'Disattivato',detail:null};
-  if(!user.mustChangePassword)return {state:'active',label:'Attivo',detail:null};
-  if(!user.inviteExpiresAt)return {state:'waiting',label:'In attesa',detail:'Deve ancora scegliere la sua password'};
+  if(!user.isActive)return {state:'disabled',label:labels.accountDisabled,detail:null};
+  if(!user.mustChangePassword)return {state:'active',label:labels.accountActive,detail:null};
+  if(!user.inviteExpiresAt)return {state:'waiting',label:labels.accountWaiting,detail:labels.accountWaitingPassword};
   const expires=new Date(user.inviteExpiresAt);
   return expires.getTime()>now
-    ?{state:'waiting',label:'In attesa',detail:`Invito valido fino al ${shortDate.format(expires)}`}
-    :{state:'expired',label:'Invito scaduto',detail:'Serve un nuovo invito'};
+    ?{state:'waiting',label:labels.accountWaiting,detail:labels.accountInviteUntil(shortDate.format(expires))}
+    :{state:'expired',label:labels.accountInviteExpired,detail:labels.accountNeedsInvite};
 }
 
 /** Each account counts once; an expired invitation is still waiting for its owner. */

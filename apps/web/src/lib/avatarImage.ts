@@ -1,4 +1,5 @@
 import { readImage } from './readImage';
+import { errors as t } from '../i18n/errors';
 
 const SIZE=512;
 // The API accepts up to 512 KB; base64 adds a third on top of the bytes.
@@ -15,12 +16,12 @@ export async function prepareAvatar(file:File):Promise<string>{
     const canvas=document.createElement('canvas');
     canvas.width=SIZE;canvas.height=SIZE;
     const context=canvas.getContext('2d');
-    if(!context)throw new Error('Il browser non può elaborare l’immagine.');
+    if(!context)throw new Error(t.imageUnsupported);
     context.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,SIZE,SIZE);
     for(const quality of [0.86,0.75,0.6]){
       const dataUrl=canvas.toDataURL('image/jpeg',quality);
       if(dataUrl.length<=MAX_DATA_URL_LENGTH)return dataUrl;
     }
-    throw new Error('L’immagine è troppo pesante.');
+    throw new Error(t.imageTooHeavy);
   }finally{bitmap.close()}
 }
