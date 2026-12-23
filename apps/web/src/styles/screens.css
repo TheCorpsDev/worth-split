@@ -479,6 +479,12 @@
     display: none;
   }
 }
+/* Not even room for the percentage: the bar above already shows it. */
+@container (max-width: 142px) {
+  .goal-tile .goal-line strong {
+    display: none;
+  }
+}
 .bucket-hero-chip {
   flex: none;
   padding: 4px 8px;
@@ -833,6 +839,15 @@
   line-height: 1.25;
   overflow-wrap: break-word;
   white-space: normal;
+}
+/* On the narrowest phones the title and the period sit on the same line. */
+@media (max-width: 359px) {
+  .trends .screen-head h1 {
+    font-size: 26px;
+  }
+  .trends .screen-head .mono-pills > button {
+    padding: 0 8px;
+  }
 }
 /* On the narrowest phones the name needs the room of the share. */
 @media (max-width: 359px) {

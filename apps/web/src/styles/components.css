@@ -585,11 +585,16 @@ input[type="radio"] {
   align-items: center;
   gap: 6px;
   min-height: 76px;
-  padding: 10px 4px;
+  padding: 10px 2px;
   border: 2px solid transparent;
   border-radius: 18px;
   background: var(--sf2);
-  font-size: 12.5px;
+  font-size: 12px;
+}
+@media (max-width: 359px) {
+  .choice-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .choice.selected {
   border-color: var(--ink);
@@ -1034,6 +1039,21 @@ input[type="radio"] {
 }
 .nav-link.active span {
   display: inline;
+}
+/* On the narrowest phones the longest label would push the bar off the screen. */
+@media (max-width: 374px) {
+  .nav-links {
+    gap: 0;
+    padding: 0 6px;
+  }
+  .nav-link {
+    gap: 6px;
+    min-width: 44px;
+    font-size: 13px;
+  }
+  .nav-link.active {
+    padding: 0 12px;
+  }
 }
 .app-shell main {
   /* A screen sliding in must not make the page scroll sideways. */
