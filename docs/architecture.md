@@ -69,9 +69,12 @@ Query-key names are kept only when they look like identifiers (at most 10, up to
 
 Dashboards are not part of this repository: any Grafana instance with a read-only Elasticsearch user can chart the indexes. Elasticsearch should be reached through a dedicated Docker network and never exposed with a public port; Grafana, if used, belongs behind an authenticated HTTPS proxy.
 
+## Database backups
+
+The backup in the settings is a manual export of one account and leaves out accounts, credentials and sessions. Backing up the whole PostgreSQL database is an infrastructure task: it runs on the server, outside the application and this repository, and the compose stack does not include it.
+
 ## Deferred decisions
 
 - TOTP two-factor authentication (the user model is ready to be extended).
-- Automated PostgreSQL backups.
 - Full offline mutation queue and conflict resolution.
 - Multi-currency conversion.
