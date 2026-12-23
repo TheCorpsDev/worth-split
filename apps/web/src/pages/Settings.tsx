@@ -120,7 +120,11 @@ function SettingsHome({user}:{user:CurrentUser}){
         <div className="settings-profile-text"><strong>{displayName(user)}</strong><small>{user.email}</small><small>{admin?t.administrator:t.user}</small></div>
         <div className="settings-profile-actions"><Link className="btn sm inverse" to="/impostazioni/profilo">{t.editProfile}</Link><button type="button" className="btn sm inverse ghost" onClick={()=>logout.mutate()}><LogOut aria-hidden="true"/>{t.signOut}</button></div>
       </section>
-      <section className="tile s6"><div className="theme-rows"><div><div className="cap">{t.theme}</div>{themeChoice}</div><div><div className="cap">{common.appLanguage}</div>{languageChoice}</div></div>{privacySwitch}</section>
+      <section className="tile s6 preferences">
+        <div className="preference"><span>{t.theme}</span>{themeChoice}</div>
+        <div className="preference"><span>{common.appLanguage}</span>{languageChoice}</div>
+        {privacySwitch}
+      </section>
       <div className="s12 settings-tile-row">
         <SettingsTile icon={PiggyBank} title={t.buckets} meta={count(bucketCount,t.active)} to="/impostazioni/bucket"/>
         <SettingsTile icon={Landmark} title={t.institutions} meta={count(institutionCount,t.institutionCount)} to="/impostazioni/istituti"/>

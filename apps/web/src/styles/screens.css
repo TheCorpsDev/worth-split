@@ -2776,11 +2776,27 @@
 .settings-desktop .settings-tile-main strong {
   font-size: 17px;
 }
-/* Tema e lingua affiancati: tre scelte da una parte, due dall'altra. */
-.theme-rows {
+/* Una preferenza per riga: nome a sinistra, scelte a destra, tutte larghe uguali. */
+.preferences {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-content: center;
+  gap: 10px;
+  padding: 18px 20px;
+}
+.preference {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) minmax(0, 400px);
+  align-items: center;
   gap: 16px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.preference .pills {
+  background: var(--sf2);
+}
+.preferences .switch-row {
+  min-height: 36px;
+  margin-top: 0;
 }
 .settings-tile-row {
   display: grid;
