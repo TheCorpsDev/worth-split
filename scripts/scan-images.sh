@@ -38,7 +38,7 @@ show() {
 scan() {
   local name=$1 image=$2
   docker save "$image" -o "$work/image.tar" || return 1
-  docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  docker run --rm --quiet --read-only --cap-drop ALL --security-opt no-new-privileges \
     --user "$(id -u):$(id -g)" -e TMPDIR=/work/tmp -v "$work:/work" "$TRIVY_IMAGE" \
     image --quiet --input /work/image.tar --cache-dir /work/cache --scanners vuln \
     --severity HIGH,CRITICAL --ignore-unfixed --format json --output "/work/$name.json" || return 1

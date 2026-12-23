@@ -18,7 +18,7 @@ env:
   IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPOSITORY }}:${{ vars.DOCKERHUB_IMAGE_PREFIX }}
   # Quella che gira davvero sul server, che da qui non si vede: va cambiata dopo ogni aggiornamento
   # del database. Se si dimentica, l'avviso continua ad arrivare.
-  RUNNING_DATABASE: postgres@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd
+  RUNNING_DATABASE: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
   CURRENT_DATABASE: postgres:18-alpine
 
 jobs:
