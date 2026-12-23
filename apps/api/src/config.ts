@@ -32,6 +32,8 @@ const schema = z.object({
   OPERATION_LOG_OUTBOX_RETENTION_DAYS: z.coerce.number().int().positive().max(365).optional(),
   OPERATION_LOG_FLUSH_INTERVAL_MS: z.coerce.number().int().min(250).max(60000).optional(),
   OPERATION_LOG_BATCH_SIZE: z.coerce.number().int().min(1).max(500).optional(),
+  // Commit da cui è stata costruita l'immagine, scritto dalla GitHub Action.
+  APP_REVISION: optionalText,
   // Outgoing e-mail (invitations, password links and notices). Optional so an
   // installation without SMTP keeps working with temporary passwords only.
   SMTP_HOST: optionalText,

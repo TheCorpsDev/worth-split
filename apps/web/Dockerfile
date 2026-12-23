@@ -5,6 +5,8 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN npm ci
 COPY apps/web apps/web
+ARG APP_REVISION
+ENV VITE_APP_REVISION=$APP_REVISION
 RUN npm run build -w @worth-split/web
 
 FROM nginx:1.29-alpine

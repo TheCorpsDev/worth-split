@@ -66,6 +66,7 @@ export const plannedDueEmail = (recipient: Recipient, expenses: DueExpense[], ap
   const when = (day: string) => day === today ? 'oggi' : dayFormatter.format(new Date(`${day}T00:00:00Z`));
   const many = expenses.length > 1;
   return message(
+    'planned_due',
     recipient.email,
     many ? `${expenses.length} spese in scadenza` : 'Una spesa in scadenza',
     [

@@ -2,8 +2,11 @@ import { createHash } from 'node:crypto';
 import { createTransport } from 'nodemailer';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config } from '../config.js';
+import { errorClassOf, type Telemetry } from '../observability/telemetry.js';
 
-export type MailMessage = { to: string; subject: string; text: string; html: string };
+/** Per i log: l'oggetto non si può usare, perché può contenere il nome di un bucket. */
+export type MailKind = 'invite' | 'password_reset' | 'password_changed' | 'email_changed' | 'stale_reminder' | 'planned_due' | 'balance_reminder';
+export type MailMessage = { kind: MailKind; to: string; subject: string; text: string; html: string };
 
 export type Mailer = {
   /** False when no SMTP server is configured: nothing can be delivered. */
@@ -44,7 +47,7 @@ export function createMailer(config: Config, log: FastifyBaseLogger): Mailer {
   });
   return withSendBudget({
     enabled: true,
-    send: async (message) => { await transport.sendMail({ from: config.MAIL_FROM, ...message }); },
+    send: async ({ to, subject, text, html }) => { await transport.sendMail({ from: config.MAIL_FROM, to, subject, text, html }); },
   }, budget);
 }
 
@@ -78,6 +81,33 @@ export function withSendBudget(mailer: Mailer, budget: SendBudget): Mailer {
       sent.push(at);
       perRecipient.set(recipient, [...recipientTimes, at]);
       await mailer.send(message);
+    },
+  };
+}
+
+/** Codice stabile di un invio fallito. Il messaggio dell'errore no: può ripetere l'indirizzo. */
+function mailErrorCode(error: unknown): string {
+  if (error instanceof MailBudgetExceededError) return 'BUDGET_EXCEEDED';
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : 'UNKNOWN';
+}
+
+/** Registra l'esito di ogni invio: tipo, durata ed errore, mai il destinatario. */
+export function withMailTelemetry(mailer: Mailer, telemetry: Telemetry): Mailer {
+  return {
+    enabled: mailer.enabled,
+    send: async (message) => {
+      const startedAt = performance.now();
+      const note = (failure: { error_code: string; error_class: string } | null) => telemetry.record('mail', {
+        operation: 'mail.send', status: failure ? 'failed' : 'success', mail_kind: message.kind, duration_ms: Math.round(performance.now() - startedAt), ...failure,
+      });
+      try {
+        await mailer.send(message);
+      } catch (error) {
+        note({ error_code: mailErrorCode(error), error_class: errorClassOf(error) });
+        throw error;
+      }
+      note(null);
     },
   };
 }

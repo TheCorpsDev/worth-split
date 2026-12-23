@@ -16,6 +16,9 @@ COPY apps/web/package.json apps/web/package.json
 RUN npm ci --omit=dev --workspace @worth-split/api && npm cache clean --force
 COPY --from=build /workspace/apps/api/dist apps/api/dist
 COPY --from=build /workspace/apps/api/src/db/migrations apps/api/dist/db/migrations
+# In fondo: cambia a ogni commit e non deve invalidare i livelli precedenti.
+ARG APP_REVISION
+ENV APP_REVISION=$APP_REVISION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:3000/health').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1))"]

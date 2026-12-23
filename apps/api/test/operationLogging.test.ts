@@ -41,8 +41,10 @@ const document: OperationLogDocument = {
   resource_id: null,
   query_keys: [],
   has_request_body: true,
+  outcome: null,
   error_code: null,
   error_class: null,
+  sql_state: null,
 };
 
 describe('operation logging', () => {
@@ -108,6 +110,7 @@ describe('operation logging', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ errors: false, items: [{ index: { _id: id, status: 201 } }] }), { status: 200 }));
     const publisher = new OperationLogPublisher(publisherConfig, database as never, fetcher);
 
@@ -117,7 +120,7 @@ describe('operation logging', () => {
       'http://elasticsearch:9200/_bulk',
       expect.objectContaining({ body: expect.stringContaining('worth-split-operation-logs-2026.09.20') }),
     );
-    expect((fetcher.mock.calls[2]![1] as RequestInit).body).toContain(id);
+    expect((fetcher.mock.calls[3]![1] as RequestInit).body).toContain(id);
     expect(database.query).toHaveBeenCalledWith(
       expect.stringContaining('published_at=now()'),
       [[id]],
@@ -142,12 +145,13 @@ describe('operation logging', () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ errors: false, items: [{ index: { _id: id, status: 201 } }] }), { status: 200 }));
     const publisher = new OperationLogPublisher({ ...publisherConfig, elasticsearchAuthorization: resolved.elasticsearchAuthorization }, database as never, fetcher);
 
     await publisher.flush();
 
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
     for (const [, init] of fetcher.mock.calls) {
       expect((init as RequestInit).headers).toMatchObject({ authorization: resolved.elasticsearchAuthorization });
     }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { observeSource, type PriceSource } from './priceSourceStats.js';
 
 /**
  * Public prices of securities, looked up by ISIN. Only the ISIN (or the symbol
@@ -35,10 +36,13 @@ const decimal = (value: bigint) => `${value / ONE}.${(value % ONE).toString().pa
 async function getJson(fetcher: Fetch, url: string): Promise<unknown> {
   const response = await fetcher(url, { headers: { 'user-agent': 'Mozilla/5.0', accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error' });
   if (!response.ok) throw new Error(`PRICE_SOURCE_${response.status}`);
-  return response.json();
+  // La Borsa di Francoforte risponde così, con 200, per un titolo che non quota.
+  const body = await response.text();
+  if (!body) throw new Error('PRICE_SOURCE_EMPTY');
+  return JSON.parse(body);
 }
 /** A source that is down, blocked or changed is the same as one without the price. */
-const orNull = <T>(work: Promise<T | null>): Promise<T | null> => work.catch(() => null);
+const orNull = <T>(source: PriceSource, work: Promise<T | null>): Promise<T | null> => observeSource(source, work).catch(() => null);
 const recent = (at: Date, now: Date) => !Number.isNaN(at.getTime()) && now.getTime() - at.getTime() < MAX_AGE_MS;
 
 async function frankfurtQuote(fetcher: Fetch, isin: string, market: 'XETR' | 'XFRA', now: Date): Promise<Quote | null> {
@@ -79,23 +83,23 @@ async function yahooSearch(fetcher: Fetch, isin: string) {
 
 /** Price of a security already known: its symbol, when there is one, avoids a new search. */
 export async function fetchQuote(isin: string, symbol: string | null, fetcher: Fetch = fetch, now = new Date()): Promise<Quote | null> {
-  return await orNull(frankfurtQuote(fetcher, isin, 'XETR', now))
-    ?? (symbol ? await orNull(yahooQuote(fetcher, symbol, now)) : null)
-    ?? await orNull(frankfurtQuote(fetcher, isin, 'XFRA', now));
+  return await orNull('frankfurt', frankfurtQuote(fetcher, isin, 'XETR', now))
+    ?? (symbol ? await orNull('yahoo', yahooQuote(fetcher, symbol, now)) : null)
+    ?? await orNull('frankfurt', frankfurtQuote(fetcher, isin, 'XFRA', now));
 }
 
 /** Finds a security by ISIN with its name and price in euro, or null when no source has a price for it. */
 export async function findInstrument(isin: string, fetcher: Fetch = fetch, now = new Date()): Promise<Instrument | null> {
   const [exchange, search] = await Promise.all([
-    orNull(frankfurtQuote(fetcher, isin, 'XETR', now)),
-    orNull(yahooSearch(fetcher, isin)),
+    orNull('frankfurt', frankfurtQuote(fetcher, isin, 'XETR', now)),
+    orNull('yahoo', yahooSearch(fetcher, isin)),
   ]);
   const name = search?.name ?? null;
   if (exchange) return { isin, name, symbol: search?.symbols[0] ?? null, ...exchange };
   for (const symbol of search?.symbols ?? []) {
-    const quote = await orNull(yahooQuote(fetcher, symbol, now));
+    const quote = await orNull('yahoo', yahooQuote(fetcher, symbol, now));
     if (quote) return { isin, name, symbol, ...quote };
   }
-  const floor = await orNull(frankfurtQuote(fetcher, isin, 'XFRA', now));
+  const floor = await orNull('frankfurt', frankfurtQuote(fetcher, isin, 'XFRA', now));
   return floor && { isin, name, symbol: null, ...floor };
 }

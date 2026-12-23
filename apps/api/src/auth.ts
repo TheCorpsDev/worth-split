@@ -196,6 +196,7 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
     if (input.forgetPinFor === user.id && user.hasPin) {
       await pool.query('UPDATE users SET pin_hash=NULL,pin_updated_at=now(),updated_at=now() WHERE id=$1', [user.id]);
       user.hasPin = false;
+      request.operationOutcome = 'pin_removed';
     }
     const nonce = device ?? randomBytes(16).toString('base64url');
     reply.setCookie(deviceCookie, `${nonce}.${deviceProof(config.SESSION_SECRET, nonce, email)}`, {

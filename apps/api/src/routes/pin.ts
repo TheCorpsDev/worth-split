@@ -21,6 +21,7 @@ export function registerPinRoutes(app: FastifyInstance, config: Config): void {
 
   async function check(request: FastifyRequest, reply: FastifyReply, value: string, pinHash: string | null): Promise<PinResult> {
     const outcome = await checkPin(request.userId, presentedSessionTokens(request).map(sessionDigest), value, pinHash, secret);
+    request.operationOutcome = outcome.result;
     if (outcome.result === 'exhausted') clearSessionCookie(reply, config);
     return outcome;
   }

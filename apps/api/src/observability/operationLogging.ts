@@ -2,6 +2,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify
 import type { Pool } from 'pg';
 import type { Config } from '../config.js';
 import { pool } from '../db/pool.js';
+import { buildTelemetryDocument, type Telemetry, type TelemetryDocument } from './telemetry.js';
 
 const operationNames: Record<string, string> = {
   'POST /api/auth/login': 'auth.login',
@@ -18,6 +19,7 @@ const operationNames: Record<string, string> = {
   'DELETE /api/buckets/:id': 'bucket.archive',
   'PUT /api/buckets/order': 'bucket.order.update',
   'POST /api/buckets/:id/adjust': 'bucket.adjust',
+  'POST /api/buckets/:id/confirm-balance': 'bucket.balance.confirm',
   'GET /api/institutions': 'institution.list',
   'PUT /api/institutions/check': 'institution.check.update',
   'GET /api/instruments/:isin': 'instrument.lookup',
@@ -36,6 +38,7 @@ const operationNames: Record<string, string> = {
   'POST /api/distributions': 'funds.distribute',
   'POST /api/rebalances': 'funds.rebalance',
   'GET /api/operations': 'operation.list',
+  'GET /api/operations/export': 'operation.export',
   'GET /api/trends': 'trend.read',
   'GET /api/templates': 'template.list',
   'POST /api/templates': 'template.create',
@@ -43,6 +46,8 @@ const operationNames: Record<string, string> = {
   'DELETE /api/templates/:id': 'template.delete',
   'GET /api/settings': 'settings.read',
   'PUT /api/settings': 'settings.update',
+  'GET /api/notifications': 'notification.settings.read',
+  'PUT /api/notifications': 'notification.settings.update',
   'PATCH /api/profile': 'profile.update',
   'PUT /api/profile/avatar': 'profile.avatar.update',
   'DELETE /api/profile/avatar': 'profile.avatar.delete',
@@ -78,6 +83,10 @@ const operationNames: Record<string, string> = {
   'POST /api/admin/users/:id/password-link': 'admin.user.password.link',
 };
 
+// Il controllo di salute non dice nulla; una segnalazione di errore del client
+// diventa già un evento a sé e non va contata tra le operazioni dell'utente.
+const unloggedRoutes = new Set(['/health', '/api/client-errors']);
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type OperationLogDocument = {
@@ -98,8 +107,72 @@ export type OperationLogDocument = {
   resource_id: string | null;
   query_keys: string[];
   has_request_body: boolean;
+  /** Esito che lo stato HTTP non mostra: un PIN sbagliato, per esempio, risponde 200. */
+  outcome: string | null;
   error_code: string | null;
   error_class: string | null;
+  /** Codice di PostgreSQL dietro un errore interno, come 57014 per una query interrotta. */
+  sql_state: string | null;
+};
+
+type LogDocument = OperationLogDocument | TelemetryDocument;
+
+const keyword = { type: 'keyword' };
+const long = { type: 'long' };
+const integer = { type: 'integer' };
+const float = { type: 'float' };
+
+// Gli indici ignorano i campi fuori da questo elenco (`dynamic: false`): il
+// tipo obbliga ad aggiungere qui ogni campo nuovo di un documento.
+export const indexProperties: Record<keyof OperationLogDocument | keyof TelemetryDocument, { type: string }> = {
+  '@timestamp': { type: 'date' },
+  event_dataset: keyword,
+  service_name: keyword,
+  environment: keyword,
+  operation: keyword,
+  type: keyword,
+  status: keyword,
+  duration_ms: long,
+  request_id: keyword,
+  http_method: keyword,
+  route: keyword,
+  http_status: integer,
+  user_id: keyword,
+  user_role: keyword,
+  resource_id: keyword,
+  query_keys: keyword,
+  has_request_body: { type: 'boolean' },
+  outcome: keyword,
+  error_code: keyword,
+  error_class: keyword,
+  sql_state: keyword,
+  app_version: keyword,
+  mail_kind: keyword,
+  price_source: keyword,
+  db_statement: keyword,
+  occurrences: integer,
+  client_error_kind: keyword,
+  client_route: keyword,
+  client_location: keyword,
+  api_uptime_s: long,
+  api_memory_bytes: long,
+  api_event_loop_pct: float,
+  db_size_bytes: long,
+  db_connections: integer,
+  db_connections_pct: float,
+  db_pool_in_use: integer,
+  db_pool_waiting: integer,
+  db_longest_transaction_s: float,
+  db_transactions: long,
+  db_deadlocks: integer,
+  outbox_pending: integer,
+  outbox_oldest_s: long,
+  outbox_max_attempts: integer,
+  prices_oldest_days: float,
+  prices_missing: integer,
+  host_disk_free_pct: float,
+  host_memory_free_pct: float,
+  host_load_pct: float,
 };
 
 export type ResolvedOperationLogConfig = {
@@ -116,7 +189,7 @@ export type ResolvedOperationLogConfig = {
 
 type Queryable = Pick<Pool, 'query'>;
 type Fetcher = typeof fetch;
-type OutboxRow = { id: string; document: OperationLogDocument };
+type OutboxRow = { id: string; document: LogDocument };
 type Logger = Pick<FastifyBaseLogger, 'warn'>;
 
 declare module 'fastify' {
@@ -125,6 +198,8 @@ declare module 'fastify' {
     operationTimestamp?: string;
     operationErrorCode?: string;
     operationErrorClass?: string;
+    operationOutcome?: string;
+    operationSqlState?: string;
   }
 }
 
@@ -144,8 +219,7 @@ export function resolveOperationLogConfig(config: Config): ResolvedOperationLogC
 }
 
 export function operationFor(method: string, route: string | undefined): string | null {
-  if (route === '/health') return null;
-  if (!route?.startsWith('/api/')) return null;
+  if (!route?.startsWith('/api/') || unloggedRoutes.has(route)) return null;
   return operationNames[`${method} ${route}`] ?? `api.${method.toLowerCase()}.unknown`;
 }
 
@@ -191,8 +265,10 @@ export function buildOperationDocument(request: FastifyRequest, statusCode: numb
     resource_id: resourceId(request),
     query_keys: requestQueryKeys(request),
     has_request_body: request.body !== undefined && request.body !== null,
+    outcome: request.operationOutcome ?? null,
     error_code: failed ? request.operationErrorCode ?? `HTTP_${statusCode}` : null,
     error_class: failed ? request.operationErrorClass ?? 'HttpError' : null,
+    sql_state: failed ? request.operationSqlState ?? null : null,
   };
 }
 
@@ -208,6 +284,7 @@ export class OperationLogPublisher {
   private lastPrune = 0;
   private lastWarning = 0;
   private infrastructureReady = false;
+  private readonly pending = new Set<Promise<void>>();
 
   constructor(
     private readonly config: ResolvedOperationLogConfig,
@@ -226,10 +303,17 @@ export class OperationLogPublisher {
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    await Promise.all(this.pending);
     await this.flush();
   }
 
-  async enqueue(document: OperationLogDocument): Promise<void> {
+  /** Come `enqueue`, per chi non aspetta: la chiusura dell'API attende le scritture rimaste. */
+  enqueueInBackground(document: LogDocument): void {
+    const write: Promise<void> = this.enqueue(document).finally(() => this.pending.delete(write));
+    this.pending.add(write);
+  }
+
+  async enqueue(document: LogDocument): Promise<void> {
     if (!this.config.enabled) return;
     try {
       await this.database.query('INSERT INTO operation_log_outbox(document) VALUES($1::jsonb)', [JSON.stringify(document)]);
@@ -333,23 +417,31 @@ export class OperationLogPublisher {
           settings: { 'index.lifecycle.name': policyName, number_of_shards: 1, number_of_replicas: 0 },
           mappings: {
             dynamic: false,
-            properties: {
-              '@timestamp': { type: 'date' }, event_dataset: { type: 'keyword' }, service_name: { type: 'keyword' },
-              environment: { type: 'keyword' }, operation: { type: 'keyword' }, type: { type: 'keyword' },
-              status: { type: 'keyword' }, duration_ms: { type: 'long' }, request_id: { type: 'keyword' },
-              http_method: { type: 'keyword' }, route: { type: 'keyword' }, http_status: { type: 'integer' },
-              user_id: { type: 'keyword' }, user_role: { type: 'keyword' }, resource_id: { type: 'keyword' },
-              query_keys: { type: 'keyword' }, has_request_body: { type: 'boolean' }, error_code: { type: 'keyword' },
-              error_class: { type: 'keyword' },
-            },
+            properties: indexProperties,
           },
         },
       });
+      await this.extendTodayIndex();
       this.infrastructureReady = true;
       return true;
     } catch (error) {
       this.warnOnce(error, 'Unable to provision Elasticsearch operation-log retention');
       return false;
+    }
+  }
+
+  // Il modello vale solo per gli indici creati dopo: senza questo passo, i
+  // campi nuovi di una versione non sarebbero cercabili fino a domani.
+  private async extendTodayIndex(): Promise<void> {
+    try {
+      await this.fetcher(`${this.config.elasticsearchUrl}/${this.indexFor(new Date())}/_mapping`, {
+        method: 'PUT',
+        headers: this.headers('application/json'),
+        body: JSON.stringify({ properties: indexProperties }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      // L'indice può non esserci ancora: nascerà già completo dal modello.
     }
   }
 
@@ -360,13 +452,12 @@ export class OperationLogPublisher {
 
   private bulkBody(rows: OutboxRow[]): string {
     return rows.flatMap((row) => [
-      JSON.stringify({ index: { _index: this.indexFor(row.document), _id: row.id } }),
+      JSON.stringify({ index: { _index: this.indexFor(new Date(row.document['@timestamp'])), _id: row.id } }),
       JSON.stringify(row.document),
     ]).join('\n').concat('\n');
   }
 
-  private indexFor(document: OperationLogDocument): string {
-    const date = new Date(document['@timestamp']);
+  private indexFor(date: Date): string {
     const suffix = Number.isNaN(date.getTime()) ? new Date() : date;
     return `${this.config.indexPrefix}-${suffix.toISOString().slice(0, 10).replaceAll('-', '.')}`;
   }
@@ -436,7 +527,11 @@ export class RejectedRequestBudget {
   }
 }
 
-export function registerOperationLogging(app: FastifyInstance, config: Config): void {
+// Tetto agli eventi che non sono richieste: ben sopra il normale, evita che un
+// errore ripetuto riempia la coda.
+const eventsPerMinute = 300;
+
+export function registerOperationLogging(app: FastifyInstance, config: Config): Telemetry {
   const publisher = new OperationLogPublisher(resolveOperationLogConfig(config), pool, fetch, app.log);
   app.addHook('onRequest', async (request) => {
     request.operationStartedAt = process.hrtime.bigint();
@@ -466,4 +561,10 @@ export function registerOperationLogging(app: FastifyInstance, config: Config): 
   });
   app.addHook('onReady', async () => { publisher.start(); });
   app.addHook('onClose', async () => { await publisher.stop(); });
+  const events = new RejectedRequestBudget(eventsPerMinute);
+  return {
+    record(dataset, fields) {
+      if (events.take()) publisher.enqueueInBackground(buildTelemetryDocument(dataset, fields));
+    },
+  };
 }

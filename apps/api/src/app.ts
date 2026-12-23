@@ -20,8 +20,10 @@ import { registerPlannedExpenseRoutes } from './routes/plannedExpenses.js';
 import { pool } from './db/pool.js';
 import { registerOperationLogging } from './observability/operationLogging.js';
 import { isDataException } from './http/errors.js';
-import { createMailer } from './services/mailer.js';
+import { startSystemTelemetry } from './observability/systemSnapshot.js';
+import { createMailer, withMailTelemetry } from './services/mailer.js';
 import { setEmailBrandOrigin } from './services/passwordLinks.js';
+import { registerClientErrorRoutes } from './routes/clientErrors.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { startReminderJob } from './services/reminderJob.js';
 import { startPriceJob } from './services/priceJob.js';
@@ -40,7 +42,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     timeWindow: '1 minute',
     errorResponseBuilder: (_request, context) => ({ statusCode: context.statusCode, code: 'RATE_LIMITED', message: 'Rate limit exceeded' }),
   });
-  registerOperationLogging(app, config);
+  const telemetry = registerOperationLogging(app, config);
   // API responses carry private financial data: browsers and intermediate
   // proxies must never store them.
   app.addHook('onSend', async (request, reply, payload) => {
@@ -51,7 +53,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     try { await pool.query('SELECT 1'); return { status: 'ok' }; }
     catch { return reply.code(503).send({ status: 'unavailable' }); }
   });
-  const mailer = createMailer(config, app.log);
+  const mailer = withMailTelemetry(createMailer(config, app.log), telemetry);
   setEmailBrandOrigin(config.APP_ORIGIN);
   registerAuth(app, config, mailer);
   registerBucketRoutes(app);
@@ -66,12 +68,18 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
   if (options.reminders) {
     let stop = () => {};
     let stopPrices = () => {};
-    app.addHook('onReady', async () => { stop = startReminderJob({ db: pool, mailer, log: app.log, appOrigin: config.APP_ORIGIN }); stopPrices = startPriceJob({ db: pool, log: app.log }); });
-    app.addHook('onClose', async () => { stop(); stopPrices(); });
+    let stopTelemetry = () => {};
+    app.addHook('onReady', async () => {
+      stop = startReminderJob({ db: pool, mailer, log: app.log, appOrigin: config.APP_ORIGIN, telemetry });
+      stopPrices = startPriceJob({ db: pool, log: app.log, telemetry });
+      stopTelemetry = startSystemTelemetry({ db: pool, log: app.log, telemetry, version: config.APP_REVISION?.slice(0, 7) ?? null });
+    });
+    app.addHook('onClose', async () => { stop(); stopPrices(); stopTelemetry(); });
   }
   registerBackupRoutes(app);
   registerProfileRoutes(app, mailer);
   registerPinRoutes(app, config);
+  registerClientErrorRoutes(app, telemetry);
   registerAdminUserRoutes(app, { mailer, appOrigin: config.APP_ORIGIN });
   registerPlannedExpenseRoutes(app);
   app.setErrorHandler((error, request, reply) => {
@@ -98,6 +106,8 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     }
     request.operationErrorCode = 'INTERNAL_ERROR';
     request.operationErrorClass = error instanceof Error ? error.constructor.name : 'UnknownError';
+    const sqlState = (error as { code?: unknown }).code;
+    if (typeof sqlState === 'string' && /^[0-9A-Z]{5}$/.test(sqlState)) request.operationSqlState = sqlState;
     app.log.error(error);
     return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });

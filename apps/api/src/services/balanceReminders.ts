@@ -63,6 +63,7 @@ export function withReminder<T extends Partial<ReminderColumns>>(row: T, today: 
 export const balanceReminderEmail = (recipient: Recipient, names: string[], appOrigin: string): MailMessage => {
   const many = names.length > 1;
   return message(
+    'balance_reminder',
     recipient.email,
     many ? `${names.length} bucket da aggiornare` : `È ora di aggiornare ${names[0]}`,
     [

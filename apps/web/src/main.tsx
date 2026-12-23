@@ -8,12 +8,14 @@ import { App } from './App';
 import { UpdateBanner } from './components/UpdateBanner';
 import { installViewportEnvironment } from './lib/viewport';
 import { installTheme } from './lib/theme';
+import { installErrorReports,reportError } from './lib/errorReports';
 import './styles/foundation.css';
 import './styles/components.css';
 import './styles/screens.css';
 import './styles/dialogs.css';
 import './styles/settings.css';
 
+installErrorReports();
 installTheme();
 installViewportEnvironment();
 
@@ -35,4 +37,6 @@ document.addEventListener('invalid',event=>{
 document.addEventListener('input',event=>{
   if(event.target instanceof HTMLElement)event.target.removeAttribute('aria-invalid');
 },true);
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter><App/><UpdateBanner/></BrowserRouter></QueryClientProvider></StrictMode>);
+// React consegna qui gli errori delle schermate, compresi quelli già coperti da `AsyncBoundary`.
+const onRenderError=(error:unknown)=>{console.error(error);reportError('render',error)};
+createRoot(document.getElementById('root')!,{onCaughtError:onRenderError,onUncaughtError:onRenderError}).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter><App/><UpdateBanner/></BrowserRouter></QueryClientProvider></StrictMode>);
