@@ -67,7 +67,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - **Market value** next to the balance: what you paid in, what it is worth today, and the gain or loss in euros and percent. The balance stays the money you paid in, and it is the only figure that counts in your net worth.
 - **By hand**, for example for a pension fund: enter the value when you read it, and the chart compares it with what you paid in.
 - **Automatic**, for ETFs and shares: add them by ISIN and the value follows market prices, refreshed every 15 minutes on weekdays.
-- **Purchases** split across your securities by amount or percentage, with last time's split one tap away, and **cashback** counted as a gain.
+- **Purchases** split across your securities by amount or percentage, with last time's split one tap away, and **cashback** kept apart from the money you pay in.
 - A separate history of purchases, cashback and corrections, with shares and prices, filterable by security.
 - Prices come from free public sources, about 15 minutes late. If one is missing, the last known value stays, with its date.
 

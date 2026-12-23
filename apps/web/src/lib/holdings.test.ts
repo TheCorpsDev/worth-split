@@ -3,7 +3,7 @@
 import { afterEach,describe,expect,it } from 'vitest';
 import { applyLanguage } from './language';
 import { shownDecimal } from './money';
-import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName,worthCents } from './holdings';
+import { formatPrice,formatPriceTime,formatQuantity,holdingGain,investedSummary,isLate,latestPrice,parseQuantity,sanitizeQuantityInput,shortInstrumentName,totalCashback,worthCents } from './holdings';
 
 describe('quantities',()=>{
   it('reads what is typed in Italian notation',()=>{
@@ -29,9 +29,18 @@ it('values a quantity at a price, to the cent',()=>{
   expect(worthCents('999999999','1234.56789')).toBe(123456788876543n);
 });
 
+it('does not take the cashback for a rise of the security',()=>{
+  // 80 € messi, 20 € di cashback: a 105 € il titolo è salito del 5%, non del 31%.
+  expect(holdingGain({valueCents:'10500',costCents:'8000',cashbackCents:'2000'})).toEqual({gainCents:500n,tenths:50n});
+  expect(holdingGain({valueCents:'9000',costCents:'8000',cashbackCents:'2000'})).toEqual({gainCents:-1000n,tenths:-100n});
+  // Un titolo preso solo con il cashback ha comunque una percentuale.
+  expect(holdingGain({valueCents:'2100',costCents:'0',cashbackCents:'2000'})).toEqual({gainCents:100n,tenths:50n});
+  expect(totalCashback([{cashbackCents:'2000'},{cashbackCents:'0'},{cashbackCents:'550'}])).toBe(2550n);
+});
+
 it('computes gains and the money still to invest',()=>{
-  expect(holdingGain({valueCents:'11500',costCents:'10000'})).toEqual({gainCents:1500n,tenths:150n});
-  expect(holdingGain({valueCents:null,costCents:'10000'})).toBeNull();
+  expect(holdingGain({valueCents:'11500',costCents:'10000',cashbackCents:'0'})).toEqual({gainCents:1500n,tenths:150n});
+  expect(holdingGain({valueCents:null,costCents:'10000',cashbackCents:'0'})).toBeNull();
   expect(investedSummary([{costCents:'10000'},{costCents:'5000'}],'20000')).toEqual({costCents:15000n,toInvestCents:5000n,missingCents:0n});
   expect(investedSummary([{costCents:'10000'}],'9000')).toMatchObject({toInvestCents:0n,missingCents:1000n});
 });

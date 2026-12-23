@@ -48,12 +48,16 @@ export function worthCents(quantity:string,priceEur:string):bigint{
   return (scaled(quantity)*scaled(priceEur)+centUnit/2n)/centUnit;
 }
 
-export function holdingGain(holding:Pick<Holding,'valueCents'|'costCents'>){
-  if(holding.valueCents===null)return null;
-  const value=BigInt(holding.valueCents);
-  const cost=BigInt(holding.costCents);
-  return {gainCents:value-cost,tenths:gainTenths(value,cost)};
+/**
+ * Come va il titolo in sé. Il cashback conta come denaro speso, come nelle app di
+ * investimento: le sue quote sono un guadagno del bucket, non un rialzo del prezzo.
+ */
+export function gainOver(valueCents:bigint,costCents:bigint,cashbackCents:bigint){
+  const spent=costCents+cashbackCents;
+  return {gainCents:valueCents-spent,tenths:gainTenths(valueCents,spent)};
 }
+export const holdingGain=(holding:Pick<Holding,'valueCents'|'costCents'|'cashbackCents'>)=>holding.valueCents===null?null:gainOver(BigInt(holding.valueCents),BigInt(holding.costCents),BigInt(holding.cashbackCents));
+export const totalCashback=(holdings:Pick<Holding,'cashbackCents'>[])=>holdings.reduce((sum,holding)=>sum+BigInt(holding.cashbackCents),0n);
 
 /** Money paid into the bucket against money put into its securities. */
 export function investedSummary(holdings:Pick<Holding,'costCents'>[],balanceCents:string){

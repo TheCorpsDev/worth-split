@@ -691,6 +691,9 @@
   font-size: 14px;
   font-weight: 700;
 }
+.market-cashback {
+  font-size: 13px;
+}
 .holdings {
   display: flex;
   flex-direction: column;
@@ -857,6 +860,16 @@
 }
 .holding-result strong {
   margin-left: 10px;
+}
+/* Su schermi stretti va a capo l'etichetta, mai il segno lontano dalla cifra. */
+.holding-result .mono {
+  flex: none;
+  white-space: nowrap;
+}
+.holding-result small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
 }
 .holding-form .text-btn {
   align-self: flex-start;

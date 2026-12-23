@@ -67,7 +67,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - **Valore di mercato** accanto al saldo: quanto hai versato, quanto vale oggi e il guadagno o la perdita in euro e in percentuale. Il saldo resta il versato ed è l’unico che conta nel patrimonio.
 - **A mano**, per esempio per un fondo pensione: inserisci il valore quando lo leggi e il grafico lo confronta con il versato.
 - **Automatico**, per ETF e azioni: li aggiungi con l’ISIN e il valore segue i prezzi di mercato, aggiornati ogni 15 minuti nei giorni feriali.
-- **Acquisti** divisi tra i titoli per importo o percentuale, con la divisione dell’ultima volta a portata di tocco, e **cashback** contato come guadagno.
+- **Acquisti** divisi tra i titoli per importo o percentuale, con la divisione dell’ultima volta a portata di tocco, e **cashback** tenuto distinto da quello che versi.
 - Uno storico separato di acquisti, cashback e correzioni, con quote e prezzi, filtrabile per titolo.
 - I prezzi arrivano da fonti pubbliche gratuite, con circa 15 minuti di ritardo. Se un prezzo manca, resta l’ultimo valore conosciuto, con la sua data.
 

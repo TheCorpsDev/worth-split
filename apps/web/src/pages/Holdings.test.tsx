@@ -55,6 +55,36 @@ describe('securities',()=>{
     expect(screen.queryByText('Come vuoi seguire il valore?')).not.toBeInTheDocument();
   });
 
+  it('keeps the cashback out of the gain of the security and shows it in the total',async()=>{
+    const value={valuedOn:'2026-12-23',valueCents:'100515',balanceCents:'100000',investedCents:'65000'};
+    // 600 € messi e 40 € di cashback: il titolo guadagna 15,15 € e il bucket conta anche i 40.
+    show(`/bucket/${id}/valore`,[{...world,cashbackCents:'4000'}],value);
+    const row=await screen.findByRole('link',{name:/MSCI World/});
+    expect(row).toHaveTextContent('+2,4%');
+    expect(row).toHaveTextContent('+€15,15');
+    expect(screen.getByText('Compresi €40,00 di cashback')).toBeInTheDocument();
+    cleanup();
+    show(`/bucket/${id}/valore`,[world],value);
+    expect(await screen.findByRole('link',{name:/MSCI World/})).toHaveTextContent('+9,2%');
+    expect(screen.queryByText(/di cashback/)).not.toBeInTheDocument();
+  });
+
+  it('shows the same gain in the form of the security, also at a loss',async()=>{
+    show(`/bucket/${id}/valore/titoli/h1`,[{...world,cashbackCents:'4000'}]);
+    const result=(await screen.findByText('Cashback escluso')).closest('p')!;
+    expect(result).toHaveTextContent('Guadagno');
+    expect(result).toHaveTextContent('+€15,15');
+    expect(result).toHaveTextContent('+2,4%');
+    expect(screen.getByText(/senza i €40,00 di cashback/)).toBeInTheDocument();
+    type('Valore attuale','620');
+    expect(result).toHaveTextContent('Perdita');
+    expect(result).toHaveTextContent('€20,00');
+    cleanup();
+    show(`/bucket/${id}/valore/titoli/h1`,[world]);
+    expect(await screen.findByText('Guadagno')).toBeInTheDocument();
+    expect(screen.queryByText('Cashback escluso')).not.toBeInTheDocument();
+  });
+
   it('shows the logo of every security, or its initials when there is none',async()=>{
     const {container}=show(`/bucket/${id}/valore`,[world,apple],{valuedOn:'2026-12-23',valueCents:'103405',balanceCents:'100000',investedCents:'65000'});
     const row=await screen.findByRole('link',{name:/MSCI World/});
