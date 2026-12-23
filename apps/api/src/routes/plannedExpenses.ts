@@ -566,10 +566,8 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
         await client.query('COMMIT');
         return { status: 'completed', duplicate: true };
       }
-      if (occurrence.amountMode !== 'estimated') {
-        await client.query('ROLLBACK');
-        return reply.code(409).send({ error: 'PLANNED_EXPENSE_NOT_ESTIMATED' });
-      }
+      // A fixed expense gets here only after being reopened: its recorded
+      // charges are enough to close it again, as for an estimated one.
       const total = await occurrenceTotal(client, occurrence.id);
       if (BigInt(total.actualAmountCents) <= 0n || total.paymentCount === 0) {
         await client.query('ROLLBACK');

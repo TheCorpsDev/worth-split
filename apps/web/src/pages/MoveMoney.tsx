@@ -41,7 +41,7 @@ export function MoveMoney(){
     <FlowHeader to="/" kind="close" title={<span className="flow-title">Sposta denaro</span>}/>
     <nav className="pills" aria-label="Tipo di operazione">{modes.map(item=><Link key={item.value} to={`/sposta/${item.value}`} replace className={item.value===mode?'on':''} aria-current={item.value===mode?'page':undefined}>{item.label}</Link>)}</nav>
     {dashboard.isLoading||waitingTemplate?<div className="skeleton card"/>:buckets.length===0?<div className="empty"><h3>Nessun bucket</h3><p>Crea un bucket dalla Home per iniziare.</p><Link className="btn sm" to="/">Vai alla Home</Link></div>
-      :mode==='trasferisci'?<TransferPanel buckets={buckets}/>
+      :mode==='trasferisci'?<TransferPanel buckets={buckets} initialFrom={search.get('da')}/>
       :mode==='distribuisci'?<DistributionPanel buckets={buckets} initialTemplate={initialTemplate}/>
       :<RebalancePanel buckets={buckets}/>}
   </div>;
@@ -54,11 +54,13 @@ function useFinish(){
 }
 
 /* ---------- Trasferisci ---------- */
-export function TransferPanel({buckets}:{buckets:Bucket[]}){
+export function TransferPanel({buckets,initialFrom}:{buckets:Bucket[];initialFrom?:string|null}){
   const {hidden}=useAmountPrivacy();
   const finish=useFinish();
-  const [from,setFrom]=useState(buckets[0]?.id??'');
-  const [to,setTo]=useState(buckets[1]?.id??'');
+  // Emptying a bucket before deleting it opens here with that bucket already chosen.
+  const start=buckets.find(bucket=>bucket.id===initialFrom)??buckets[0];
+  const [from,setFrom]=useState(start?.id??'');
+  const [to,setTo]=useState(buckets.find(bucket=>bucket.id!==start?.id)?.id??'');
   const [amount,setAmount]=useState('');
   const [note,setNote]=useState('');
   const [picking,setPicking]=useState<'from'|'to'|null>(null);

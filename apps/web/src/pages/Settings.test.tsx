@@ -110,7 +110,7 @@ describe('Settings',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Elimina Vacanze'}));
     const sheet=screen.getByRole('dialog',{name:'Eliminare Vacanze?'});
     expect(within(sheet).getByRole('button',{name:'Elimina'})).toBeDisabled();
-    expect(within(sheet).getByRole('link',{name:'Trasferisci il saldo'})).toHaveAttribute('href','/sposta/trasferisci');
+    expect(within(sheet).getByRole('link',{name:'Trasferisci il saldo'})).toHaveAttribute('href',expect.stringMatching(/^\/sposta\/trasferisci\?da=.+/));
   });
 
   it('deletes an empty bucket after confirmation',async()=>{

@@ -21,12 +21,13 @@ export function capitalize(value:string){return value.charAt(0).toUpperCase()+va
 export function daysInMonth(value:string){const [year,month]=value.split('-').map(Number);return new Date(year??0,month??1,0).getDate()}
 
 /**
- * Amount still to pay for an occurrence. For an open estimate it is the
- * residual (estimate minus recorded charges, never negative).
+ * Amount still to pay for an occurrence: while it is open, what was planned
+ * minus the charges already recorded, never negative. The server reserves the
+ * same amount from the bucket.
  */
 export function pendingAmount(expense:PlannedExpense){
   const planned=BigInt(expense.amountCents);
-  if(expense.status!=='open'||expense.amountMode!=='estimated')return planned;
+  if(expense.status!=='open')return planned;
   const remaining=planned-BigInt(expense.actualAmountCents);
   return remaining>0n?remaining:0n;
 }

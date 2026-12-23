@@ -347,7 +347,7 @@ describe('planned expense routes', () => {
     await app.close();
   });
 
-  it('closes and archives the final estimated occurrence without creating a ledger operation', async () => {
+  it.each(['estimated', 'fixed'])('closes and archives the final %s occurrence without creating a ledger operation', async (amountMode) => {
     const app = await testApp();
     const plan = {
       id: planId, name: 'Carburante', bucketId, amountCents: '10000', frequency: 'monthly' as const, dueRule: 'month' as const,
@@ -357,7 +357,7 @@ describe('planned expense routes', () => {
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [plan], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [{ includedInEstimatedTotal: true }] })
-      .mockResolvedValueOnce({ rows: [{ id: occurrenceId, status: 'open', amountMode: 'estimated' }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ id: occurrenceId, status: 'open', amountMode }], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [{ actualAmountCents: '4500', paymentCount: 1 }], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })

@@ -112,6 +112,17 @@ describe('PlannedExpenses',()=>{
     await waitFor(()=>expect(client.getQueryState(['dashboard'])?.isInvalidated).toBe(true));
   });
 
+  it('asks only for what is left of a reopened fixed expense and can close it as it is',async()=>{
+    withExpenses(patch('Palestra',{actualAmountCents:'3000',paymentCount:1}),(path,init)=>path===`/planned-expenses/${plannedExpenseId}/complete`&&init?.method==='POST'?{status:'completed'}:undefined);
+    renderPlanned(`/previsioni/${plannedExpenseId}/pagamento`);
+
+    expect(await screen.findByLabelText('Importo da addebitare')).toHaveValue('15');
+    expect(screen.getByRole('button',{name:'Salda €15,00'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Chiudi senza nuovo addebito'}));
+
+    await waitFor(()=>expect(apiMock).toHaveBeenCalledWith(`/planned-expenses/${plannedExpenseId}/complete`,expect.objectContaining({method:'POST'})));
+  });
+
   it('updates the fixed payment CTA with the typed or keyed amount',async()=>{
     renderPlanned(`/previsioni/${plannedExpenseId}/pagamento`);
 

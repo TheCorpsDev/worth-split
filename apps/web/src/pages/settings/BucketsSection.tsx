@@ -81,12 +81,12 @@ function DeleteBucketSheet({bucket,plannedCount,onClose}:{bucket:Bucket;plannedC
     <span className="cap">Prima di eliminare</span>
     <ul className="rule-list">
       <li className={empty?'ok':'bad'}><span className="rule-dot" aria-hidden="true">{empty?<Check/>:<X/>}</span>Il saldo deve essere a €0,00</li>
-      <li className={plannedCount===0?'ok':'warn'}><span className="rule-dot" aria-hidden="true">{plannedCount===0?<Check/>:<X/>}</span>{plannedCount===0?'Nessuna spesa prevista attiva':`${plannedCount} ${plannedCount===1?'spesa prevista collegata':'spese previste collegate'}: archiviale prima`}</li>
+      <li className={plannedCount===0?'ok':'bad'}><span className="rule-dot" aria-hidden="true">{plannedCount===0?<Check/>:<X/>}</span>{plannedCount===0?'Nessuna spesa prevista attiva':`${plannedCount} ${plannedCount===1?'spesa prevista collegata':'spese previste collegate'}: archiviale prima`}</li>
     </ul>
     <small>Le operazioni già registrate resteranno nello storico.</small>
     {remove.isError&&<p className="form-error" role="alert">{errorCode==='BUCKET_HAS_ACTIVE_PLANNED_EXPENSES'?'Il bucket ha ancora spese previste attive. Archiviale prima di eliminarlo.':errorCode==='BUCKET_MUST_BE_EMPTY'?'Il bucket contiene ancora denaro. Trasferisci il saldo prima di eliminarlo.':'Non è stato possibile eliminare il bucket. Riprova.'}</p>}
-    {!empty&&<Link className="btn" to="/sposta/trasferisci">Trasferisci il saldo</Link>}
-    <div className="confirm-actions"><button type="button" className="btn outline" onClick={onClose} disabled={remove.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>remove.mutate()} disabled={!empty||remove.isPending}>{remove.isPending?'Eliminazione…':'Elimina'}</button></div>
+    {!empty&&<Link className="btn" to={`/sposta/trasferisci?da=${bucket.id}`}>Trasferisci il saldo</Link>}
+    <div className="confirm-actions"><button type="button" className="btn outline" onClick={onClose} disabled={remove.isPending}>Annulla</button><button type="button" className="btn danger" onClick={()=>remove.mutate()} disabled={!empty||plannedCount>0||remove.isPending}>{remove.isPending?'Eliminazione…':'Elimina'}</button></div>
   </div></Modal>;
 }
 
