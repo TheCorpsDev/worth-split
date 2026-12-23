@@ -673,6 +673,14 @@
 .market-note {
   margin: 0;
 }
+/* Il segno resta attaccato alla cifra anche a fine riga. */
+.market-note .figure {
+  white-space: nowrap;
+}
+.market-sum > div:last-child {
+  font-size: 16px;
+  font-weight: 700;
+}
 
 .holdings-total {
   display: flex;

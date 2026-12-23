@@ -1,7 +1,7 @@
 import { useState,type ReactNode } from 'react';
 import { ChevronRight,Info,RefreshCw,TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { chartPoints,formatGain,formatValueDay,followsPrices,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents } from '../lib/marketValue';
+import { chartPoints,formatGain,formatValueDay,followsPrices,gainTone,invitesMarketValue,marketValuePath,marketView,roundedEuroCents,type MarketView } from '../lib/marketValue';
 import { formatEuro,formatEuroCompact } from '../lib/money';
 import { todayIso } from '../lib/updateReminder';
 import type { Bucket,Valuation } from '../types';
@@ -45,18 +45,37 @@ export function ValueTotal({bucket,hidden,cashbackCents=0n}:{bucket:Bucket;hidde
       <span className={`mono holdings-gain ${gainTone(view.gainCents)}`}><span>{formatEuro(view.gainCents,hidden,{sign:true})}</span>{view.gainTenths!==null&&<strong>{formatGain(view.gainTenths)}</strong>}</span>
       {cashbackCents>0n&&<span className="mono mu market-cashback">{t.withCashback(formatEuro(cashbackCents,hidden))}</span>}</>
       :<p className="mu">{t.pricesSoon}</p>}
-    <PaidIn bucket={bucket} hidden={hidden}/>
+    <PaidIn bucket={bucket} hidden={hidden} help={view?<Calculation bucket={bucket} view={view} cashbackCents={cashbackCents} hidden={hidden}/>:undefined}/>
   </section>;
 }
 
+/** Il conto dietro alle cifre in alto, con gli importi del bucket: le righe sommate danno il valore. */
+function Calculation({bucket,view,cashbackCents,hidden}:{bucket:Bucket;view:MarketView;cashbackCents:bigint;hidden:boolean}){
+  const signed=(cents:bigint)=>formatEuro(cents,hidden,{sign:true});
+  const gainCents=view.gainCents-cashbackCents;
+  return <>
+    <dl className="kv-list market-sum">
+      <div><dt>{t.paid}</dt><dd className="mono">{formatEuro(bucket.balanceCents,hidden)}</dd></div>
+      <div><dt>{followsPrices(bucket)?t.fromSecurities:gainCents<0n?t.loss:t.gain}</dt><dd className={`mono ${gainTone(gainCents)}`}>{signed(gainCents)}</dd></div>
+      {cashbackCents>0n&&<div><dt>{t.fromCashback}</dt><dd className="mono pos">{signed(cashbackCents)}</dd></div>}
+      <div><dt>{t.value}</dt><dd className="mono">{formatEuro(view.valueCents,hidden)}</dd></div>
+    </dl>
+    <p className="market-note">{paidInNotes.total(signed(view.gainCents),view.gainTenths===null?null:formatGain(view.gainTenths))}</p>
+    {cashbackCents>0n&&<p className="market-note">{paidInNotes.cashback}</p>}
+    <p className="market-note">{paidInNotes.balance}</p>
+  </>;
+}
+
 /** The money paid in, with what it means one tap away. */
-export function PaidIn({bucket,hidden,children}:{bucket:Bucket;hidden:boolean;children?:ReactNode}){
+export function PaidIn({bucket,hidden,help,children}:{bucket:Bucket;hidden:boolean;/** Il conto completo, al posto della sola spiegazione del valore. */help?:ReactNode;children?:ReactNode}){
   const [open,setOpen]=useState(false);
-  return <><span className="mono mu market-paid">{t.paidIn(formatEuro(bucket.balanceCents,hidden))}{children}<button type="button" className="market-info" onClick={()=>setOpen(true)} aria-label={t.paidInHelp}><Info aria-hidden="true"/></button></span>
-    {open&&<Modal title={t.paidInTitle} onClose={()=>setOpen(false)}><div className="stack">
-      <p className="market-note">{paidInNotes.paidIn}</p>
-      <p className="market-note">{paidInNotes.value}</p>
-      <p className="market-note">{t.correctHint}</p>
+  return <><span className="mono mu market-paid">{t.paidIn(formatEuro(bucket.balanceCents,hidden))}{children}<button type="button" className="market-info" onClick={()=>setOpen(true)} aria-label={help?t.calculation:t.paidInHelp}><Info aria-hidden="true"/></button></span>
+    {open&&<Modal title={help?t.calculation:t.paidInTitle} onClose={()=>setOpen(false)}><div className="stack">
+      {help??<>
+        <p className="market-note">{paidInNotes.paidIn}</p>
+        <p className="market-note">{paidInNotes.value}</p>
+        <p className="market-note">{t.correctHint}</p>
+      </>}
     </div></Modal>}</>;
 }
 

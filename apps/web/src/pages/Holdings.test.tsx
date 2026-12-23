@@ -69,6 +69,24 @@ describe('securities',()=>{
     expect(screen.queryByText(/di cashback/)).not.toBeInTheDocument();
   });
 
+  it('explains the total with the figures of the bucket, cashback only when there is some',async()=>{
+    const value={valuedOn:'2026-12-23',valueCents:'100515',balanceCents:'100000',investedCents:'65000'};
+    const rows=(dialog:HTMLElement)=>[...dialog.querySelectorAll('.market-sum > div')].map(row=>row.textContent);
+    show(`/bucket/${id}/valore`,[{...world,cashbackCents:'4000'}],value);
+    fireEvent.click(await screen.findByRole('button',{name:'Come si calcola'}));
+    let dialog=await screen.findByRole('dialog',{name:'Come si calcola'});
+    // 1.000 € versati, 34,85 € persi dai titoli e 40 € di cashback: 1.005,15 €.
+    expect(rows(dialog)).toEqual(['Versato€1.000,00','Dai titoli−€34,85','Dal cashback+€40,00','Valore€1.005,15']);
+    expect(dialog).toHaveTextContent('In alto vedi valore meno versato: +€5,15, pari a +0,5% del versato.');
+    expect(dialog).toHaveTextContent('Il cashback conta in alto ma non nei singoli titoli.');
+    cleanup();
+    show(`/bucket/${id}/valore`,[world],value);
+    fireEvent.click(await screen.findByRole('button',{name:'Come si calcola'}));
+    dialog=await screen.findByRole('dialog',{name:'Come si calcola'});
+    expect(rows(dialog)).toEqual(['Versato€1.000,00','Dai titoli+€5,15','Valore€1.005,15']);
+    expect(dialog).not.toHaveTextContent('cashback');
+  });
+
   it('shows the same gain in the form of the security, also at a loss',async()=>{
     show(`/bucket/${id}/valore/titoli/h1`,[{...world,cashbackCents:'4000'}]);
     const result=(await screen.findByText('Cashback escluso')).closest('p')!;
