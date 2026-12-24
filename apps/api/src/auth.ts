@@ -10,7 +10,7 @@ import { LoginThrottle } from './security/loginThrottle.js';
 import { UserWriteLimiter } from './security/userWriteLimit.js';
 import { avatarVersionColumn } from './services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from './services/mailer.js';
-import { issuePasswordToken, passwordChangedEmail, passwordLink, passwordTokenDigest, resetEmail, type Recipient } from './services/passwordLinks.js';
+import { dropOlderResets, issueRequestedReset, passwordChangedEmail, passwordLink, passwordTokenDigest, resetEmail, type Recipient } from './services/passwordLinks.js';
 
 export type UserRole = 'user' | 'admin';
 
@@ -132,7 +132,7 @@ async function sendResetLink(email: string, mailer: Mailer, appOrigin: string, l
     const recent = user
       ? (await client.query(`SELECT 1 FROM password_tokens WHERE user_id=$1 AND created_at>now()-interval '1 minute'`, [user.id])).rowCount
       : 0;
-    if (user && !recent) issued = { recipient: user, token: await issuePasswordToken(client, user.id, 'reset') };
+    if (user && !recent) issued = { recipient: user, token: await issueRequestedReset(client, user.id) };
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -140,7 +140,9 @@ async function sendResetLink(email: string, mailer: Mailer, appOrigin: string, l
   } finally {
     client.release();
   }
-  if (issued) await mailer.send(resetEmail(issued.recipient, passwordLink(appOrigin, issued.token, issued.recipient.locale)));
+  if (!issued) return;
+  await mailer.send({ ...resetEmail(issued.recipient, passwordLink(appOrigin, issued.token, issued.recipient.locale)), anonymous: true });
+  await dropOlderResets(pool, issued.token);
 }
 
 export function registerAuth(app: FastifyInstance, config: Config, mailer: Mailer = disabledMailer): void {

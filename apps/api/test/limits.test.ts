@@ -73,6 +73,28 @@ describe('e-mail sending budget',()=>{
     now=24*60*60_000;
     await expect(mailer.send(mail('anna@example.it'))).resolves.toBeUndefined();
   });
+
+  it('keeps half of both limits for the messages of the app',async()=>{
+    const send=vi.fn(async()=>{});
+    const requested=(to:string)=>({...mail(to),kind:'password_reset' as const,anonymous:true});
+    const mailer=withSendBudget({enabled:true,send},{hourly:12,perRecipientDaily:4});
+    // Per destinatario: due richieste passano, la terza no, e gli avvisi restano.
+    await mailer.send(requested('anna@example.it'));
+    await mailer.send(requested('anna@example.it'));
+    await expect(mailer.send(requested('anna@example.it'))).rejects.toBeInstanceOf(MailBudgetExceededError);
+    await mailer.send(mail('anna@example.it'));
+    await mailer.send({...mail('anna@example.it'),kind:'password_reset'});
+    await expect(mailer.send(mail('anna@example.it'))).rejects.toBeInstanceOf(MailBudgetExceededError);
+    // In totale: sei all'ora, contando le due di prima.
+    for(let index=0;index<4;index++)await mailer.send(requested(`u${index}@example.it`));
+    await expect(mailer.send(requested('u9@example.it'))).rejects.toBeInstanceOf(MailBudgetExceededError);
+    await expect(mailer.send(mail('u9@example.it'))).resolves.toBeUndefined();
+  });
+
+  it('lets one request through even with the smallest limit',async()=>{
+    const mailer=withSendBudget({enabled:true,send:async()=>{}},{hourly:1,perRecipientDaily:1});
+    await expect(mailer.send({...mail('anna@example.it'),anonymous:true})).resolves.toBeUndefined();
+  });
 });
 
 describe('operation log volume',()=>{

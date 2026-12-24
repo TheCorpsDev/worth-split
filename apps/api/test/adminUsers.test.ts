@@ -11,6 +11,7 @@ vi.mock('../src/auth.js',async()=>{
 
 import { registerAdminUserRoutes } from '../src/routes/adminUsers.js';
 
+const requester={id:'00000000-0000-4000-8000-000000000001',role:'admin',isActive:true};
 const createdUser={id:'00000000-0000-4000-8000-000000000002',email:'nuovo@example.it',role:'user',firstName:null,locale:'it-IT' as const,lastName:null,gender:null,isActive:true,mustChangePassword:true,createdAt:'2026-08-22T10:00:00Z'};
 
 describe('admin account management',()=>{
@@ -203,7 +204,7 @@ describe('admin account management',()=>{
     const app=Fastify();registerAdminUserRoutes(app);await app.ready();
     clientQueryMock
       .mockResolvedValueOnce({rows:[]})
-      .mockResolvedValueOnce({rows:[{isActive:true}],rowCount:1})
+      .mockResolvedValueOnce({rows:[requester,{id:createdUser.id,role:'user',isActive:true}],rowCount:2})
       .mockResolvedValueOnce({rows:[{...createdUser,role:'admin'}],rowCount:1})
       .mockResolvedValueOnce({rows:[]});
 
@@ -220,7 +221,7 @@ describe('admin account management',()=>{
     const app=Fastify();registerAdminUserRoutes(app);await app.ready();
     clientQueryMock
       .mockResolvedValueOnce({rows:[]})
-      .mockResolvedValueOnce({rows:[{isActive:false}],rowCount:1})
+      .mockResolvedValueOnce({rows:[requester,{id:createdUser.id,role:'user',isActive:false}],rowCount:2})
       .mockResolvedValueOnce({rows:[]});
 
     const response=await app.inject({method:'PATCH',url:`/api/admin/users/${createdUser.id}/role`,payload:{role:'admin'}});
@@ -228,6 +229,25 @@ describe('admin account management',()=>{
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({error:'USER_MUST_BE_ACTIVE'});
     expect(clientQueryMock.mock.calls[2]).toEqual(['ROLLBACK']);
+    await app.close();
+  });
+
+  it('checks the role of the requester again once both accounts are locked',async()=>{
+    const app=Fastify();registerAdminUserRoutes(app);await app.ready();
+    for(const changed of [{...requester,role:'user'},{...requester,isActive:false}]){
+      clientQueryMock.mockReset();
+      clientQueryMock
+        .mockResolvedValueOnce({rows:[]})
+        .mockResolvedValueOnce({rows:[changed,{id:createdUser.id,role:'admin',isActive:true}],rowCount:2})
+        .mockResolvedValueOnce({rows:[]});
+
+      const response=await app.inject({method:'PATCH',url:`/api/admin/users/${createdUser.id}/role`,payload:{role:'user'}});
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toEqual({error:'ADMIN_REQUIRED'});
+      expect(String(clientQueryMock.mock.calls[1]?.[0])).toContain('ORDER BY id FOR UPDATE');
+      expect(clientQueryMock.mock.calls[2]).toEqual(['ROLLBACK']);
+    }
     await app.close();
   });
 

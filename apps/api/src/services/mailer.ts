@@ -6,7 +6,11 @@ import { errorClassOf, type Telemetry } from '../observability/telemetry.js';
 
 /** Per i log: l'oggetto non si può usare, perché può contenere il nome di un bucket. */
 export type MailKind = 'invite' | 'password_reset' | 'password_changed' | 'email_changed' | 'stale_reminder' | 'planned_due' | 'balance_reminder';
-export type MailMessage = { kind: MailKind; to: string; subject: string; text: string; html: string };
+export type MailMessage = {
+  kind: MailKind; to: string; subject: string; text: string; html: string;
+  /** Chiesta da chi non ha fatto l'accesso: può usare solo metà dei limiti di invio. */
+  anonymous?: boolean;
+};
 
 export type Mailer = {
   /** False when no SMTP server is configured: nothing can be delivered. */
@@ -59,27 +63,33 @@ export type SendBudget = { hourly: number; perRecipientDaily: number; now?: () =
 // trigger messages: past the budget a message is refused instead of sent, so
 // no caller can exhaust the quota or flood one inbox. Counters live in memory
 // with the single API instance; recipients are kept only as SHA-256 digests.
+// Le richieste anonime si fermano a metà di ogni limite: il resto è per inviti
+// e avvisi di sicurezza, che nessuno deve poter bloccare dall'esterno.
 export function withSendBudget(mailer: Mailer, budget: SendBudget): Mailer {
   const now = budget.now ?? Date.now;
   const hour = 60 * 60_000;
   const day = 24 * hour;
-  let sent: number[] = [];
-  const perRecipient = new Map<string, number[]>();
+  type Sent = { at: number; anonymous: boolean };
+  let sent: Sent[] = [];
+  const perRecipient = new Map<string, Sent[]>();
+  const isFull = (times: Sent[], limit: number, anonymous: boolean) => times.length >= limit
+    || (anonymous && times.filter((time) => time.anonymous).length >= Math.max(1, Math.floor(limit / 2)));
   return {
     enabled: mailer.enabled,
     send: async (message) => {
       const at = now();
-      sent = sent.filter((time) => at - time < hour);
+      const anonymous = message.anonymous === true;
+      sent = sent.filter((time) => at - time.at < hour);
       for (const [key, times] of perRecipient) {
-        const recent = times.filter((time) => at - time < day);
+        const recent = times.filter((time) => at - time.at < day);
         if (recent.length) perRecipient.set(key, recent);
         else perRecipient.delete(key);
       }
       const recipient = createHash('sha256').update(message.to.toLowerCase()).digest('hex');
       const recipientTimes = perRecipient.get(recipient) ?? [];
-      if (sent.length >= budget.hourly || recipientTimes.length >= budget.perRecipientDaily) throw new MailBudgetExceededError('MAIL_BUDGET_EXCEEDED');
-      sent.push(at);
-      perRecipient.set(recipient, [...recipientTimes, at]);
+      if (isFull(sent, budget.hourly, anonymous) || isFull(recipientTimes, budget.perRecipientDaily, anonymous)) throw new MailBudgetExceededError('MAIL_BUDGET_EXCEEDED');
+      sent.push({ at, anonymous });
+      perRecipient.set(recipient, [...recipientTimes, { at, anonymous }]);
       await mailer.send(message);
     },
   };

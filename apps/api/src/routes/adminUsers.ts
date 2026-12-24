@@ -125,7 +125,9 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
   });
 
   // Promote or demote another account. The requester can never change their
-  // own role, so at least one administrator always remains.
+  // own role, so at least one administrator always remains. Per questo il ruolo
+  // di chi chiede si ricontrolla qui, con le due righe bloccate: le richieste
+  // contemporanee passano una alla volta.
   app.patch('/api/admin/users/:id/role', { preHandler: requireAdmin }, async (request, reply) => {
     const targetId = userId.parse((request.params as { id: string }).id);
     const input = roleInput.parse(request.body);
@@ -133,11 +135,16 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const target = await client.query<{ isActive: boolean }>(
-        'SELECT is_active AS "isActive" FROM users WHERE id=$1 FOR UPDATE',
-        [targetId],
+      const locked = await client.query<{ id: string; role: 'user' | 'admin'; isActive: boolean }>(
+        'SELECT id,role,is_active AS "isActive" FROM users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+        [[request.userId, targetId]],
       );
-      const user = target.rows[0];
+      const requester = locked.rows.find((row) => row.id === request.userId);
+      if (requester?.role !== 'admin' || !requester.isActive) {
+        await client.query('ROLLBACK');
+        return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+      }
+      const user = locked.rows.find((row) => row.id === targetId);
       if (!user) {
         await client.query('ROLLBACK');
         return reply.code(404).send({ error: 'USER_NOT_FOUND' });
