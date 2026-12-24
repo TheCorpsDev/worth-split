@@ -29,7 +29,7 @@ export function HoldingMovements(){
   const history=useInfiniteQuery({
     queryKey:['holdings',id,'movements',isin],
     initialPageParam:0,
-    queryFn:({pageParam,signal})=>api<Page>(`/buckets/${id}/holdings/movements?${new URLSearchParams({limit:String(PAGE_SIZE),offset:String(pageParam),...(isin&&{isin})})}`,{signal}),
+    queryFn:({pageParam,signal})=>api<Page>(`/buckets/${encodeURIComponent(id!)}/holdings/movements?${new URLSearchParams({limit:String(PAGE_SIZE),offset:String(pageParam),...(isin&&{isin})})}`,{signal}),
     getNextPageParam:(last,_pages,offset)=>last.hasMore?offset+last.movements.length:undefined,
     placeholderData:previous=>previous,
   });

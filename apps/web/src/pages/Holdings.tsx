@@ -19,7 +19,7 @@ import type { Bucket,Dashboard,Holding,Instrument,Valuation } from '../types';
 import { common } from '../i18n/common';
 import { securities as t } from '../i18n/securities';
 
-const useHoldings=(bucketId:string)=>useQuery({queryKey:['holdings',bucketId],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${bucketId}/holdings`,{signal})});
+const useHoldings=(bucketId:string)=>useQuery({queryKey:['holdings',bucketId],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${encodeURIComponent(bucketId)}/holdings`,{signal})});
 const errorText=(error:unknown,searching=false)=>holdingError(error instanceof ApiError?error.code:undefined,searching);
 
 /** The value of a bucket that follows the exchange: total, chart and one row per security. */
