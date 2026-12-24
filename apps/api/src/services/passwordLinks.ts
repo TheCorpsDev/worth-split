@@ -13,8 +13,30 @@ export const passwordTokenDigest = (token: string) => createHash('sha256').updat
 
 /** Replaces any pending link of the user with a new one and returns its token. */
 export async function issuePasswordToken(client: Pick<PoolClient, 'query'>, userId: string, purpose: PasswordTokenPurpose): Promise<string> {
-  const token = randomBytes(32).toString('base64url');
   await client.query('DELETE FROM password_tokens WHERE user_id=$1', [userId]);
+  return addPasswordToken(client, userId, purpose);
+}
+
+/**
+ * Aggiunge un link di reset accanto a quelli in sospeso. Lo può chiedere
+ * chiunque conosca l'email: non deve poter annullare un invito o un link già
+ * spedito. I reset precedenti si tolgono con `dropOlderResets`, a invio riuscito.
+ */
+export async function issueRequestedReset(client: Pick<PoolClient, 'query'>, userId: string): Promise<string> {
+  await client.query('DELETE FROM password_tokens WHERE user_id=$1 AND expires_at<=now()', [userId]);
+  return addPasswordToken(client, userId, 'reset');
+}
+
+export async function dropOlderResets(db: Pick<PoolClient, 'query'>, token: string): Promise<void> {
+  await db.query(
+    `DELETE FROM password_tokens old USING password_tokens sent
+     WHERE sent.token_hash=$1 AND old.user_id=sent.user_id AND old.purpose='reset' AND old.created_at<sent.created_at`,
+    [passwordTokenDigest(token)],
+  );
+}
+
+async function addPasswordToken(client: Pick<PoolClient, 'query'>, userId: string, purpose: PasswordTokenPurpose): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
   await client.query(
     `INSERT INTO password_tokens(user_id,token_hash,purpose,expires_at) VALUES($1,$2,$3,now()+$4::interval)`,
     [userId, passwordTokenDigest(token), purpose, lifetimes[purpose]],

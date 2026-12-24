@@ -36,7 +36,7 @@ describe('operation names', () => {
     let found = 0;
     const app = await buildApp({ ...config, OPERATION_LOG_ENABLED: false }, { logger: false });
     for (const file of sourceFiles) {
-      for (const [, method, url] of readFileSync(file, 'utf8').matchAll(/app\.(get|post|put|patch|delete)\('(\/api\/[^']+)'/g)) {
+      for (const [, method, url] of readFileSync(file, 'utf8').matchAll(/\b\w+\.(get|post|put|patch|delete)\('(\/api\/[^']+)'/g)) {
         found += 1;
         expect(app.hasRoute({ method: method!.toUpperCase() as 'GET', url: url! })).toBe(true);
         if (operationFor(method!.toUpperCase(), url)?.endsWith('.unknown')) unnamed.push(`${method} ${url}`);

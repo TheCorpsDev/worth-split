@@ -5,7 +5,7 @@ import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo 
 import { BUCKET_TYPES } from './bucketTypes.js';
 import { updateReminderInput } from './balanceReminders.js';
 import { goalDateSchema } from './goals.js';
-import { HOLDING_MOVEMENTS,VALUE_TRACKING } from './holdings.js';
+import { HOLDING_MOVEMENTS,MAX_HOLDINGS,VALUE_TRACKING } from './holdings.js';
 import { isinSchema } from './isin.js';
 import { PRODUCT_TYPES } from './institutions.js';
 
@@ -16,6 +16,28 @@ const uuid=z.string().uuid();
 const cents=centsSchema;
 const positiveCents=positiveCentsSchema;
 const signedCents=signedCentsSchema;
+// Come `btrim` nei CHECK del database, che toglie soltanto gli spazi.
+const notBlank=(value:string)=>/[^ ]/.test(value);
+
+// Quanti problemi si raccolgono prima di fermarsi: ne basta uno per rifiutare il file.
+const MAX_ISSUES=20;
+
+/**
+ * Un elenco del backup: si ferma alla prima riga sbagliata. `z.array` le
+ * controllerebbe tutte, e il lavoro crescerebbe con gli errori e non con i dati.
+ */
+const rows=<Row extends z.ZodType>(row:Row)=>z.array(z.unknown()).transform((items,context):z.output<Row>[]=>{
+  const parsed:z.output<Row>[]=[];
+  for(const [index,item] of items.entries()){
+    const result=row.safeParse(item);
+    if(!result.success){
+      for(const issue of result.error.issues.slice(0,MAX_ISSUES))context.addIssue({code:'custom',message:issue.message,path:[index,...issue.path]});
+      return z.NEVER;
+    }
+    parsed.push(result.data);
+  }
+  return parsed;
+});
 
 const templateItemSchema=z.object({
   bucketLegacyId:uuid,
@@ -29,7 +51,7 @@ const templateSchema=z.object({
   legacyId:uuid,
   name:z.string().min(1).max(60),
   mode:z.enum(['fixed','percentage']),
-  items:z.array(templateItemSchema),
+  items:rows(templateItemSchema),
   createdAt:timestamp,
   updatedAt:timestamp,
 }).superRefine((template,context)=>{
@@ -94,11 +116,11 @@ const operationSchema=z.object({
   idempotencyKey:uuid.nullable(),
   occurredAt:timestamp,
   createdAt:timestamp,
-  entries:z.array(z.object({
+  entries:rows(z.object({
     bucketLegacyId:uuid,
     amountCents:signedCents,
     balanceAfterCents:cents,
-  })).min(1),
+  })).refine(entries=>entries.length>0,'An operation needs at least one entry'),
 });
 
 const settingsSchema=z.object({
@@ -117,8 +139,8 @@ const settingsSchema=z.object({
 const plannedExpenseSchema=z.object({
   legacyId:uuid,
   bucketLegacyId:uuid,
-  name:z.string().min(1).max(120),
-  description:z.string().max(300).nullable().default(null),
+  name:z.string().min(1).max(120).refine(notBlank,'The name is blank'),
+  description:z.string().max(300).refine(notBlank,'The description is blank').nullable().default(null),
   category:z.enum(['subscription','installment','one_time','other']).default('other'),
   amountCents:positiveCents,
   amountMode:z.enum(['fixed','estimated']),
@@ -227,25 +249,30 @@ const bucketValuationSchema=z.object({
 const backupSchema=z.object({
   format:z.literal('worth-split-backup'),
   exportedAt:timestamp,
-  buckets:z.array(bucketSchema),
-  operations:z.array(operationSchema),
-  templates:z.array(templateSchema),
+  buckets:rows(bucketSchema),
+  operations:rows(operationSchema),
+  templates:rows(templateSchema),
   // These defaults keep backups created before planned expenses importable.
-  plannedExpenses:z.array(plannedExpenseSchema).default([]),
-  plannedExpenseOccurrences:z.array(plannedExpenseOccurrenceSchema).default([]),
-  plannedExpensePayments:z.array(plannedExpensePaymentSchema).default([]),
-  plannedExpenseEstimatedTotalVisibility:z.array(plannedExpenseEstimatedTotalVisibilitySchema).default([]),
-  institutionChecks:z.array(institutionCheckSchema).default([]),
-  bucketValuations:z.array(bucketValuationSchema).default([]),
-  bucketHoldings:z.array(bucketHoldingSchema).default([]),
-  holdingMovements:z.array(holdingMovementSchema).default([]),
+  plannedExpenses:rows(plannedExpenseSchema).default([]),
+  plannedExpenseOccurrences:rows(plannedExpenseOccurrenceSchema).default([]),
+  plannedExpensePayments:rows(plannedExpensePaymentSchema).default([]),
+  plannedExpenseEstimatedTotalVisibility:rows(plannedExpenseEstimatedTotalVisibilitySchema).default([]),
+  institutionChecks:rows(institutionCheckSchema).default([]),
+  bucketValuations:rows(bucketValuationSchema).default([]),
+  bucketHoldings:rows(bucketHoldingSchema).default([]),
+  holdingMovements:rows(holdingMovementSchema).default([]),
   settings:settingsSchema,
 }).superRefine((backup,context)=>{
+  let reported=0;
+  const report=(issue:{message:string;path:(string|number)[]})=>{
+    reported+=1;
+    if(reported<=MAX_ISSUES)context.addIssue({code:'custom',...issue});
+  };
   // Each legacy id names exactly one row: references could not be remapped otherwise.
   const unique=(collection:'buckets'|'operations'|'plannedExpenses'|'plannedExpenseOccurrences',items:Array<{legacyId:string}>)=>{
     const seen=new Set<string>();
     for(const [index,item] of items.entries()){
-      if(seen.has(item.legacyId))context.addIssue({code:'custom',message:'Duplicate legacy id',path:[collection,index,'legacyId']});
+      if(seen.has(item.legacyId))report({message:'Duplicate legacy id',path:[collection,index,'legacyId']});
       seen.add(item.legacyId);
     }
   };
@@ -259,59 +286,64 @@ const backupSchema=z.object({
   const occurrenceIds=new Set(backup.plannedExpenseOccurrences.map(occurrence=>occurrence.legacyId));
   for(const [operationIndex,operation] of backup.operations.entries()){
     for(const [entryIndex,entry] of operation.entries.entries()){
-      if(!bucketIds.has(entry.bucketLegacyId))context.addIssue({code:'custom',message:'Operation references a missing bucket',path:['operations',operationIndex,'entries',entryIndex,'bucketLegacyId']});
+      if(!bucketIds.has(entry.bucketLegacyId))report({message:'Operation references a missing bucket',path:['operations',operationIndex,'entries',entryIndex,'bucketLegacyId']});
     }
   }
   for(const [templateIndex,template] of backup.templates.entries()){
     for(const [itemIndex,item] of template.items.entries()){
-      if(!bucketIds.has(item.bucketLegacyId))context.addIssue({code:'custom',message:'Template references a missing bucket',path:['templates',templateIndex,'items',itemIndex,'bucketLegacyId']});
+      if(!bucketIds.has(item.bucketLegacyId))report({message:'Template references a missing bucket',path:['templates',templateIndex,'items',itemIndex,'bucketLegacyId']});
     }
   }
   const institutions=new Set(backup.buckets.filter(bucket=>bucket.archivedAt===null&&bucket.institution!==null).map(bucket=>bucket.institution));
   const checked=new Set<string>();
   for(const [checkIndex,check] of backup.institutionChecks.entries()){
     if(!institutions.has(check.institution)){
-      context.addIssue({code:'custom',message:'Institution check references an institution no active bucket uses',path:['institutionChecks',checkIndex,'institution']});
+      report({message:'Institution check references an institution no active bucket uses',path:['institutionChecks',checkIndex,'institution']});
     }
-    if(checked.has(check.institution))context.addIssue({code:'custom',message:'Duplicate institution check',path:['institutionChecks',checkIndex,'institution']});
+    if(checked.has(check.institution))report({message:'Duplicate institution check',path:['institutionChecks',checkIndex,'institution']});
     checked.add(check.institution);
   }
   const held=new Set<string>();
+  const heldInBucket=new Map<string,number>();
   for(const [holdingIndex,holding] of backup.bucketHoldings.entries()){
-    if(!bucketIds.has(holding.bucketLegacyId))context.addIssue({code:'custom',message:'Holding references a missing bucket',path:['bucketHoldings',holdingIndex,'bucketLegacyId']});
+    if(!bucketIds.has(holding.bucketLegacyId))report({message:'Holding references a missing bucket',path:['bucketHoldings',holdingIndex,'bucketLegacyId']});
     const key=`${holding.bucketLegacyId} ${holding.isin}`;
-    if(held.has(key))context.addIssue({code:'custom',message:'Duplicate holding',path:['bucketHoldings',holdingIndex,'isin']});
+    if(held.has(key))report({message:'Duplicate holding',path:['bucketHoldings',holdingIndex,'isin']});
     held.add(key);
+    // Lo stesso limite di quando si aggiunge un titolo dall'app.
+    const count=(heldInBucket.get(holding.bucketLegacyId)??0)+1;
+    heldInBucket.set(holding.bucketLegacyId,count);
+    if(count===MAX_HOLDINGS+1)report({message:'Too many holdings in one bucket',path:['bucketHoldings',holdingIndex,'bucketLegacyId']});
   }
   for(const [movementIndex,movement] of backup.holdingMovements.entries()){
-    if(!bucketIds.has(movement.bucketLegacyId))context.addIssue({code:'custom',message:'Holding movement references a missing bucket',path:['holdingMovements',movementIndex,'bucketLegacyId']});
+    if(!bucketIds.has(movement.bucketLegacyId))report({message:'Holding movement references a missing bucket',path:['holdingMovements',movementIndex,'bucketLegacyId']});
   }
   const valued=new Set<string>();
   for(const [valuationIndex,valuation] of backup.bucketValuations.entries()){
-    if(!bucketIds.has(valuation.bucketLegacyId))context.addIssue({code:'custom',message:'Valuation references a missing bucket',path:['bucketValuations',valuationIndex,'bucketLegacyId']});
+    if(!bucketIds.has(valuation.bucketLegacyId))report({message:'Valuation references a missing bucket',path:['bucketValuations',valuationIndex,'bucketLegacyId']});
     const key=`${valuation.bucketLegacyId} ${valuation.valuedOn}`;
-    if(valued.has(key))context.addIssue({code:'custom',message:'Duplicate valuation',path:['bucketValuations',valuationIndex,'valuedOn']});
+    if(valued.has(key))report({message:'Duplicate valuation',path:['bucketValuations',valuationIndex,'valuedOn']});
     valued.add(key);
   }
   for(const [expenseIndex,expense] of backup.plannedExpenses.entries()){
-    if(!bucketIds.has(expense.bucketLegacyId))context.addIssue({code:'custom',message:'Planned expense references a missing bucket',path:['plannedExpenses',expenseIndex,'bucketLegacyId']});
+    if(!bucketIds.has(expense.bucketLegacyId))report({message:'Planned expense references a missing bucket',path:['plannedExpenses',expenseIndex,'bucketLegacyId']});
   }
   for(const [occurrenceIndex,occurrence] of backup.plannedExpenseOccurrences.entries()){
     if(!plannedExpenseIds.has(occurrence.plannedExpenseLegacyId)){
-      context.addIssue({code:'custom',message:'Planned expense occurrence references a missing planned expense',path:['plannedExpenseOccurrences',occurrenceIndex,'plannedExpenseLegacyId']});
+      report({message:'Planned expense occurrence references a missing planned expense',path:['plannedExpenseOccurrences',occurrenceIndex,'plannedExpenseLegacyId']});
     }
   }
   for(const [paymentIndex,payment] of backup.plannedExpensePayments.entries()){
     if(!occurrenceIds.has(payment.occurrenceLegacyId)){
-      context.addIssue({code:'custom',message:'Planned expense payment references a missing occurrence',path:['plannedExpensePayments',paymentIndex,'occurrenceLegacyId']});
+      report({message:'Planned expense payment references a missing occurrence',path:['plannedExpensePayments',paymentIndex,'occurrenceLegacyId']});
     }
     if(!operationIds.has(payment.operationLegacyId)){
-      context.addIssue({code:'custom',message:'Planned expense payment references a missing operation',path:['plannedExpensePayments',paymentIndex,'operationLegacyId']});
+      report({message:'Planned expense payment references a missing operation',path:['plannedExpensePayments',paymentIndex,'operationLegacyId']});
     }
   }
   for(const [visibilityIndex,visibility] of backup.plannedExpenseEstimatedTotalVisibility.entries()){
     if(!plannedExpenseIds.has(visibility.plannedExpenseLegacyId)){
-      context.addIssue({code:'custom',message:'Planned expense visibility references a missing planned expense',path:['plannedExpenseEstimatedTotalVisibility',visibilityIndex,'plannedExpenseLegacyId']});
+      report({message:'Planned expense visibility references a missing planned expense',path:['plannedExpenseEstimatedTotalVisibility',visibilityIndex,'plannedExpenseLegacyId']});
     }
   }
 });

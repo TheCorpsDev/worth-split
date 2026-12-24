@@ -181,12 +181,12 @@ describe.skipIf(!databaseUrl)('language against a real PostgreSQL', () => {
     const bucketIds = [await bucket('Casa'), await bucket('Viaggi')];
     const rebalance = () => user.call('POST', '/api/rebalances', { bucketIds, targetTotalCents: '10000', idempotencyKey: randomUUID() });
     expect((await rebalance()).statusCode).toBe(201);
-    const english = await user.call('GET', '/api/operations/export');
+    const english = await user.call('POST', '/api/operations/export', {});
     expect(english.headers['content-disposition']).toMatch(/filename="operations-\d{4}-\d\d-\d\d\.csv"/);
     expect(english.body).toMatch(/^\uFEFFDate;Time;Type;Bucket;Amount;Balance after;Note\r\n[^\r]*;Rebalance;(Casa|Viaggi);-?\d+,\d\d;\d+,\d\d;Smart rebalance\r\n/);
 
     await user.call('PUT', '/api/settings', { ...settings, locale: 'it-IT' });
-    const italian = await user.call('GET', '/api/operations/export');
+    const italian = await user.call('POST', '/api/operations/export', {});
     expect(italian.headers['content-disposition']).toContain('filename="movimenti-');
     expect(italian.body).toMatch(/^\uFEFFData;Ora;Tipo;Bucket;Importo;Saldo dopo;Nota\r\n[^\r]*;Ribilanciamento;/);
     expect(italian.body).toContain('Smart rebalance');

@@ -76,6 +76,28 @@ describe('password links by e-mail',()=>{
     await app.close();
   });
 
+  it('leaves the pending links alone, and drops the older resets only once the new one is sent',async()=>{
+    database([['FROM users WHERE email=$1',[{id:userId,email:'anna@example.it',firstName:null,locale:'it-IT' as const}]]]);
+    poolQueryMock.mockResolvedValue({rows:[],rowCount:0});
+    const app=await authApp();
+    const request=()=>app.inject({method:'POST',url:'/api/auth/password-reset/request',payload:{email:'anna@example.it'}});
+
+    sendMock.mockRejectedValueOnce(new Error('refused'));
+    await request();
+    await vi.waitFor(()=>expect(sendMock).toHaveBeenCalledOnce());
+    await new Promise((resolve)=>setTimeout(resolve,20));
+    expect(statements().filter((sql)=>sql.startsWith('DELETE'))).toEqual(['DELETE FROM password_tokens WHERE user_id=$1 AND expires_at<=now()']);
+    expect(poolQueryMock).not.toHaveBeenCalled();
+
+    await request();
+    await vi.waitFor(()=>expect(poolQueryMock).toHaveBeenCalledOnce());
+    const [sql,params]=poolQueryMock.mock.calls[0]!;
+    expect(sql).toContain("old.purpose='reset'");
+    expect(params).toEqual([passwordTokenDigest(linkToken(sendMock.mock.calls[1]![0])!)]);
+    expect(sendMock.mock.calls[1]![0].anonymous).toBe(true);
+    await app.close();
+  });
+
   it('answers the same way for an unknown address and sends nothing',async()=>{
     database([]);
     const app=await authApp();

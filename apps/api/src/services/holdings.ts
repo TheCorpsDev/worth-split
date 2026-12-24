@@ -7,6 +7,9 @@ export const VALUE_TRACKING = ['manual', 'automatic'] as const;
 export const HOLDING_MOVEMENTS = ['added', 'purchase', 'cashback', 'edited', 'removed'] as const;
 export type HoldingMovementKind = (typeof HOLDING_MOVEMENTS)[number];
 
+/** Securities one bucket can hold, added from the app or imported from a backup. */
+export const MAX_HOLDINGS = 50;
+
 type Db = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
 /** Kept inside the 15 digits every amount is limited to, or the value could not be imported back from a backup. */
@@ -57,18 +60,35 @@ export async function resolveInstrument(db: Db, isin: string, find = findInstrum
   return read(false);
 }
 
+/** Titoli senza prezzo cercati a ogni giro, e durata oltre la quale il giro si ferma: il resto tocca al prossimo. */
+const MAX_LOOKUPS = 20;
+const MAX_RUN_MS = 10 * 60_000;
+
 /** Refreshes the prices of every security somebody holds, then the value of their buckets. */
-export async function refreshPrices(db: Db, sources = { fetchQuote, findInstrument }): Promise<{ updated: number; failed: number }> {
+export async function refreshPrices(db: Db, sources = { fetchQuote, findInstrument }, now = Date.now): Promise<{ updated: number; failed: number }> {
   // Securities looked up and never added.
   await db.query(`DELETE FROM instrument_prices p WHERE checked_at<now()-interval '1 day' AND NOT EXISTS(SELECT 1 FROM bucket_holdings h WHERE h.isin=p.isin)`);
+  // Gli account vanno a turno, un titolo ciascuno: chi ne ha molti non fa
+  // aspettare gli altri. L'ordine casuale evita che quelli introvabili, sempre
+  // gli stessi, occupino ogni volta i posti di quelli da cercare.
   const held = await db.query<{ isin: string; symbol: string | null; known: boolean }>(
-    `SELECT h.isin,p.symbol,p.isin IS NOT NULL AS known
-     FROM (SELECT DISTINCT h.isin FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id WHERE b.archived_at IS NULL AND b.value_tracking='automatic') h
-     LEFT JOIN instrument_prices p ON p.isin=h.isin ORDER BY h.isin`,
+    `SELECT isin,symbol,known FROM (
+       SELECT h.isin,p.symbol,p.isin IS NOT NULL AS known,
+              row_number() OVER (PARTITION BY h.user_id,p.isin IS NULL ORDER BY p.checked_at,random()) AS turn
+       FROM (SELECT DISTINCT h.user_id,h.isin FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id WHERE b.archived_at IS NULL AND b.value_tracking='automatic') h
+       LEFT JOIN instrument_prices p ON p.isin=h.isin
+     ) turns GROUP BY isin,symbol,known ORDER BY MIN(turn),known DESC,random()`,
   );
+  const startedAt = now();
   let updated = 0;
+  let attempted = 0;
+  let lookups = 0;
   // One at a time: a handful of requests every quarter of an hour is all the sources are asked for.
   for (const { isin, symbol, known } of held.rows) {
+    if (now() - startedAt > MAX_RUN_MS) break;
+    if (!known && lookups >= MAX_LOOKUPS) continue;
+    if (!known) lookups += 1;
+    attempted += 1;
     const quote = known ? await sources.fetchQuote(isin, symbol) : null;
     const instrument = quote ? { isin, symbol, name: null, ...quote } : await sources.findInstrument(isin);
     if (!instrument) continue;
@@ -76,5 +96,5 @@ export async function refreshPrices(db: Db, sources = { fetchQuote, findInstrume
     updated += 1;
   }
   if (updated) await revalueHoldings(db);
-  return { updated, failed: held.rows.length - updated };
+  return { updated, failed: attempted - updated };
 }

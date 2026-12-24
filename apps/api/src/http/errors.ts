@@ -1,4 +1,5 @@
 import type { FastifyReply } from 'fastify';
+import { errorClassOf } from '../observability/telemetry.js';
 
 const statuses: Record<string, number> = {
   INVALID_AMOUNT: 400,
@@ -20,6 +21,25 @@ const statuses: Record<string, number> = {
 export function isDataException(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' && /^22[0-9A-Z]{3}$/.test(code);
+}
+
+/** Una riga che viola un CHECK o un NOT NULL. Fuori dall'importazione è un errore del server, e tale deve restare. */
+export function isRejectedRow(error: unknown): error is { code: '23514' | '23502' } {
+  return ['23514', '23502'].includes((error as { code?: string } | null)?.code ?? '');
+}
+
+/**
+ * Quello che si può scrivere nei log di un errore imprevisto. Il messaggio e i
+ * dettagli no: PostgreSQL vi riporta la riga intera, con importi e note.
+ */
+export function describeError(error: unknown): Record<string, unknown> {
+  const { code, constraint, stack } = (error ?? {}) as { code?: unknown; constraint?: unknown; stack?: unknown };
+  return {
+    errorClass: errorClassOf(error),
+    code: typeof code === 'string' ? code : undefined,
+    constraint: typeof constraint === 'string' ? constraint : undefined,
+    stack: typeof stack === 'string' ? stack.split('\n').filter((line) => /^\s+at /.test(line)) : undefined,
+  };
 }
 
 export function sendDomainError(reply: FastifyReply, error: unknown): FastifyReply {

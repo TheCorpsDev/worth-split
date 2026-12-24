@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Le azioni sono fissate per commit: senza questo resterebbero ferme anche le loro correzioni.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

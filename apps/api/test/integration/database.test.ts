@@ -542,6 +542,106 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
     expect((await redeem(link)).statusCode).toBe(204);
   });
 
+  it('always keeps an administrator, whatever arrives at the same time', async () => {
+    const setRole = (from: { cookies: { worth_session: string } }, id: string) => app.inject({ method: 'PATCH', url: `/api/admin/users/${id}/role`, cookies: from.cookies, payload: { role: 'user' } });
+    for (let round = 0; round < 15; round += 1) {
+      const admins = await Promise.all([account('admin'), account('admin'), account('admin')]);
+      // Ognuno toglie il ruolo al successivo, in cerchio.
+      const answers = await Promise.all(admins.map((admin, index) => setRole(admin, admins[(index + 1) % admins.length]!.id)));
+      expect(answers.map((answer) => answer.statusCode).every((status) => [200, 403].includes(status))).toBe(true);
+      const left = await pool.query(`SELECT id FROM users WHERE role='admin' AND id=ANY($1)`, [admins.map((admin) => admin.id)]);
+      expect(left.rows.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('leaves an invitation usable whoever asks for a password reset, and one reset link at a time', async () => {
+    const { registerAuth } = await import('../../src/auth.js');
+    const { loadConfig } = await import('../../src/config.js');
+    const cookie = (await import('@fastify/cookie')).default;
+    const { default: Fastify } = await import('fastify');
+    const sent: string[] = [];
+    let accept = true;
+    const mailApp = Fastify();
+    await mailApp.register(cookie);
+    registerAuth(mailApp, loadConfig(), { enabled: true, send: async (message) => { if (!accept) throw new Error('refused'); sent.push(/#token=([\w-]+)/.exec(message.text)![1]!); } });
+    const target = await account();
+    const { email } = (await pool.query<{ email: string }>('SELECT email FROM users WHERE id=$1', [target.id])).rows[0]!;
+    const links = async () => (await pool.query<{ token_hash: string; purpose: string }>('SELECT token_hash,purpose FROM password_tokens WHERE user_id=$1 ORDER BY created_at', [target.id])).rows;
+    const request = async (expected: number) => {
+      // Un link al minuto: qui il minuto passa subito.
+      await pool.query(`UPDATE password_tokens SET created_at=created_at-interval '2 minutes' WHERE user_id=$1`, [target.id]);
+      await mailApp.inject({ method: 'POST', url: '/api/auth/password-reset/request', payload: { email } });
+      await vi.waitFor(async () => expect(await links()).toHaveLength(expected));
+    };
+
+    const invite = await pendingLink(target.id);
+    await request(2);
+    expect((await links()).map((link) => link.purpose)).toEqual(['invite', 'reset']);
+    // Un invio rifiutato non annulla il link già arrivato.
+    accept = false;
+    await request(3);
+    expect((await links())[1]!.token_hash).toBe(sha256(sent[0]!));
+    accept = true;
+    await request(2);
+    expect((await links()).map((link) => link.token_hash)).toEqual([sha256(invite), sha256(sent[1]!)]);
+    // Usarne uno li chiude tutti.
+    expect((await redeem(invite)).statusCode).toBe(204);
+    expect(await links()).toEqual([]);
+    await mailApp.close();
+  });
+
+  it('treats a backup row the database refuses as a wrong file, and changes nothing', async () => {
+    const owner = await account();
+    const send = (payload: object) => app.inject({ method: 'POST', url: '/api/backup/import', cookies: owner.cookies, payload, headers: { 'x-forwarded-for': '10.8.8.8' } });
+    expect((await send(backup())).statusCode).toBe(204);
+    // Una regola che lo schema non conosce: la aggiunge il test, e la toglie.
+    await pool.query(`ALTER TABLE buckets ADD CONSTRAINT test_refused CHECK (name <> 'Rifiutato') NOT VALID`);
+    try {
+      const wrong = backup();
+      wrong.buckets[0]!.name = 'Rifiutato';
+      const response = await send(wrong);
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ error: 'INVALID_INPUT' });
+    } finally { await pool.query('ALTER TABLE buckets DROP CONSTRAINT test_refused'); }
+    expect((await pool.query('SELECT name FROM buckets WHERE user_id=$1 ORDER BY name', [owner.id])).rows).toEqual([{ name: 'Risparmi' }, { name: 'Spese' }]);
+  });
+
+  it('asks for prices one account at a time, so nobody waits for who holds the most', async () => {
+    const { refreshPrices } = await import('../../src/services/holdings.js');
+    const { isinSchema } = await import('../../src/services/isin.js');
+    const isinOf = (prefix: string, index: number) => Array.from({ length: 10 }, (_, digit) => `${prefix}${String(index).padStart(9, '0')}${digit}`).find((isin) => isinSchema.safeParse(isin).success)!;
+    await pool.query('DELETE FROM bucket_holdings');
+    const hold = async (isins: string[]) => {
+      const owner = await account();
+      const bucket = (await pool.query<{ id: string }>(`INSERT INTO buckets(user_id,name,type,icon,color,value_tracking) VALUES($1,'ETF','investment','wallet','#8B5CF6','automatic') RETURNING id`, [owner.id])).rows[0]!.id;
+      await pool.query(`INSERT INTO bucket_holdings(bucket_id,user_id,isin,name,quantity,cost_cents) SELECT $1,$2,isin,'x',1,1 FROM unnest($3::text[]) isin`, [bucket, owner.id, isins]);
+    };
+    const priced = async (isins: string[]) => pool.query(`INSERT INTO instrument_prices(isin,price_eur,priced_at,checked_at) SELECT isin,1,now(),now()-interval '1 hour' FROM unnest($1::text[]) isin ON CONFLICT (isin) DO NOTHING`, [isins]);
+    const many = Array.from({ length: 200 }, (_, index) => isinOf('XA', index));
+    const manyPriced = Array.from({ length: 100 }, (_, index) => isinOf('XB', index));
+    const fewPriced = [isinOf('XC', 1), isinOf('XC', 2)];
+    const fewNew = isinOf('XC', 3);
+    await hold([...many, ...manyPriced]);
+    await hold([...fewPriced, fewNew]);
+    await priced([...manyPriced, ...fewPriced]);
+
+    const asked: string[] = [];
+    const sources = {
+      fetchQuote: async (isin: string) => { asked.push(isin); return { priceEur: '2.00000000', pricedAt: new Date() }; },
+      findInstrument: async (isin: string) => { asked.push(isin); return null; },
+    };
+    expect(await refreshPrices(pool, sources)).toEqual({ updated: 102, failed: 20 });
+    for (const isin of [...fewPriced, fewNew]) expect(asked.indexOf(isin), isin).toBeLessThan(8);
+    expect(asked.indexOf(fewNew)).toBeGreaterThanOrEqual(0);
+
+    // Un giro troppo lungo si ferma: quello dopo riparte dai prezzi più vecchi.
+    asked.length = 0;
+    let clock = 0;
+    const slow = await refreshPrices(pool, sources, () => { clock += 60_000; return clock; });
+    expect(slow.updated + slow.failed).toBe(10);
+    await pool.query('DELETE FROM bucket_holdings');
+  });
+
   // The history, the trends and the dashboard were rewritten so their cost no
   // longer grows with the whole history. The original queries stay here as the
   // reference: on the same data the new ones must answer exactly the same.

@@ -170,7 +170,7 @@ describe('History',()=>{
       fireEvent.change(screen.getByLabelText('Cerca nei movimenti'),{target:{value:'  weekend '}});
       fireEvent.click(screen.getByRole('button',{name:'Esporta in CSV i movimenti filtrati'}));
       await waitFor(()=>expect(clicked).toHaveLength(1));
-      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?kind=transfer&q=weekend',{credentials:'include'});
+      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export',expect.objectContaining({method:'POST',credentials:'include',body:JSON.stringify({kind:'transfer',q:'weekend'})}));
       expect(clicked[0]!.download).toBe('movimenti-2026-12-21.csv');
     });
 
@@ -181,7 +181,7 @@ describe('History',()=>{
       await screen.findByText('Distribuzione');
       fireEvent.click(screen.getByRole('button',{name:'Esporta in CSV tutti i movimenti'}));
       await waitFor(()=>expect(clicked).toHaveLength(1));
-      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?',{credentials:'include'});
+      expect(fetchMock).toHaveBeenCalledWith('/api/operations/export',expect.objectContaining({method:'POST',credentials:'include',body:'{}'}));
     });
 
     it('explains when the export is refused or fails',async()=>{

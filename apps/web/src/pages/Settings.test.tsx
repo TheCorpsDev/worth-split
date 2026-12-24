@@ -154,7 +154,7 @@ describe('Settings',()=>{
     fireEvent.click(await screen.findByRole('button',{name:/Esporta movimenti \(CSV\)/}));
 
     await waitFor(()=>expect(download).toHaveBeenCalledTimes(1));
-    expect(fetchMock).toHaveBeenCalledWith('/api/operations/export?',{credentials:'include'});
+    expect(fetchMock).toHaveBeenCalledWith('/api/operations/export',expect.objectContaining({method:'POST',credentials:'include',body:'{}'}));
     expect(await screen.findByRole('status')).toHaveTextContent(/File dei movimenti scaricato/);
     vi.unstubAllGlobals();
   });

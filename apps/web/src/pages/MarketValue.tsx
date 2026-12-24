@@ -22,7 +22,7 @@ const FIRST_ROWS=12;
 export function MarketValue(){
   const {id}=useParams();
   const dashboard=useQuery({queryKey:['dashboard'],queryFn:({signal})=>api<Dashboard>('/dashboard',{signal})});
-  const holdings=useQuery({queryKey:['holdings',id],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${id}/holdings`,{signal})});
+  const holdings=useQuery({queryKey:['holdings',id],queryFn:({signal})=>api<{holdings:Holding[]}>(`/buckets/${encodeURIComponent(id!)}/holdings`,{signal})});
   if(dashboard.isLoading||holdings.isLoading)return <div className="flow"><div className="skeleton hero"/></div>;
   const bucket=dashboard.data?.buckets.find(item=>item.id===id);
   if(!bucket)return <Navigate to="/" replace/>;

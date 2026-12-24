@@ -9,8 +9,9 @@ vi.mock('../src/db/pool.js',()=>({pool:{
 }}));
 vi.mock('argon2',()=>({default:{verify:verifyMock,hash:async()=>'hash'},argon2id:2}));
 
-import { buildApp } from '../src/app.js';
+import { buildApp,DEFAULT_BODY_LIMIT } from '../src/app.js';
 import { sessionDigest as sessionDigestOf } from '../src/auth.js';
+import { BACKUP_BODY_LIMIT,BACKUP_MAX_VALUES } from '../src/routes/backup.js';
 
 const config={
   NODE_ENV:'test' as const,
@@ -33,7 +34,7 @@ const sessions:Record<string,{userId:string;role:'user'|'admin';mustChangePasswo
 const sourceDir=join(import.meta.dirname,'../src');
 const sourceFiles=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap((entry)=>
   entry.isDirectory()?sourceFiles(join(dir,entry.name)):entry.name.endsWith('.ts')?[join(dir,entry.name)]:[]);
-const routes=sourceFiles(sourceDir).flatMap((file)=>[...readFileSync(file,'utf8').matchAll(/app\.(get|post|put|patch|delete)\('(\/api\/[^']+)'/g)]
+const routes=sourceFiles(sourceDir).flatMap((file)=>[...readFileSync(file,'utf8').matchAll(/\b\w+\.(get|post|put|patch|delete)\('(\/api\/[^']+)'/g)]
   .map((match)=>({method:match[1]!.toUpperCase() as 'GET'|'POST'|'PUT'|'PATCH'|'DELETE',url:match[2]!.replace(':id','00000000-0000-4000-8000-0000000000aa')})));
 const publicRoutes=new Set(['POST /api/auth/login','POST /api/auth/logout','POST /api/auth/password-reset/request','POST /api/auth/password-reset']);
 
@@ -69,6 +70,8 @@ describe('API security',()=>{
 
   it('discovers the API routes to check',()=>{
     expect(routes.length).toBeGreaterThan(40);
+    // Registrate in un loro ambito: non devono uscire da questi controlli.
+    expect(routes.map((route)=>route.url)).toEqual(expect.arrayContaining(['/api/backup/validate','/api/backup/import']));
   });
 
   it('rejects anonymous requests on every private route before touching the database',async()=>{
@@ -106,6 +109,85 @@ describe('API security',()=>{
     await settle();
     expect(applicationQueries().every(([sql])=>String(sql).includes('FROM sessions s JOIN users u'))).toBe(true);
     delete sessions['temporary-token'];
+  });
+
+  it('never writes the message or the row of a database error, nor a search, in the application log',async()=>{
+    const lines:string[]=[];
+    const app=await buildApp(config,{logStream:{write:(line)=>{lines.push(line)}}});
+    const database=queryMock.getMockImplementation()!;
+    queryMock.mockImplementation(async(sql:string,values:unknown[]=[])=>{
+      if(!sql.includes('INSERT INTO buckets'))return database(sql,values);
+      throw Object.assign(new Error('private message'),{code:'23514',constraint:'buckets_balance_check',detail:'Failing row contains (777777, private note)',where:'private context'});
+    });
+
+    const failed=await app.inject({method:'POST',url:'/api/buckets',cookies:{worth_session:'user-token'},payload:{name:'private name',description:null,type:'saving',icon:'piggy',color:'#112233'}});
+    await app.inject({method:'GET',url:'/api/operations/export?q=private-search',cookies:{worth_session:'user-token'}});
+    await app.inject({method:'POST',url:'/api/operations/export',cookies:{worth_session:'user-token'},payload:{q:'private-search'}});
+    await settle();
+
+    // Fuori dall'importazione una riga rifiutata è un errore del server.
+    expect(failed.statusCode).toBe(500);
+    const log=lines.join('');
+    expect(log).toContain('buckets_balance_check');
+    expect(log).toContain('23514');
+    expect(log).toContain('"url":"/api/operations/export"');
+    expect(log).toMatch(/at .*security\.test\.ts/);
+    expect(log).not.toMatch(/private|777777/);
+    await app.close();
+  });
+
+  it('answers a validation error with a short list of problems',async()=>{
+    const app=await createApp();
+    const response=await app.inject({method:'PUT',url:'/api/buckets/order',cookies:{worth_session:'user-token'},payload:{ids:Array.from({length:300},()=>'x')}});
+    expect(response.statusCode).toBe(400);
+    expect(response.json().details).toHaveLength(20);
+    await app.close();
+  });
+
+  it('refuses a large body everywhere but on the routes that need one',async()=>{
+    const app=await createApp();
+    const cookies={worth_session:'user-token'};
+    const padding='x'.repeat(DEFAULT_BODY_LIMIT);
+    expect((await app.inject({method:'POST',url:'/api/buckets',cookies,payload:{padding}})).statusCode).toBe(413);
+    expect((await app.inject({method:'POST',url:'/api/auth/login',payload:{padding}})).statusCode).toBe(413);
+    expect((await app.inject({method:'PUT',url:'/api/profile/avatar',cookies,payload:{padding}})).statusCode).toBe(400);
+    expect((await app.inject({method:'POST',url:'/api/backup/validate',cookies,payload:{padding}})).statusCode).toBe(400);
+    // nginx sta davanti all'API: i due limiti devono restare uguali.
+    const nginx=readFileSync(join(sourceDir,'../../web/nginx.conf'),'utf8');
+    expect(nginx).toContain(`client_max_body_size ${DEFAULT_BODY_LIMIT/1024}k;`);
+    expect(nginx).toContain(`client_max_body_size ${BACKUP_BODY_LIMIT/1024/1024}m;`);
+    await app.close();
+  });
+
+  it('keeps query strings out of both nginx logs',()=>{
+    const nginx=readFileSync(join(sourceDir,'../../web/nginx.conf'),'utf8').replace(/^\s*#.*$/gm,'');
+    expect(nginx.match(/\baccess_log [^;]+;/g)).toEqual(['access_log /var/log/nginx/access.log without_query;','access_log off;']);
+    expect(nginx.match(/\berror_log [^;]+;/g)).toEqual(['error_log /var/log/nginx/error.log crit;']);
+    const format=nginx.match(/log_format without_query[^;]+;/)?.[0];
+    expect(format).toContain('$logged_path');
+    expect(format).not.toMatch(/\$(request|request_uri|args|query_string|http_referer)\b/);
+  });
+
+  it('refuses a backup with more values than any export, before building it',async()=>{
+    const app=await createApp();
+    const headers={'content-type':'application/json'};
+    const cookies={worth_session:'user-token'};
+    const many=`{"buckets":[${'{},'.repeat(BACKUP_MAX_VALUES/2)}{}]}`;
+    const parse=vi.spyOn(JSON,'parse');
+    const refused=await app.inject({method:'POST',url:'/api/backup/validate',cookies,headers,payload:many});
+    expect(refused.statusCode).toBe(413);
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+    expect(refused.json()).toEqual({error:'BACKUP_TOO_LARGE'});
+    // Sotto il limite decide lo schema, che si ferma alla prima riga.
+    const invalid=await app.inject({method:'POST',url:'/api/backup/validate',cookies,headers,payload:`{"buckets":[${'{},'.repeat(1000)}{}]}`});
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body.length).toBeLessThan(10_000);
+    // La lettura resta quella di Fastify.
+    for(const payload of ['{"__proto__":{"x":1}}','{"buckets":','']){
+      expect((await app.inject({method:'POST',url:'/api/backup/import',cookies,headers,payload})).statusCode,payload).toBe(400);
+    }
+    await app.close();
   });
 
   it('only interpolates code constants into SQL text',()=>{
