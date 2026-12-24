@@ -49,7 +49,7 @@ describe('csv cells', () => {
   });
 });
 
-describe('GET /api/operations/export', () => {
+describe('POST /api/operations/export', () => {
   async function createApp() {
     const app = Fastify();
     app.setErrorHandler((error, _request, reply) => reply.code(error instanceof ZodError ? 400 : 500).send({ error: 'ERROR' }));
@@ -59,7 +59,7 @@ describe('GET /api/operations/export', () => {
   beforeEach(() => { queryMock.mockReset(); queryMock.mockResolvedValue({ rows: [{ day: '21/12/2026', time: '10:30', kind: 'transfer', bucketName: 'Conto', amountCents: '-1000', balanceAfterCents: '9000', note: null }] }); });
 
   it('returns a downloadable CSV of the signed-in user only', async () => {
-    const response = await (await createApp()).inject({ method: 'GET', url: '/api/operations/export' });
+    const response = await (await createApp()).inject({ method: 'POST', url: '/api/operations/export', payload: {} });
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect(response.headers['content-disposition']).toMatch(/^attachment; filename="movimenti-\d{4}-\d{2}-\d{2}\.csv"$/);
@@ -69,7 +69,7 @@ describe('GET /api/operations/export', () => {
 
   it('binds every filter instead of writing it into the SQL', async () => {
     const bucketId = '00000000-0000-4000-8000-000000000010';
-    await (await createApp()).inject({ method: 'GET', url: `/api/operations/export?year=2026&month=12&bucketId=${bucketId}&kind=adjustment&q=${encodeURIComponent("x'; DROP TABLE operations;--")}` });
+    await (await createApp()).inject({ method: 'POST', url: '/api/operations/export', payload: { year: '2026', month: '12', bucketId, kind: 'adjustment', q: "x'; DROP TABLE operations;--" } });
     const [sql, params] = queryMock.mock.calls[0]!;
     expect(params).toContain(bucketId);
     expect(params).toContain('adjustment');
@@ -80,15 +80,22 @@ describe('GET /api/operations/export', () => {
 
   it('refuses malformed filters before touching the database', async () => {
     const app = await createApp();
-    for (const query of ['kind=refund', 'bucketId=abc', 'month=13', 'year=1999']) {
-      expect((await app.inject({ method: 'GET', url: `/api/operations/export?${query}` })).statusCode).toBe(400);
+    for (const payload of [{ kind: 'refund' }, { bucketId: 'abc' }, { month: '13' }, { year: '1999' }, { q: 'x'.repeat(101) }, []]) {
+      expect((await app.inject({ method: 'POST', url: '/api/operations/export', payload })).statusCode, JSON.stringify(payload)).toBe(400);
     }
+    expect((await app.inject({ method: 'POST', url: '/api/operations/export' })).statusCode).toBe(400);
     expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it('still answers an app left open from the previous version, with the filters in the address', async () => {
+    const response = await (await createApp()).inject({ method: 'GET', url: '/api/operations/export?kind=transfer&q=affitto' });
+    expect(response.statusCode).toBe(200);
+    expect(queryMock.mock.calls[0]![1]).toEqual(expect.arrayContaining(['transfer', 'affitto']));
   });
 
   it('refuses an export that would be enormous', async () => {
     queryMock.mockResolvedValue({ rows: new Array(100_001).fill({ day: '', time: '', kind: 'adjustment', bucketName: '', amountCents: '1', balanceAfterCents: '1', note: null }) });
-    const response = await (await createApp()).inject({ method: 'GET', url: '/api/operations/export' });
+    const response = await (await createApp()).inject({ method: 'POST', url: '/api/operations/export', payload: {} });
     expect(response.statusCode).toBe(413);
     expect(response.json()).toEqual({ error: 'EXPORT_TOO_LARGE' });
   });

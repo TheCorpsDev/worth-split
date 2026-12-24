@@ -122,6 +122,7 @@ describe('API security',()=>{
 
     const failed=await app.inject({method:'POST',url:'/api/buckets',cookies:{worth_session:'user-token'},payload:{name:'private name',description:null,type:'saving',icon:'piggy',color:'#112233'}});
     await app.inject({method:'GET',url:'/api/operations/export?q=private-search',cookies:{worth_session:'user-token'}});
+    await app.inject({method:'POST',url:'/api/operations/export',cookies:{worth_session:'user-token'},payload:{q:'private-search'}});
     await settle();
 
     // Fuori dall'importazione una riga rifiutata è un errore del server.

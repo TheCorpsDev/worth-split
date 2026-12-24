@@ -78,7 +78,7 @@
 
 ## Esportazione CSV dei movimenti
 
-- `GET /api/operations/export` restituisce un CSV con una riga per ogni bucket toccato da un movimento (data e ora in `Europe/Rome`, tipo, bucket, importo, saldo dopo, nota). Accetta gli stessi filtri dello Storico (`year`, `month`, `bucketId`) più `kind` e `q` (ricerca in nota e nome bucket); con `bucketId` restano solo le righe di quel bucket. Tutti i valori sono parametri legati; oltre 100.000 righe risponde `EXPORT_TOO_LARGE` (413).
+- `POST /api/operations/export` restituisce un CSV con una riga per ogni bucket toccato da un movimento (data e ora in `Europe/Rome`, tipo, bucket, importo, saldo dopo, nota). Accetta gli stessi filtri dello Storico (`year`, `month`, `bucketId`) più `kind` e `q` (ricerca in nota e nome bucket); con `bucketId` restano solo le righe di quel bucket. Tutti i valori sono parametri legati; oltre 100.000 righe risponde `EXPORT_TOO_LARGE` (413). I filtri viaggiano nel corpo, perché un indirizzo finisce nei log dei proxy: un testo scritto dall'utente non va mai in un indirizzo delle API. La `GET` con gli stessi filtri resta solo per le app aperte dalla versione precedente.
 - Formato per Excel italiano: separatore `;`, virgola decimale, importi in centesimi convertiti con `bigint` (mai `number`), BOM UTF-8, righe CRLF. Le celle di testo che iniziano con `=`, `+`, `-`, `@`, tab o CR ricevono un apice iniziale contro la formula injection (`services/csvExport.ts`).
 - Non è un backup: non contiene bucket, template né spese previste e non si può importare. Pulsanti in Storico (esporta ciò che i filtri mostrano) e in Backup e dati (tutti i movimenti).
 

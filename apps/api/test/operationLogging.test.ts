@@ -84,6 +84,17 @@ describe('operation logging', () => {
     await app.close();
   });
 
+  it('counts the export as a read, and keeps the searched text out', async () => {
+    const app = Fastify();
+    let captured: OperationLogDocument | null = null;
+    app.addHook('onResponse', async (request, reply) => { captured = buildOperationDocument(request, reply.statusCode); });
+    app.post('/api/operations/export', async () => 'csv');
+    await app.inject({ method: 'POST', url: '/api/operations/export', payload: { q: 'private-search' } });
+    expect(captured).toMatchObject({ operation: 'operation.export', type: 'query', query_keys: [] });
+    expect(JSON.stringify(captured)).not.toContain('private-search');
+    await app.close();
+  });
+
   it('marks rejected operations as failed with a non-sensitive error code', async () => {
     const app = Fastify();
     let captured: OperationLogDocument | null = null;

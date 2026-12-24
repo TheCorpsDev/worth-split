@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { csvTexts, noteTexts } from '../i18n/records.js';
@@ -14,6 +14,13 @@ import { movementsCsv, type MovementRow } from '../services/csvExport.js';
 
 /** More lines than this is refused instead of building a huge response in memory. */
 const EXPORT_MAX_ROWS = 100_000;
+const exportFilters = z.object({
+  bucketId: z.string().uuid().optional(),
+  year: z.coerce.number().int().min(2000).max(9999).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional(),
+  kind: z.enum(['transfer', 'distribution', 'adjustment', 'rebalance']).optional(),
+  q: z.string().trim().max(100).optional(),
+});
 
 const common = { note: z.string().max(300).optional(), idempotencyKey: z.string().uuid() };
 const transferSchema = z.object({ fromBucketId: z.string().uuid(), toBucketId: z.string().uuid(), amountCents: centsSchema, ...common });
@@ -135,14 +142,8 @@ export function registerOperationRoutes(app: FastifyInstance): void {
   });
   // The movements as a CSV file, with the same filters as the history screen.
   // A bucket filter keeps only that bucket's lines, so a column adds up.
-  app.get('/api/operations/export', { preHandler: requireAuth }, async (request, reply) => {
-    const query = z.object({
-      bucketId: z.string().uuid().optional(),
-      year: z.coerce.number().int().min(2000).max(9999).optional(),
-      month: z.coerce.number().int().min(1).max(12).optional(),
-      kind: z.enum(['transfer', 'distribution', 'adjustment', 'rebalance']).optional(),
-      q: z.string().trim().max(100).optional(),
-    }).parse(request.query);
+  const exportMovements = async (request: FastifyRequest, reply: FastifyReply, input: unknown) => {
+    const query = exportFilters.parse(input);
     const values: unknown[] = [request.userId];
     const bind = (value: unknown) => `$${values.push(value)}`;
     const filters = periodFilters(query.year, query.month, bind);
@@ -173,7 +174,12 @@ export function registerOperationRoutes(app: FastifyInstance): void {
       .header('content-type', 'text/csv; charset=utf-8')
       .header('content-disposition', `attachment; filename="${csvTexts(request.locale).fileName}-${stamp}.csv"`)
       .send(movementsCsv(result.rows, request.locale));
-  });
+  };
+  // I filtri viaggiano nel corpo: il testo cercato contiene note e nomi dei
+  // bucket, e un indirizzo finisce nei log di ogni proxy lungo la strada.
+  app.post('/api/operations/export', { preHandler: requireAuth }, (request, reply) => exportMovements(request, reply, request.body));
+  // Solo per le app rimaste aperte dalla versione precedente.
+  app.get('/api/operations/export', { preHandler: requireAuth }, (request, reply) => exportMovements(request, reply, request.query));
   app.get('/api/trends', { preHandler: requireAuth }, async (request) => {
     const result = await pool.query<{ month: string; buckets: any[] }>(
       // The balance at the end of a month is today's balance minus what moved

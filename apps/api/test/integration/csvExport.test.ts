@@ -44,7 +44,7 @@ describe.skipIf(!databaseUrl)('movements CSV against a real PostgreSQL', () => {
     // 23:30 UTC on 31 December is already 00:30 on 1 January in Italy.
     await movement(user.id, 'adjustment', '2026-12-31T23:30:00Z', 'Stipendio; "extra"', [[checking, 150050, 150050]]);
     await movement(user.id, 'transfer', '2026-07-01T10:15:00Z', null, [[checking, -50000, 100050], [holidays, 50000, 50000]]);
-    const response = await app.inject({ method: 'GET', url: '/api/operations/export', cookies: user.cookies });
+    const response = await app.inject({ method: 'POST', url: '/api/operations/export', cookies: user.cookies, payload: {} });
     expect(response.statusCode).toBe(200);
     expect(response.headers['content-type']).toContain('text/csv');
     expect(lines(response.body)).toEqual([
@@ -62,7 +62,7 @@ describe.skipIf(!databaseUrl)('movements CSV against a real PostgreSQL', () => {
     await movement(user.id, 'adjustment', '2026-03-10T09:00:00Z', 'Regalo', [[checking, 1000, 1000]]);
     await movement(user.id, 'transfer', '2026-03-20T09:00:00Z', null, [[checking, -400, 600], [holidays, 400, 400]]);
     await movement(user.id, 'adjustment', '2025-03-05T09:00:00Z', 'Vecchio', [[checking, 700, 700]]);
-    const get = async (query: string) => lines((await app.inject({ method: 'GET', url: `/api/operations/export?${query}`, cookies: user.cookies })).body).slice(1);
+    const get = async (query: string) => lines((await app.inject({ method: 'POST', url: '/api/operations/export', cookies: user.cookies, payload: Object.fromEntries(new URLSearchParams(query)) })).body).slice(1);
     expect(await get('year=2026')).toHaveLength(3);
     expect(await get('year=2026&month=3&kind=transfer')).toHaveLength(2);
     expect(await get('month=3')).toHaveLength(4);
@@ -75,9 +75,9 @@ describe.skipIf(!databaseUrl)('movements CSV against a real PostgreSQL', () => {
     const mine = await account();
     const other = await account();
     await movement(other.id, 'adjustment', '2026-03-10T09:00:00Z', 'Segreto', [[await other.bucket('Altrui'), 1000, 1000]]);
-    const response = await app.inject({ method: 'GET', url: '/api/operations/export', cookies: mine.cookies });
+    const response = await app.inject({ method: 'POST', url: '/api/operations/export', cookies: mine.cookies, payload: {} });
     expect(lines(response.body)).toHaveLength(1);
     expect(response.body).not.toContain('Segreto');
-    expect((await app.inject({ method: 'GET', url: '/api/operations/export' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/operations/export', payload: {} })).statusCode).toBe(401);
   });
 });

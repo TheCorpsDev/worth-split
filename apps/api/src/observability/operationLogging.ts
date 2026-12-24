@@ -39,6 +39,7 @@ const operationNames: Record<string, string> = {
   'POST /api/distributions': 'funds.distribute',
   'POST /api/rebalances': 'funds.rebalance',
   'GET /api/operations': 'operation.list',
+  'POST /api/operations/export': 'operation.export',
   'GET /api/operations/export': 'operation.export',
   'GET /api/trends': 'trend.read',
   'GET /api/templates': 'template.list',
@@ -254,7 +255,8 @@ export function buildOperationDocument(request: FastifyRequest, statusCode: numb
     service_name: 'worth-split-api',
     environment: process.env.NODE_ENV ?? 'development',
     operation,
-    type: request.method === 'GET' || request.method === 'HEAD' ? 'query' : 'command',
+    // L'esportazione è una POST solo per tenere i filtri fuori dall'indirizzo.
+    type: request.method === 'GET' || request.method === 'HEAD' || operation === 'operation.export' ? 'query' : 'command',
     status: failed ? 'failed' : 'success',
     duration_ms: durationMs,
     request_id: request.id,
