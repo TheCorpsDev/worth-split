@@ -158,6 +158,15 @@ describe('API security',()=>{
     await app.close();
   });
 
+  it('keeps query strings out of both nginx logs',()=>{
+    const nginx=readFileSync(join(sourceDir,'../../web/nginx.conf'),'utf8').replace(/^\s*#.*$/gm,'');
+    expect(nginx.match(/\baccess_log [^;]+;/g)).toEqual(['access_log /var/log/nginx/access.log without_query;','access_log off;']);
+    expect(nginx.match(/\berror_log [^;]+;/g)).toEqual(['error_log /var/log/nginx/error.log crit;']);
+    const format=nginx.match(/log_format without_query[^;]+;/)?.[0];
+    expect(format).toContain('$logged_path');
+    expect(format).not.toMatch(/\$(request|request_uri|args|query_string|http_referer)\b/);
+  });
+
   it('refuses a backup with more values than any export, before building it',async()=>{
     const app=await createApp();
     const headers={'content-type':'application/json'};
