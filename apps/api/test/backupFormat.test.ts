@@ -1,5 +1,8 @@
 import { describe,expect,it } from 'vitest';
+import type { ZodError } from 'zod';
 import { parseBackup,summarizeBackup } from '../src/services/backupFormat.js';
+import { MAX_HOLDINGS } from '../src/services/holdings.js';
+import { isinSchema } from '../src/services/isin.js';
 
 const bucketId='00000000-0000-4000-8000-000000000001';
 const otherBucketId='00000000-0000-4000-8000-000000000002';
@@ -10,6 +13,12 @@ const occurrenceId='00000000-0000-4000-8000-000000000006';
 const paymentId='00000000-0000-4000-8000-000000000007';
 const paymentKey='00000000-0000-4000-8000-000000000008';
 const timestamp='2026-08-22T08:00:00.000Z';
+
+/** ISIN inventati, ma con la cifra di controllo giusta. */
+const isinOf=(index:number)=>{
+  const body=`XX${String(index).padStart(9,'0')}`;
+  return Array.from({length:10},(_,digit)=>`${body}${digit}`).find((isin)=>isinSchema.safeParse(isin).success)!;
+};
 
 const bucket={
   legacyId:bucketId,
@@ -304,5 +313,47 @@ describe('complete backup format',()=>{
   it('rejects two records with the same legacy id',()=>{
     const backup={format:'worth-split-backup',exportedAt:timestamp,buckets:[bucket,{...bucket,name:'Copia'}],operations:[],templates:[],settings};
     expect(()=>parseBackup(backup)).toThrow(/Duplicate legacy id/);
+  });
+
+  const empty={format:'worth-split-backup',exportedAt:timestamp,buckets:[bucket],operations:[],templates:[],settings};
+  const issuesOf=(value:unknown)=>{
+    try{parseBackup(value)}catch(error){return (error as ZodError).issues}
+    return [];
+  };
+
+  it('stops at the first wrong row of a list, and says which one',()=>{
+    let read=0;
+    const wrong=()=>Object.defineProperty({},'legacyId',{enumerable:true,get:()=>{read+=1;return 'x'}});
+    const issues=issuesOf({...empty,buckets:[bucket,wrong(),wrong(),wrong()]});
+    expect(read).toBe(1);
+    expect(issues.length).toBeLessThanOrEqual(20);
+    expect(issues[0]?.path.slice(0,2)).toEqual(['buckets',1]);
+    const operation={legacyId:operationId,kind:'adjustment',note:null,idempotencyKey:null,occurredAt:timestamp,createdAt:timestamp};
+    expect(issuesOf({...empty,operations:[{...operation,entries:[wrong()]}]})[0]?.path).toEqual(['operations',0,'entries',0,'bucketLegacyId']);
+    expect(issuesOf({...empty,operations:[{...operation,entries:[]}]})[0]?.path).toEqual(['operations',0,'entries']);
+  });
+
+  it('lists only the first of many missing references',()=>{
+    const entries=Array.from({length:500},()=>({bucketLegacyId:otherBucketId,amountCents:'1',balanceAfterCents:'0'}));
+    const operation={legacyId:operationId,kind:'distribution',note:null,idempotencyKey:null,occurredAt:timestamp,createdAt:timestamp,entries};
+    expect(issuesOf({...empty,operations:[operation]})).toHaveLength(20);
+  });
+
+  it('accepts as many securities in a bucket as the app does, and no more',()=>{
+    const holdings=(count:number,legacyId=bucketId)=>Array.from({length:count},(_,index)=>({
+      bucketLegacyId:legacyId,isin:isinOf(index),name:'ETF',quantity:'1',costCents:'0',createdAt:timestamp,
+    }));
+    const two={...empty,buckets:[bucket,{...bucket,legacyId:otherBucketId}]};
+    expect(parseBackup({...two,bucketHoldings:[...holdings(MAX_HOLDINGS),...holdings(MAX_HOLDINGS,otherBucketId)]}).bucketHoldings).toHaveLength(MAX_HOLDINGS*2);
+    expect(()=>parseBackup({...two,bucketHoldings:holdings(MAX_HOLDINGS+1)})).toThrow(/Too many holdings/);
+  });
+
+  it('refuses the blank texts the database would refuse, and only those',()=>{
+    const withExpense=(texts:object)=>({...empty,plannedExpenses:[{...plannedExpense,...texts}]});
+    expect(()=>parseBackup(withExpense({name:'  '}))).toThrow(/blank/);
+    expect(()=>parseBackup(withExpense({description:''}))).toThrow(/blank/);
+    expect(parseBackup(withExpense({name:' Luce ',description:null})).plannedExpenses[0]?.name).toBe(' Luce ');
+    // Un bucket con il nome di soli spazi il database lo accetta: deve poter tornare.
+    expect(parseBackup({...empty,buckets:[{...bucket,name:' '}]}).buckets[0]?.name).toBe(' ');
   });
 });

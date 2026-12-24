@@ -4,13 +4,12 @@ import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { centsSchema, positiveCentsSchema, quantitySchema } from '../http/validation.js';
-import { type HoldingMovementKind, resolveInstrument, revalueHoldings } from '../services/holdings.js';
+import { type HoldingMovementKind, MAX_HOLDINGS, resolveInstrument, revalueHoldings } from '../services/holdings.js';
 import { instrumentLogo, LOGO_THEMES } from '../services/instrumentLogos.js';
 import { isinSchema } from '../services/isin.js';
 
 /** Un'immagine pubblica, non un dato dell'utente: è l'unica risposta che il browser può conservare. */
 export const INSTRUMENT_LOGO_PATH = '/api/instruments/:isin/logo';
-const MAX_HOLDINGS = 50;
 const bucketParams = z.object({ id: z.string().uuid() });
 const holdingParams = bucketParams.extend({ holdingId: z.string().uuid() });
 // Either the exact number of shares, or what they are worth now when it is not at hand.

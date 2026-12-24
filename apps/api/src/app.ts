@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -19,7 +19,7 @@ import { registerAdminUserRoutes } from './routes/adminUsers.js';
 import { registerPlannedExpenseRoutes } from './routes/plannedExpenses.js';
 import { pool } from './db/pool.js';
 import { registerOperationLogging } from './observability/operationLogging.js';
-import { isDataException } from './http/errors.js';
+import { describeError, isDataException } from './http/errors.js';
 import { startSystemTelemetry } from './observability/systemSnapshot.js';
 import { createMailer, withMailTelemetry } from './services/mailer.js';
 import { setEmailBrandOrigin } from './services/passwordLinks.js';
@@ -33,8 +33,25 @@ import { startPriceJob } from './services/priceJob.js';
 export const trustProxyOption = (trust: Config['TRUST_PROXY']) =>
   typeof trust === 'number' ? (_address: string, hop: number) => hop < trust : trust;
 
-export async function buildApp(config: Config, options: { logger?: boolean; reminders?: boolean } = {}) {
-  const app = Fastify({ logger: options.logger ?? true, trustProxy: trustProxyOption(config.TRUST_PROXY), bodyLimit: 2 * 1024 * 1024 });
+// Nessuna richiesta normale si avvicina a questo limite; foto e backup hanno il
+// loro. È lo stesso di apps/web/nginx.conf.
+export const DEFAULT_BODY_LIMIT = 256 * 1024;
+const MAX_ISSUES = 20;
+
+// L'indirizzo senza parametri: la ricerca nello Storico contiene note e nomi.
+const loggedRequest = (request: FastifyRequest) => ({
+  method: request.method,
+  url: request.url.replace(/\?.*$/s, ''),
+  host: request.host,
+  remoteAddress: request.ip,
+});
+
+export async function buildApp(config: Config, options: { logger?: boolean; logStream?: { write(line: string): void }; reminders?: boolean } = {}) {
+  const app = Fastify({
+    logger: (options.logger ?? true) && { serializers: { req: loggedRequest }, ...(options.logStream && { stream: options.logStream }) },
+    trustProxy: trustProxyOption(config.TRUST_PROXY),
+    bodyLimit: DEFAULT_BODY_LIMIT,
+  });
   await app.register(cookie, { secret: config.SESSION_SECRET });
   await app.register(cors, { origin: config.APP_ORIGIN, credentials: true });
   await app.register(rateLimit, {
@@ -87,7 +104,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     if (error instanceof ZodError) {
       request.operationErrorCode = 'VALIDATION_ERROR';
       request.operationErrorClass = 'ValidationError';
-      return reply.code(400).send({ error: 'VALIDATION_ERROR', details: error.issues });
+      return reply.code(400).send({ error: 'VALIDATION_ERROR', details: error.issues.slice(0, MAX_ISSUES) });
     }
     if (isDataException(error)) {
       request.operationErrorCode = 'INVALID_INPUT';
@@ -109,7 +126,7 @@ export async function buildApp(config: Config, options: { logger?: boolean; remi
     request.operationErrorClass = error instanceof Error ? error.constructor.name : 'UnknownError';
     const sqlState = (error as { code?: unknown }).code;
     if (typeof sqlState === 'string' && /^[0-9A-Z]{5}$/.test(sqlState)) request.operationSqlState = sqlState;
-    app.log.error(error);
+    request.log.error(describeError(error), 'Request failed');
     return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });
   return app;
