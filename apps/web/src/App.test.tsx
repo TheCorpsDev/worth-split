@@ -4,7 +4,7 @@ import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest';
 import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import { afterEach,beforeAll,beforeEach,describe,expect,it,vi } from 'vitest';
 import { App } from './App';
 import { ApiError } from './lib/api';
 import { applyLanguage,installLanguage,type Locale } from './lib/language';
@@ -51,6 +51,8 @@ function openApp(path:string){
 const page=()=>document.documentElement.lang;
 
 describe('language of the whole app',()=>{
+  // Le pagine si caricano alla prima apertura: qui, così la preparazione non consuma l'attesa dei test.
+  beforeAll(()=>Promise.all([import('./pages/Settings'),import('./pages/Login'),import('./pages/Home'),import('./pages/ResetPassword')]),30_000);
   beforeEach(()=>{
     apiMock.mockReset();
     window.localStorage.clear();window.sessionStorage.clear();
