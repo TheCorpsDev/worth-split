@@ -27,6 +27,7 @@ env:
   IMAGE_LABEL: com.worth-split.application=true
 
 jobs:
+  # La regola su `main` richiede questo controllo per nome: rinominarlo blocca ogni PR.
   verify-and-publish:
     # Forks have neither the registry secrets nor a reason to publish images: the
     # job runs only where the DOCKERHUB_REPOSITORY variable is set (no owner name here).

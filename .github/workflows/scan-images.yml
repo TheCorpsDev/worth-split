@@ -23,10 +23,11 @@ env:
 
 jobs:
   scan:
-    # I fork non hanno le chiavi per scaricare le immagini.
+    # Nelle PR, i fork e Dependabot non ricevono le chiavi per scaricare le immagini.
     if: >-
       vars.DOCKERHUB_REPOSITORY != '' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
