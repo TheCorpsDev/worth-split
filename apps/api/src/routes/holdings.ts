@@ -7,6 +7,7 @@ import { centsSchema, positiveCentsSchema, quantitySchema } from '../http/valida
 import { type HoldingMovementKind, MAX_HOLDINGS, resolveInstrument, revalueHoldings } from '../services/holdings.js';
 import { instrumentLogo, LOGO_THEMES } from '../services/instrumentLogos.js';
 import { isinSchema } from '../services/isin.js';
+import { readHoldings } from '../services/reads/holdings.js';
 
 /** Un'immagine pubblica, non un dato dell'utente: è l'unica risposta che il browser può conservare. */
 export const INSTRUMENT_LOGO_PATH = '/api/instruments/:isin/logo';
@@ -94,16 +95,7 @@ export function registerHoldingRoutes(app: FastifyInstance): void {
 
   app.get('/api/buckets/:id/holdings', { preHandler: requireAuth }, async (request) => {
     const { id } = bucketParams.parse(request.params);
-    const result = await pool.query(
-      `SELECT h.id,h.isin,h.name,trim_scale(h.quantity)::text AS quantity,h.cost_cents::text AS "costCents",
-              h.last_purchase_cents::text AS "lastPurchaseCents",h.cashback_cents::text AS "cashbackCents",
-              ROUND(h.quantity*p.price_eur*100)::text AS "valueCents",trim_scale(p.price_eur)::text AS "priceEur",p.priced_at AS "pricedAt"
-       FROM bucket_holdings h JOIN buckets b ON b.id=h.bucket_id LEFT JOIN instrument_prices p ON p.isin=h.isin
-       WHERE h.bucket_id=$1 AND b.user_id=$2 AND b.archived_at IS NULL
-       ORDER BY ROUND(h.quantity*p.price_eur*100) DESC NULLS LAST,h.created_at,h.id`,
-      [id, request.userId],
-    );
-    return { holdings: result.rows };
+    return { holdings: await readHoldings(pool, request.userId, id) };
   });
 
   // Every line of the history, newest first, also for one security alone. Those taken out still appear.

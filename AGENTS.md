@@ -6,6 +6,8 @@
 - Il monorepo npm contiene `apps/web` (React 19, Vite, React Router, TanStack Query e PWA) e `apps/api` (Node.js, Fastify, Zod e PostgreSQL). Entrambe le app sono compilabili e distribuibili separatamente.
 - PostgreSQL è la fonte di verità. Gli importi sono sempre centesimi interi: `bigint` nel database e stringhe JSON ai confini dell'API. Non convertire importi in `number` per calcoli finanziari.
 - Le migrazioni SQL in `apps/api/src/db/migrations` sono versionate e forward-only; per il deploy devono rimanere backward-compatible.
+- Le letture usate da più parti stanno in `apps/api/src/services/reads/`: ricevono la connessione (il pool, o un client dentro una transazione) e l'utente, e non scrivono mai. Una scrittura legata a una lettura, come l'archiviazione delle spese concluse, resta nella rotta.
+- Le regole di calcolo che l'app applica nel browser (`goal`, `marketValue`, `planned`, `composition`, `templates`, `withdrawal` in `apps/web/src/lib`) hanno una copia in `apps/api/src/domain`, perché le due immagini si compilano separate. Cambiarne una significa cambiarle entrambe e aggiungere il caso in `apps/web/src/lib/domainCases.json`, che i test dei due lati leggono. Sul server «oggi» è sempre `romeDate`: il container è in UTC.
 - Tutti i dati finanziari sono isolati per `user_id`. L'amministratore può gestire gli account, ma non leggere i dati finanziari degli altri utenti. È comunque un ruolo di fiducia: password temporanea e cambio dell'email di accesso gli danno il controllo dell'account, quindi ogni azione del genere chiude le sessioni, revoca i link in sospeso e avvisa l'utente.
 
 ## Invarianti di dominio

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { centsSchema } from '../http/validation.js';
+import { readInstitutions } from '../services/reads/institutions.js';
 
 const checkInput = z.object({
   institution: z.string().trim().min(1).max(60),
@@ -11,29 +12,7 @@ const checkInput = z.object({
 });
 
 export function registerInstitutionRoutes(app: FastifyInstance): void {
-  // Buckets grouped by institution, with the balance read at the institution
-  // compared to the sum of its buckets. Every active bucket counts, including
-  // those left out of the dashboard total: the money is at the institution
-  // anyway. The comparison is read-only and creates no operation. Sums stay
-  // in SQL (bigint) and travel as strings.
-  app.get('/api/institutions', { preHandler: requireAuth }, async (request) => {
-    const result = await pool.query(
-      `SELECT b.institution AS name,
-              SUM(b.balance_cents)::text AS "balanceCents",
-              COUNT(*)::int AS "bucketCount",
-              array_agg(b.id ORDER BY b.sort_order, b.created_at) AS "bucketIds",
-              c.actual_balance_cents::text AS "actualBalanceCents",
-              c.checked_at AS "checkedAt",
-              (c.actual_balance_cents - SUM(b.balance_cents))::text AS "differenceCents"
-       FROM buckets b
-       LEFT JOIN institution_checks c ON c.user_id=b.user_id AND c.institution=b.institution
-       WHERE b.user_id=$1 AND b.archived_at IS NULL AND b.institution IS NOT NULL
-       GROUP BY b.institution, c.actual_balance_cents, c.checked_at
-       ORDER BY MIN(b.sort_order), b.institution`,
-      [request.userId],
-    );
-    return { institutions: result.rows };
-  });
+  app.get('/api/institutions', { preHandler: requireAuth }, async (request) => ({ institutions: await readInstitutions(pool, request.userId) }));
 
   app.put('/api/institutions/check', { preHandler: requireAuth }, async (request, reply) => {
     const input = checkInput.parse(request.body);
