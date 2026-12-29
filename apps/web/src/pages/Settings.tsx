@@ -1,5 +1,5 @@
 import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query';
-import { Bell,CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,ShieldCheck,Sun,Users,type LucideIcon } from 'lucide-react';
+import { Bell,Bot,CalendarClock,Download,Landmark,Eye,EyeOff,KeyRound,LayoutTemplate,LogOut,Moon,PiggyBank,Plus,RotateCcw,ShieldCheck,Sun,Users,type LucideIcon } from 'lucide-react';
 import { Link,Navigate,Route,Routes,useLocation,useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { closeSession } from '../lib/queryInvalidation';
@@ -9,7 +9,7 @@ import { useMobileLayout } from '../lib/useMobileLayout';
 import { displayName } from '../lib/user';
 import { Avatar } from '../components/Avatar';
 import type { DistributionTemplate } from '../lib/templates';
-import type { CurrentUser,Dashboard,ManagedPlannedExpense,ManagedUser,NotificationSettings } from '../types';
+import type { AgentKey,CurrentUser,Dashboard,ManagedPlannedExpense,ManagedUser,NotificationSettings } from '../types';
 import { PasswordPage,ProfilePage } from './settings/ProfileSection';
 import { BucketEditorPage,BucketsPage } from './settings/BucketsSection';
 import { InstitutionsPage } from './settings/InstitutionsSection';
@@ -19,9 +19,11 @@ import { TemplateEditorPage,TemplatesPage } from './settings/TemplatesSection';
 import { AccountCreatePage,AccountDetailPage,AccountsPage,UserAvatar } from './settings/AccountsSection';
 import { BackupPage,ResetPage } from './settings/BackupSection';
 import { SecurityPage } from './settings/SecuritySection';
+import { AgentKeyCreatePage,AgentsPage } from './settings/AgentsSection';
 import { pinActive } from '../lib/pin';
 import { currentLocale,dateFormat,localeNames,locales } from '../lib/language';
 import { settings as t,type SettingsNotice } from '../i18n/settings';
+import { agents } from '../i18n/agents';
 import { common } from '../i18n/common';
 
 const themeOptions=[{value:'light',icon:Sun},{value:'dark',icon:Moon},{value:'system',icon:null}] as const;
@@ -45,6 +47,8 @@ export function Settings({user}:{user:CurrentUser}){
     <Route path="bucket/:id" element={<BucketEditorPage/>}/>
     <Route path="istituti" element={<InstitutionsPage/>}/>
     <Route path="notifiche" element={<NotificationsPage/>}/>
+    <Route path="agenti" element={<AgentsPage/>}/>
+    <Route path="agenti/nuova" element={<AgentKeyCreatePage/>}/>
     <Route path="spese" element={<PlannedPage/>}/>
     <Route path="template" element={<TemplatesPage/>}/>
     <Route path="template/nuovo" element={<TemplateEditorPage/>}/>
@@ -74,6 +78,7 @@ function SettingsHome({user}:{user:CurrentUser}){
   const plans=useQuery({queryKey:['planned-expenses','manage'],queryFn:({signal})=>api<{expenses:ManagedPlannedExpense[]}>('/planned-expenses/manage',{signal})});
   const users=useQuery({queryKey:['admin-users'],queryFn:({signal})=>api<{users:ManagedUser[]}>('/admin/users',{signal}),enabled:admin});
   const notifications=useQuery({queryKey:['notifications'],queryFn:({signal})=>api<NotificationSettings>('/notifications',{signal})});
+  const agentKeys=useQuery({queryKey:['agent-keys'],queryFn:({signal})=>api<{keys:AgentKey[]}>('/agent-keys',{signal})});
   const logout=useMutation({mutationFn:()=>api('/auth/logout',{method:'POST'}),onSuccess:()=>closeSession(qc)});
   const notice=(location.state as {notice?:SettingsNotice}|null)?.notice;
 
@@ -105,6 +110,7 @@ function SettingsHome({user}:{user:CurrentUser}){
       <SettingsTile icon={ShieldCheck} title={t.security} meta={pinMeta} to="/impostazioni/sicurezza"/>
       {admin&&<SettingsTile icon={Users} title={t.accounts} meta={count(users.data?.users.length,t.users)} to="/impostazioni/account"/>}
       <SettingsTile icon={Bell} title={t.notifications} meta={notificationsMeta} to="/impostazioni/notifiche"/>
+      <SettingsTile icon={Bot} title={agents.title} meta={count(agentKeys.data?.keys.length,agents.count)} to="/impostazioni/agenti"/>
       <SettingsTile icon={Download} title={t.backup} meta={t.exportImport} to="/impostazioni/backup"/>
       <SettingsTile icon={RotateCcw} title={t.reset} meta={t.irreversible} danger to="/impostazioni/azzera"/>
       <SettingsTile icon={LogOut} title={t.signOut} meta={t.endSession} danger onClick={()=>logout.mutate()}/>
@@ -131,6 +137,7 @@ function SettingsHome({user}:{user:CurrentUser}){
         <SettingsTile icon={CalendarClock} title={common.plannedExpenses} meta={count(activePlans,t.activePlans)} to="/impostazioni/spese"/>
         <SettingsTile icon={LayoutTemplate} title={t.templates} meta={count(templateCount,t.saved)} to="/impostazioni/template"/>
         <SettingsTile icon={Bell} title={t.notifications} meta={notificationsMeta} to="/impostazioni/notifiche"/>
+        <SettingsTile icon={Bot} title={agents.title} meta={count(agentKeys.data?.keys.length,agents.count)} to="/impostazioni/agenti"/>
         <SettingsTile icon={ShieldCheck} title={t.security} meta={pinMeta} to="/impostazioni/sicurezza"/>
         <SettingsTile icon={Download} title={t.backupAndData} meta={t.exportImport} to="/impostazioni/backup"/>
         <SettingsTile icon={RotateCcw} title={t.reset} meta={t.irreversible} danger to="/impostazioni/azzera"/>

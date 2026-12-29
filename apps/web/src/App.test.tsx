@@ -37,6 +37,7 @@ function server({locale,signedIn=true,...account}:{locale:Locale;signedIn?:boole
     if(path==='/templates')return {templates:[]};
     if(path==='/planned-expenses/manage')return {expenses:[]};
     if(path==='/notifications')return {emailAvailable:true,staleReminder:false,plannedDue:false,balanceReminder:true};
+    if(path==='/agent-keys')return {keys:[]};
     if(path.startsWith('/operations'))return {operations:[],hasMore:false,availableYears:[]};
     return {};
   });

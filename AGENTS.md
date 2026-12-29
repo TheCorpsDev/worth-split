@@ -117,6 +117,7 @@
 
 - `POST /api/mcp` (`apps/api/src/mcp/`, `routes/mcp.ts`) risponde agli assistenti in **sola lettura**: ogni strumento gira in una transazione `REPEATABLE READ READ ONLY`. Accetta solo una chiave personale (`agent_keys`, migrazione 041, solo l'impronta nel database), mai il cookie; nessun'altra rotta accetta la chiave.
 - Ogni punto che chiude le sessioni per un cambio di password, email o stato chiama anche `revokeAgentKeys`. Le chiavi non sono nel backup.
+- La schermata è `pages/settings/AgentsSection.tsx` (`/impostazioni/agenti`). La chiave si vede solo nella risposta alla creazione: mai nella cache delle query, nella memoria del browser o in un indirizzo. Se uno strumento inizia a restituire un dato di tipo nuovo, aggiornare `privacy` in `i18n/agents.ts` e i due README: dicono all'utente cosa arriva al fornitore dell'assistente.
 - Gli strumenti usano `services/reads/` e `domain/`, le stesse regole delle schermate, e scelgono i campi uno a uno (`mcp/views.ts`): mai riferimenti dei conti, email o descrizioni. Ogni importo esce come `{cents, text}`; in ingresso è testo in euro.
 - Telemetria: il nome dello strumento viene da un elenco fisso e l'esito è un codice. Mai argomenti, importi o testi cercati.
 

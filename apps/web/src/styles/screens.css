@@ -1887,6 +1887,10 @@
   min-height: 40px;
   font-size: 13px;
 }
+/* An odd tile at the end takes the whole row instead of leaving a hole. */
+.settings-tiles > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .settings-tile {
   position: relative;
   border-radius: 22px;
@@ -2821,7 +2825,7 @@
 }
 .settings-tile-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .settings-desktop .settings-tile-row .settings-tile-main {

@@ -20,12 +20,12 @@ export const emailTexts = bilingual({
     },
     emailChanged: {
       title: 'Email di accesso modificata',
-      body: (when: string) => `Il ${when} un amministratore ha cambiato l’indirizzo email con cui accedi al tuo account. Questo indirizzo non è più collegato all’account e tutte le sessioni sono state chiuse.`,
+      body: (when: string) => `Il ${when} un amministratore ha cambiato l’indirizzo email con cui accedi al tuo account. Questo indirizzo non è più collegato all’account, tutte le sessioni sono state chiuse e le chiavi degli assistenti AI revocate.`,
       unexpected: 'Se non te lo aspettavi, contatta subito l’amministratore.',
     },
     passwordChanged: {
       title: 'Password modificata',
-      byAdmin: (when: string) => `Il ${when} un amministratore ha reimpostato la password del tuo account con una password temporanea. Tutte le sessioni sono state chiuse.`,
+      byAdmin: (when: string) => `Il ${when} un amministratore ha reimpostato la password del tuo account con una password temporanea. Tutte le sessioni sono state chiuse e le chiavi degli assistenti AI revocate.`,
       byUser: (when: string) => `Il ${when} la password del tuo account è stata modificata.`,
       unexpected: 'Se non sei stato tu, contatta subito l’amministratore.',
     },
@@ -70,12 +70,12 @@ export const emailTexts = bilingual({
     },
     emailChanged: {
       title: 'Sign-in e-mail changed',
-      body: (when) => `On ${when}, an administrator changed the e-mail address you sign in with. This address is no longer linked to the account and all sessions have been closed.`,
+      body: (when) => `On ${when}, an administrator changed the e-mail address you sign in with. This address is no longer linked to the account, all sessions have been closed and the keys of AI assistants revoked.`,
       unexpected: 'If you weren’t expecting this, contact the administrator right away.',
     },
     passwordChanged: {
       title: 'Password changed',
-      byAdmin: (when) => `On ${when}, an administrator reset the password of your account to a temporary one. All sessions have been closed.`,
+      byAdmin: (when) => `On ${when}, an administrator reset the password of your account to a temporary one. All sessions have been closed and the keys of AI assistants revoked.`,
       byUser: (when) => `On ${when}, the password of your account was changed.`,
       unexpected: 'If this wasn’t you, contact the administrator right away.',
     },
