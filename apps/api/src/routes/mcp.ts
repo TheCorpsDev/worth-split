@@ -28,15 +28,19 @@ function operationOf(body: unknown): string {
 export function registerMcpRoute(app: FastifyInstance): void {
   const limiter = new UserWriteLimiter(agentCallLimitOptions);
 
-  async function rejectStranger(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+  /** False when the caller was already answered: no valid key, or too many calls with it. */
+  async function admit(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
     const agent = await agentFor(pool, request.headers.authorization);
-    if (!agent) return reply.code(401).header('www-authenticate', 'Bearer realm="worth-split"').send({ error: 'AGENT_KEY_INVALID' });
+    if (!agent) {
+      reply.code(401).header('www-authenticate', 'Bearer realm="worth-split"').send({ error: 'AGENT_KEY_INVALID' });
+      return false;
+    }
     request.userId = agent.userId;
     request.userRole = agent.role;
     request.locale = agent.locale;
     const decision = limiter.reserve(agent.keyId);
-    if (decision.allowed) return undefined;
-    return reply.code(429).header('retry-after', decision.retryAfterSeconds).send({ error: 'RATE_LIMITED' });
+    if (!decision.allowed) reply.code(429).header('retry-after', decision.retryAfterSeconds).send({ error: 'RATE_LIMITED' });
+    return decision.allowed;
   }
 
   const handler = createMcpHandler((context) => buildMcpServer(context.authInfo!.extra!.caller as Caller), {
@@ -51,7 +55,7 @@ export function registerMcpRoute(app: FastifyInstance): void {
     bodyLimit: BODY_LIMIT,
     // Before the body is read, as for the backup: a stranger cannot make the server buffer it.
     preParsing: (request: FastifyRequest, reply: FastifyReply, payload: RequestPayload, done: (error?: Error | null, payload?: RequestPayload) => void) => {
-      rejectStranger(request, reply).then((rejected) => { if (!rejected) done(null, payload); }, done);
+      admit(request, reply).then((admitted) => { if (admitted) done(null, payload); }, done);
     },
   }, async (request, reply) => {
     request.operationName = operationOf(request.body);

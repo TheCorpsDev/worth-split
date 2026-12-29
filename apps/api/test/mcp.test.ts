@@ -46,6 +46,8 @@ describe('MCP route', () => {
     poolQueryMock.mockResolvedValue({ rows: [], rowCount: 0 });
     const unknown = await send(list);
     expect([unknown.statusCode, unknown.headers['www-authenticate']]).toEqual([401, 'Bearer realm="worth-split"']);
+    expect((await call('get_overview', {})).statusCode).toBe(401);
+    expect(clientQueryMock).not.toHaveBeenCalled();
   });
 
   it.each(tools)('%s only reads, in a read-only transaction', async (name, args) => {
@@ -81,6 +83,8 @@ describe('MCP route', () => {
     const refused = await send(ping);
     expect([refused.statusCode, refused.json().error]).toEqual([429, 'RATE_LIMITED']);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await call('get_overview', {})).statusCode).toBe(429);
+    expect(clientQueryMock).not.toHaveBeenCalled();
   });
 
   it('keeps no stream open, and does not log the clients that ask for one', async () => {

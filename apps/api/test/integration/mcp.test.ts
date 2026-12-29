@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { marketView } from '../../src/domain/marketValue.js';
 import { newAccount, richAccount, shiftMonth, thisMonth, type Account } from './richAccount.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -232,6 +233,64 @@ describe.skipIf(!databaseUrl)('agent keys and MCP against a real PostgreSQL', ()
       expect(current.expenses.map((expense: any) => expense.name)).not.toContain('Rata chiusa prima');
       expect(overview.stillToPayThisMonth).toEqual(current.stillToPay);
       expect(BigInt(overview.leftAfterPlanned.cents)).toBe(BigInt(overview.netWorth.cents) - BigInt(current.stillToPay.cents));
+    });
+
+    it('give the numbers of the other screens too', async () => {
+      // Its own key: the tests here nearly use up the calls allowed per minute.
+      const token = await newKey(rich);
+      const get = async (url: string) => (await rich.send('GET', url)).json();
+      const cents = (money: any) => money && money.cents;
+      const sum = (values: string[]) => values.reduce((all, value) => all + BigInt(value), 0n).toString();
+      const { buckets } = await get('/api/dashboard');
+      const { months } = await get('/api/trends');
+      const inTotal = (month: any) => month.buckets.filter((bucket: any) => bucket.includeInTotal);
+
+      const trends = (await ask(token, 'get_trends', { months: 36 })).months;
+      expect(trends.map((month: any) => [month.month, month.netWorth.cents])).toEqual(months.map((month: any) => [month.month, month.totalCents]));
+      expect(trends.slice(1).map((month: any) => cents(month.change))).toEqual(months.slice(1).map((month: any, index: number) => (BigInt(month.totalCents) - BigInt(months[index].totalCents)).toString()));
+      const byInstitution = await ask(token, 'get_trends', { months: 36, groupBy: 'institution' });
+      expect(byInstitution.groups.length).toBeGreaterThan(2);
+      for (const group of byInstitution.groups) {
+        const mine = (month: any) => inTotal(month).filter((bucket: any) => (bucket.institution ?? '(no institution)') === group.name).map((bucket: any) => bucket.balanceCents);
+        expect(group.now.cents, group.name).toBe(sum(mine(months.at(-1))));
+        // Written as the app writes them: €1.234,56.
+        const written = group.balances.map((text: string | null) => (text === null ? null : text.replace(/[€.,]/g, '').replace('−', '-').replace(/^(-?)0+(?=\d)/, '$1')));
+        expect(written, group.name).toEqual(months.map((month: any) => (mine(month).length ? sum(mine(month)) : null)));
+      }
+
+      const { goals } = await ask(token, 'get_goals');
+      const goalBuckets = buckets.filter((bucket: any) => bucket.type === 'goal');
+      expect(goals.map((goal: any) => [goal.bucket, goal.balance.cents, goal.target.cents, goal.remaining.cents, goal.percent, goal.date])).toEqual(goalBuckets.map((bucket: any) => {
+        const [balance, target] = [BigInt(bucket.balanceCents), BigInt(bucket.goalTargetCents)];
+        return [bucket.name, bucket.balanceCents, bucket.goalTargetCents, (target - balance).toString(), Number((balance * 100n) / target), bucket.goalDate];
+      }));
+      const past = (back: number) => BigInt(months.at(-1 - back).buckets.find((bucket: any) => bucket.name === 'Giappone').balanceCents);
+      expect(goals[0].pace).toMatchObject({ completeMonthsConsidered: 3, averagePerMonth: { cents: ((past(1) - past(4)) / 3n).toString() } });
+
+      const investments = await ask(token, 'get_investments');
+      const followed = buckets.filter((bucket: any) => bucket.valueTracking !== null);
+      expect(investments.buckets.map((item: any) => [item.bucket, item.paidIn.cents, item.marketValue.gain.cents])).toEqual(
+        followed.map((bucket: any) => [bucket.name, bucket.balanceCents, (BigInt(marketView(bucket.balanceCents, bucket.marketValue)!.valueCents) - BigInt(bucket.balanceCents)).toString()]));
+      const etf = investments.buckets.find((item: any) => item.bucket === 'ETF');
+      const { holdings } = await get(`/api/buckets/${rich.buckets.ETF}/holdings`);
+      expect(etf.securities.map((item: any) => [item.isin, item.quantity, item.cost.cents, item.value.cents, item.gain.cents])).toEqual(
+        holdings.map((item: any) => [item.isin, item.quantity, item.costCents, item.valueCents, (BigInt(item.valueCents) - BigInt(item.costCents) - BigInt(item.cashbackCents)).toString()]));
+      expect(etf.notInvestedYet.cents).toBe((BigInt(etf.paidIn.cents) - BigInt(sum(holdings.map((item: any) => item.costCents)))).toString());
+
+      const checks = await ask(token, 'get_checks');
+      const { institutions } = await get('/api/institutions');
+      expect(checks.institutions.map((item: any) => [item.name, item.inBuckets.cents, cents(item.realBalance), cents(item.difference), item.status])).toEqual(institutions.map((item: any) =>
+        [item.name, item.balanceCents, item.actualBalanceCents, item.differenceCents, item.differenceCents === null ? 'never_checked' : item.differenceCents === '0' ? 'matches' : 'differs']));
+      expect(new Set(checks.institutions.map((item: any) => item.status))).toEqual(new Set(['never_checked', 'matches', 'differs']));
+      expect(checks.bucketsToCheck.map((item: any) => item.bucket)).toEqual(buckets.filter((bucket: any) => bucket.updateReminder?.dueOn).map((bucket: any) => bucket.name));
+      // Every expense of the month still to pay is in exactly one list, unless it is due more than a week from now.
+      const { expenses } = await get(`/api/planned-expenses?month=${thisMonth()}`);
+      const week = new Date(Date.parse(checks.today) + 7 * 86_400_000).toISOString().slice(0, 10);
+      const owed = expenses.filter((expense: any) => expense.status === 'open' && expense.includedInEstimatedTotal && BigInt(expense.amountCents) > BigInt(expense.actualAmountCents));
+      const names = (list: any[]) => list.map((expense) => expense.name);
+      expect(names(checks.anyDayThisMonth)).toEqual(names(owed.filter((expense: any) => expense.dueRule === 'month')));
+      expect(names(checks.pastTheirDay)).toEqual(names(owed.filter((expense: any) => expense.dueRule !== 'month' && expense.scheduledDate < checks.today)));
+      expect(names(checks.dueSoon.filter((expense: any) => expense.dueOn.startsWith(thisMonth())))).toEqual(names(owed.filter((expense: any) => expense.dueRule !== 'month' && expense.scheduledDate >= checks.today && expense.scheduledDate <= week)));
     });
 
     it('add up movements by what they were for', async () => {

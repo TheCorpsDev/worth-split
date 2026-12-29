@@ -51,7 +51,11 @@ const answer = (body: object, isError = false) => ({ content: [{ type: 'text' as
 
 /** A server for one request: it only ever knows one account. */
 export function buildMcpServer(caller: Caller): McpServer {
-  const server = new McpServer({ name: 'worth-split', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'worth-split', version: '1.0.0' }, {
+    instructions: INSTRUCTIONS,
+    // The list never changes, so a client has no reason to ask to be told.
+    capabilities: { tools: { listChanged: false } },
+  });
   for (const tool of tools) {
     server.registerTool(tool.name, {
       description: tool.description, inputSchema: tool.input,
