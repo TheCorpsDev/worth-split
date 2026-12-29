@@ -188,7 +188,7 @@ describe('planned expense routes', () => {
       id: planId, amountCents: '8500', configuredAmountCents: '10000', bucketType: 'spending', period: '2026-02', dueDate: '2026-02-27', scheduledDate: '2026-02-27',
     })]);
     expect(String(poolQueryMock.mock.calls[1]?.[0])).toContain('o.id IS NOT NULL');
-    expect(String(poolQueryMock.mock.calls[1]?.[0])).toContain('p.archived_at IS NULL AND (');
+    expect(String(poolQueryMock.mock.calls[1]?.[0])).toContain('p.archived_at IS NULL AND NOT (');
     await app.close();
   });
 

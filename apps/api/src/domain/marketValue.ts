@@ -20,6 +20,14 @@ export function gainTenths(valueCents: bigint, paidCents: bigint): bigint | null
   return (gain + (gain < 0n ? -paidCents : paidCents) / 2n) / paidCents;
 }
 
+/** How one security did: cashback counts as money spent, so its shares are a gain of the bucket and not a rise in price. */
+export function holdingGain(holding: { valueCents: string | null; costCents: string; cashbackCents: string }): { gainCents: bigint; gainTenths: bigint | null } | null {
+  if (holding.valueCents === null) return null;
+  const value = BigInt(holding.valueCents);
+  const spent = BigInt(holding.costCents) + BigInt(holding.cashbackCents);
+  return { gainCents: value - spent, gainTenths: gainTenths(value, spent) };
+}
+
 const positive = (cents: bigint) => (cents > 0n ? cents : 0n);
 
 /**

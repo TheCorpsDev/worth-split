@@ -96,17 +96,18 @@ function linkEmail(kind: MailKind, recipient: Recipient, texts: { title: string;
 export const inviteEmail = (recipient: Recipient, url: string) => linkEmail('invite', recipient, emailTexts(recipient.locale).invite, url);
 export const resetEmail = (recipient: Recipient, url: string) => linkEmail('password_reset', recipient, emailTexts(recipient.locale).reset, url);
 
-const changedAt = (locale: Locale, when: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(when);
+/** Quando è successo qualcosa, nell'ora italiana: "29 dicembre 2026 alle ore 13:40". */
+export const momentText = (locale: Locale, when: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Rome' }).format(when);
 
 // Sent to the previous address: the new one is left out, so a mailbox that
 // is no longer the owner's does not learn where the account went.
 export function emailChangedEmail(recipient: Recipient, when = new Date()): MailMessage {
   const texts = emailTexts(recipient.locale).emailChanged;
-  return message('email_changed', recipient, texts.title, [texts.body(changedAt(recipient.locale, when)), texts.unexpected]);
+  return message('email_changed', recipient, texts.title, [texts.body(momentText(recipient.locale, when)), texts.unexpected]);
 }
 
 export function passwordChangedEmail(recipient: Recipient, by: 'user' | 'admin', when = new Date()): MailMessage {
   const texts = emailTexts(recipient.locale).passwordChanged;
-  const at = changedAt(recipient.locale, when);
+  const at = momentText(recipient.locale, when);
   return message('password_changed', recipient, texts.title, [by === 'admin' ? texts.byAdmin(at) : texts.byUser(at), texts.unexpected]);
 }

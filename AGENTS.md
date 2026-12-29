@@ -113,6 +113,13 @@
 - `withdrawal_protected` su `buckets` (default `false`) è solo un freno contro gli errori, **non una sicurezza**: il server non lo impone e non cambia saldi, totali o registro. `POST`/`PATCH /api/buckets` lo accettano (assente nelle PATCH = invariato); compare in elenco bucket e dashboard ed è incluso in backup/import (i backup vecchi lo importano come `false`).
 - Il client chiede una conferma in più (`components/WithdrawalConfirm`, regole in `lib/withdrawal.ts`) quando un bucket protetto perde denaro: sottrai o imposta un saldo più basso nel dettaglio, trasferimento (anche rapido in Home) dal bucket, ribilanciamento che lo riduce. Aggiunte, entrate e distribuzioni passano senza conferma. Ogni nuovo punto dell'interfaccia che toglie denaro da un bucket deve usarla. Lucchetto nella tessera e nel dettaglio; interruttore nella scheda Generale dell'editor.
 
+## Assistenti AI (MCP)
+
+- `POST /api/mcp` (`apps/api/src/mcp/`, `routes/mcp.ts`) risponde agli assistenti in **sola lettura**: ogni strumento gira in una transazione `REPEATABLE READ READ ONLY`. Accetta solo una chiave personale (`agent_keys`, migrazione 041, solo l'impronta nel database), mai il cookie; nessun'altra rotta accetta la chiave.
+- Ogni punto che chiude le sessioni per un cambio di password, email o stato chiama anche `revokeAgentKeys`. Le chiavi non sono nel backup.
+- Gli strumenti usano `services/reads/` e `domain/`, le stesse regole delle schermate, e scelgono i campi uno a uno (`mcp/views.ts`): mai riferimenti dei conti, email o descrizioni. Ogni importo esce come `{cents, text}`; in ingresso è testo in euro.
+- Telemetria: il nome dello strumento viene da un elenco fisso e l'esito è un codice. Mai argomenti, importi o testi cercati.
+
 ## Telemetria
 
 - Tutti gli eventi passano dall’outbox verso gli indici `worth-split-operation-logs-*` e si distinguono con `event_dataset`: `worth-split.operation` (richieste), `.job`, `.mail`, `.price_source`, `.system`, `.client`. Un evento nuovo si registra con `Telemetry.record` (`observability/telemetry.ts`), che non fa mai aspettare chi lo chiama, e i suoi campi vanno in `TelemetryFields` e in `indexProperties`.

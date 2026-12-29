@@ -53,6 +53,7 @@ describe('admin account management',()=>{
     expect(clientQueryMock.mock.calls[2]).toEqual(['DELETE FROM sessions WHERE user_id=$1',[createdUser.id]]);
     // Reactivating the account later must not revive an older password link.
     expect(clientQueryMock.mock.calls[3]).toEqual(['DELETE FROM password_tokens WHERE user_id=$1',[createdUser.id]]);
+    expect(clientQueryMock.mock.calls[4]).toEqual(['DELETE FROM agent_keys WHERE user_id=$1',[createdUser.id]]);
     await app.close();
   });
 

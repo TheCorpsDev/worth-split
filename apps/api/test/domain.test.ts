@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { composition } from '../src/domain/composition.js';
 import { goalProgress } from '../src/domain/goal.js';
-import { marketView } from '../src/domain/marketValue.js';
+import { holdingGain, marketView } from '../src/domain/marketValue.js';
 import { leftAfterPlanned, pendingAmount, plannedSummary } from '../src/domain/planned.js';
 import { splitByPercentage, unavailableBuckets } from '../src/domain/templates.js';
 import { protectedWithdrawals } from '../src/domain/withdrawal.js';
@@ -19,6 +19,9 @@ describe('rules shared with the app', () => {
   });
   it.each(cases.marketValue!)('market value with $balanceCents paid in', (item) => {
     expect(plain(marketView(item.balanceCents, item.marketValue))).toEqual(item.expected);
+  });
+  it.each(cases.holding!)('gain of a security worth $holding.valueCents', (item) => {
+    expect(plain(holdingGain(item.holding))).toEqual(item.expected);
   });
   it.each(cases.planned!)('planned expenses of a month against $totalCents', (item) => {
     const summary = plannedSummary(item.expenses);

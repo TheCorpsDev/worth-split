@@ -3,6 +3,7 @@ import type { PlannedExpense,TrendMonth } from '../types';
 import { composition,type Grouping } from './composition';
 import cases from './domainCases.json';
 import { goalProgress } from './goal';
+import { holdingGain } from './holdings';
 import { marketView } from './marketValue';
 import { pendingAmount,plannedSummary } from './planned';
 import { splitByPercentage,unavailableBuckets } from './templates';
@@ -19,6 +20,10 @@ describe('rules shared with the API',()=>{
   });
   it.each(cases.marketValue)('market value with $balanceCents paid in',item=>{
     expect(plain(marketView(item))).toEqual(item.expected);
+  });
+  it.each(cases.holding)('gain of a security worth $holding.valueCents',({holding,expected})=>{
+    const gain=holdingGain(holding);
+    expect(plain(gain&&{gainCents:gain.gainCents,gainTenths:gain.tenths})).toEqual(expected);
   });
   it.each(cases.planned)('planned expenses of a month against $totalCents',item=>{
     const expenses=item.expenses as unknown as PlannedExpense[];

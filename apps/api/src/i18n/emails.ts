@@ -29,6 +29,11 @@ export const emailTexts = bilingual({
       byUser: (when: string) => `Il ${when} la password del tuo account è stata modificata.`,
       unexpected: 'Se non sei stato tu, contatta subito l’amministratore.',
     },
+    agentKeyCreated: {
+      title: 'Nuova chiave per un assistente AI',
+      body: (when: string, name: string) => `Il ${when} è stata creata la chiave «${name}». Chi la possiede può leggere i dati del tuo account da un assistente AI, ma non modificarli.`,
+      unexpected: 'Se non sei stato tu, cambia subito la password: tutte le chiavi vengono revocate.',
+    },
     stale: {
       title: 'Ricordati di aggiornare i tuoi bucket',
       body: (days: number) => `Sono passati almeno ${days} giorni dall’ultimo aggiornamento. Se qualcosa è cambiato, registra i movimenti o controlla il saldo in banca: bastano due minuti.`,
@@ -73,6 +78,11 @@ export const emailTexts = bilingual({
       byAdmin: (when) => `On ${when}, an administrator reset the password of your account to a temporary one. All sessions have been closed.`,
       byUser: (when) => `On ${when}, the password of your account was changed.`,
       unexpected: 'If this wasn’t you, contact the administrator right away.',
+    },
+    agentKeyCreated: {
+      title: 'New key for an AI assistant',
+      body: (when, name) => `On ${when}, the key “${name}” was created. Whoever holds it can read your account’s data from an AI assistant, but not change it.`,
+      unexpected: 'If this wasn’t you, change your password right away: every key is revoked.',
     },
     stale: {
       title: 'Remember to update your buckets',

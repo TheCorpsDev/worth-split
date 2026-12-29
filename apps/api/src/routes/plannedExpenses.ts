@@ -7,7 +7,7 @@ import { sendDomainError } from '../http/errors.js';
 import { monthSchema, positiveCentsSchema } from '../http/validation.js';
 import { recordOperation } from '../services/ledger.js';
 import { dueDateFor,isActiveInMonth,monthAfter,type PlanForPayment } from '../services/plannedSchedule.js';
-import { endedExpense,monthStart,readEndedPlans,readPlannedMonth,type ManagedExpenseRow } from '../services/reads/planned.js';
+import { endedExpense,finishedPlan,monthStart,readEndedPlans,readPlannedMonth,type ManagedExpenseRow } from '../services/reads/planned.js';
 
 const id = z.string().uuid();
 const datePattern = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/;
@@ -109,32 +109,9 @@ async function archiveIfFinalOccurrence(client: { query: (query: string, values:
 
 async function archiveFinishedPlans(userId: string): Promise<void> {
   // This also catches plans that ended before automatic archival was added.
-  // A plan only becomes expired after its final scheduled month has passed;
-  // completing its final occurrence archives it immediately instead.
   await pool.query(
     `UPDATE planned_expenses p SET archived_at=now(),updated_at=now()
-     WHERE p.user_id=$1 AND p.archived_at IS NULL AND (
-       (p.frequency='once' AND (
-         p.start_month < date_trunc('month',CURRENT_DATE)::date
-         OR EXISTS(
-           SELECT 1 FROM planned_expense_occurrences o
-           WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id AND o.status='completed'
-         )
-       ))
-       OR (p.frequency='monthly' AND p.duration_months IS NOT NULL AND (
-         (p.start_month + (p.duration_months || ' months')::interval)::date <= date_trunc('month',CURRENT_DATE)::date
-         OR EXISTS(
-           SELECT 1 FROM planned_expense_occurrences o
-           WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id
-             AND o.period=(p.start_month + ((p.duration_months - 1) || ' months')::interval)::date
-             AND o.status='completed'
-         )
-         OR (p.amount_mode='fixed' AND (
-           SELECT COUNT(*) FROM planned_expense_occurrences o
-           WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id AND o.status='completed'
-         ) >= p.duration_months)
-       ))
-     )`,
+     WHERE p.user_id=$1 AND p.archived_at IS NULL AND (${finishedPlan})`,
     [userId],
   );
 }

@@ -13,6 +13,8 @@ import { registerOperationRoutes } from './routes/operations.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerBackupRoutes } from './routes/backup.js';
+import { registerAgentKeyRoutes } from './routes/agentKeys.js';
+import { registerMcpRoute } from './routes/mcp.js';
 import { registerPinRoutes } from './routes/pin.js';
 import { registerProfileRoutes } from './routes/profile.js';
 import { registerAdminUserRoutes } from './routes/adminUsers.js';
@@ -97,9 +99,11 @@ export async function buildApp(config: Config, options: { logger?: boolean; logS
   registerBackupRoutes(app);
   registerProfileRoutes(app, mailer);
   registerPinRoutes(app, config);
+  registerAgentKeyRoutes(app, mailer);
   registerClientErrorRoutes(app, telemetry);
   registerAdminUserRoutes(app, { mailer, appOrigin: config.APP_ORIGIN });
   registerPlannedExpenseRoutes(app);
+  registerMcpRoute(app);
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ZodError) {
       request.operationErrorCode = 'VALIDATION_ERROR';

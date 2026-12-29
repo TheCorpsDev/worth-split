@@ -8,6 +8,7 @@ import { emailSchema } from './http/validation.js';
 import { defaultLocale, localeColumn, localeColumnU, type Locale } from './i18n/locale.js';
 import { LoginThrottle } from './security/loginThrottle.js';
 import { UserWriteLimiter } from './security/userWriteLimit.js';
+import { revokeAgentKeys } from './services/agentKeys.js';
 import { avatarVersionColumn } from './services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from './services/mailer.js';
 import { dropOlderResets, issueRequestedReset, passwordChangedEmail, passwordLink, passwordTokenDigest, resetEmail, type Recipient } from './services/passwordLinks.js';
@@ -277,6 +278,7 @@ export function registerAuth(app: FastifyInstance, config: Config, mailer: Maile
       );
       await client.query('DELETE FROM password_tokens WHERE user_id=$1', [link.userId]);
       await client.query('DELETE FROM sessions WHERE user_id=$1', [link.userId]);
+      await revokeAgentKeys(client, link.userId);
       await client.query('COMMIT');
       request.userId = link.userId;
       request.userRole = link.role;

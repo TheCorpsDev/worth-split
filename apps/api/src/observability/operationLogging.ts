@@ -58,6 +58,9 @@ const operationNames: Record<string, string> = {
   'POST /api/pin/verify': 'auth.pin.verify',
   'PUT /api/pin': 'auth.pin.update',
   'POST /api/pin/remove': 'auth.pin.remove',
+  'GET /api/agent-keys': 'agent_key.list',
+  'POST /api/agent-keys': 'agent_key.create',
+  'DELETE /api/agent-keys/:id': 'agent_key.revoke',
   'GET /api/backup/export': 'backup.export',
   'GET /api/backup/exports': 'backup.export.history',
   'POST /api/backup/validate': 'backup.validate',
@@ -83,11 +86,13 @@ const operationNames: Record<string, string> = {
   'DELETE /api/admin/users/:id': 'admin.user.delete',
   'POST /api/admin/users/:id/reset-password': 'admin.user.password.reset',
   'POST /api/admin/users/:id/password-link': 'admin.user.password.link',
+  'POST /api/mcp': 'mcp.protocol',
 };
 
 // Il controllo di salute non dice nulla; una segnalazione di errore del client
 // diventa già un evento a sé e non va contata tra le operazioni dell'utente.
-const unloggedRoutes = new Set(['/health', '/api/client-errors']);
+// I client MCP provano GET a ogni collegamento: la risposta è sempre 405.
+const unloggedRoutes = new Set(['/health', '/api/client-errors', 'GET /api/mcp', 'DELETE /api/mcp']);
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -201,6 +206,8 @@ declare module 'fastify' {
     operationErrorCode?: string;
     operationErrorClass?: string;
     operationOutcome?: string;
+    /** Nome più preciso di quello della rotta, sempre da un elenco fisso: lo strumento chiamato via MCP. */
+    operationName?: string;
     operationSqlState?: string;
   }
 }
@@ -221,7 +228,7 @@ export function resolveOperationLogConfig(config: Config): ResolvedOperationLogC
 }
 
 export function operationFor(method: string, route: string | undefined): string | null {
-  if (!route?.startsWith('/api/') || unloggedRoutes.has(route)) return null;
+  if (!route?.startsWith('/api/') || unloggedRoutes.has(route) || unloggedRoutes.has(`${method} ${route}`)) return null;
   return operationNames[`${method} ${route}`] ?? `api.${method.toLowerCase()}.unknown`;
 }
 
@@ -242,8 +249,9 @@ function resourceId(request: FastifyRequest): string | null {
 
 export function buildOperationDocument(request: FastifyRequest, statusCode: number): OperationLogDocument | null {
   const route = request.routeOptions.url;
-  const operation = operationFor(request.method, route);
-  if (!operation) return null;
+  const named = operationFor(request.method, route);
+  if (!named) return null;
+  const operation = request.operationName ?? named;
 
   const startedAt = request.operationStartedAt ?? process.hrtime.bigint();
   const durationMs = Number((process.hrtime.bigint() - startedAt) / 1_000_000n);
@@ -255,8 +263,8 @@ export function buildOperationDocument(request: FastifyRequest, statusCode: numb
     service_name: 'worth-split-api',
     environment: process.env.NODE_ENV ?? 'development',
     operation,
-    // L'esportazione è una POST solo per tenere i filtri fuori dall'indirizzo.
-    type: request.method === 'GET' || request.method === 'HEAD' || operation === 'operation.export' ? 'query' : 'command',
+    // L'esportazione è una POST solo per tenere i filtri fuori dall'indirizzo, l'MCP per il suo protocollo.
+    type: request.method === 'GET' || request.method === 'HEAD' || operation === 'operation.export' || operation.startsWith('mcp.') ? 'query' : 'command',
     status: failed ? 'failed' : 'success',
     duration_ms: durationMs,
     request_id: request.id,
