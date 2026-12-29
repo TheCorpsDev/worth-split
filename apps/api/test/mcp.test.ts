@@ -5,6 +5,7 @@ const { poolQueryMock, clientQueryMock } = vi.hoisted(() => ({ poolQueryMock: vi
 vi.mock('../src/db/pool.js', () => ({ pool: { query: poolQueryMock, connect: async () => ({ query: clientQueryMock, release: () => undefined }) } }));
 
 import { centsFromEuros, euroText } from '../src/domain/euro.js';
+import { goalProgress, savingPlan } from '../src/domain/goal.js';
 import { recentPace } from '../src/mcp/tools/progress.js';
 import { buildOperationDocument, operationFor } from '../src/observability/operationLogging.js';
 import { agentCallLimitOptions, registerMcpRoute } from '../src/routes/mcp.js';
@@ -101,6 +102,33 @@ describe('amounts for an assistant', () => {
   });
   it('reads euros exactly', () => {
     expect(['1200', '49.9', '49.90', '0.05', '999999999999.99'].map(centsFromEuros)).toEqual([120000n, 4990n, 4990n, 5n, 99999999999999n]);
+  });
+});
+
+describe('a monthly saving towards a goal', () => {
+  const plan = (perMonth: bigint, byDate: string | null = '2027-09-28') => savingPlan(110_050n, 300_000n, perMonth, byDate, '2026-12-29');
+  it('arrives in time with exactly what the goal says is needed', () => {
+    expect(goalProgress(110_050n, 300_000n, '2027-09-28', '2026-12-29').monthlyCents).toBe(21_106n);
+    expect(plan(21_106n)).toEqual({ monthsNeeded: 9, reachedAround: '2027-09', balanceByDateCents: 300_004n, inTime: true });
+    expect(plan(21_105n)).toEqual({ monthsNeeded: 10, reachedAround: '2027-10', balanceByDateCents: 299_995n, inTime: false });
+    expect(plan(15_000n)).toEqual({ monthsNeeded: 13, reachedAround: '2028-01', balanceByDateCents: 245_050n, inTime: false });
+  });
+  it('never contradicts the goal, whatever the two days', () => {
+    for (let start = 0; start < 366; start += 5) {
+      for (let length = 0; length < 800; length += 7) {
+        const [today, date] = [start, start + length].map((day) => new Date(Date.UTC(2027, 0, 1 + day)).toISOString().slice(0, 10)) as [string, string];
+        const needed = goalProgress(0n, 100_003n, date, today).monthlyCents!;
+        const enough = savingPlan(0n, 100_003n, needed, date, today);
+        expect([enough.inTime, enough.reachedAround! <= date.slice(0, 7)], `${today} ${date}`).toEqual([true, true]);
+        expect(savingPlan(0n, 100_003n, needed - 1n, date, today).inTime, `${today} ${date}`).toBe(false);
+      }
+    }
+  });
+  it('knows a missing date, a past one, a reached goal and a pace that leads nowhere', () => {
+    expect(plan(100_000n, null)).toEqual({ monthsNeeded: 2, reachedAround: '2027-02', balanceByDateCents: null, inTime: null });
+    expect(plan(100_000n, '2026-12-01')).toEqual({ monthsNeeded: 2, reachedAround: '2027-02', balanceByDateCents: null, inTime: false });
+    expect(savingPlan(5n, 5n, 1n, '2027-09-28', '2026-12-29')).toMatchObject({ monthsNeeded: 0, inTime: true });
+    for (const pace of [0n, -500n, 1n]) expect(plan(pace)).toMatchObject({ monthsNeeded: null, reachedAround: null, inTime: false });
   });
 });
 

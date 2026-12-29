@@ -39,7 +39,9 @@ describe.skipIf(!databaseUrl)('agent keys and MCP against a real PostgreSQL', ()
   const opens = async (token: string) => (await rpc(token, 'ping')).statusCode;
   const message = (body: string) => JSON.parse(body.split('\n').find((line) => line.startsWith('data: '))?.slice(6) ?? body);
   async function ask(token: string, name: string, args: object = {}): Promise<any> {
-    const { result } = message((await rpc(token, 'tools/call', { name, arguments: args })).body);
+    const response = await rpc(token, 'tools/call', { name, arguments: args });
+    expect(response.statusCode, response.body.slice(0, 200)).toBe(200);
+    const { result } = message(response.body);
     const text = result.content[0].text;
     return result.isError ? { failed: text } : JSON.parse(text);
   }
@@ -323,7 +325,9 @@ describe.skipIf(!databaseUrl)('agent keys and MCP against a real PostgreSQL', ()
     });
 
     it('simulate without a verdict and with every warning', async () => {
-      const run = (scenario: object, assumedIncome?: object[]) => ask(key, 'simulate', { scenario, ...(assumedIncome && { assumedIncome }) });
+      // Its own key: the tests here nearly use up the calls allowed per minute.
+      const token = await newKey(rich);
+      const run = (scenario: object, assumedIncome?: object[]) => ask(token, 'simulate', { scenario, ...(assumedIncome && { assumedIncome }) });
       const codes = (answer: any) => answer.warnings.map((warning: any) => `${warning.code} ${warning.bucket ?? ''}`.trim());
       const { buckets } = (await rich.send('GET', '/api/dashboard')).json();
       const cents = (name: string) => BigInt(buckets.find((bucket: any) => bucket.name === name).balanceCents);
@@ -348,6 +352,12 @@ describe.skipIf(!databaseUrl)('agent keys and MCP against a real PostgreSQL', ()
       expect([open.possible, open.couldCoverIt.map((item: any) => item.bucket)]).toEqual([null, ['Spese', 'Emergenza', 'ETF']]);
       const saving = await run({ action: 'monthly_saving', bucket: 'Emergenza', amountPerMonth: '100', target: '5000', byDate: '2099-01-01' });
       expect(saving).toMatchObject({ monthsNeeded: Number((500000n - cents('Emergenza') + 9999n) / 10000n), inTime: true });
+
+      // What the goal asks for each month is enough, one cent less is not.
+      const [goal] = (await ask(token, 'get_goals')).goals;
+      const needed = BigInt(goal.neededPerMonth.cents);
+      const save = async (perMonth: bigint) => (await run({ action: 'monthly_saving', bucket: goal.bucket, amountPerMonth: euros(perMonth) })).inTime;
+      expect([await save(needed), await save(needed - 1n)]).toEqual([true, false]);
 
       const refused: [object, string][] = [
         [{ action: 'transfer', from: 'Spese', to: 'spese', amount: '1' }, 'SAME_BUCKET'], [{ action: 'distribution' }, 'INVALID_DISTRIBUTION'], [{ action: 'distribution', template: 'Stipendio' }, 'AMOUNT_NEEDED'],

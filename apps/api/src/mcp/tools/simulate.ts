@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { centsFromEuros } from '../../domain/euro.js';
-import { goalProgress, hasGoal } from '../../domain/goal.js';
+import { goalProgress, hasGoal, savingPlan } from '../../domain/goal.js';
 import { total } from '../../domain/money.js';
 import { leftAfterPlanned, plannedSummary } from '../../domain/planned.js';
 import { splitByPercentage, unavailableBuckets } from '../../domain/templates.js';
 import { protectedWithdrawals } from '../../domain/withdrawal.js';
 import { daySchema } from '../../http/validation.js';
-import { occurrence } from '../../services/balanceReminders.js';
 import { readDashboard, type DashboardBucket } from '../../services/reads/dashboard.js';
 import { readPlannedMonth } from '../../services/reads/planned.js';
 import { readTemplates, type DistributionTemplate } from '../../services/reads/templates.js';
@@ -70,13 +69,12 @@ function monthlySaving(context: ToolContext, buckets: DashboardBucket[], scenari
   const balance = BigInt(bucket.balanceCents);
   const perMonth = centsFromEuros(scenario.amountPerMonth);
   const progress = goalProgress(balance, target, byDate, today);
-  const deposits = (progress.remainingCents + perMonth - 1n) / perMonth;
-  const reachedOn = deposits <= 1200n ? occurrence(today, 1, Number(deposits)) : null;
+  const plan = savingPlan(balance, target, perMonth, byDate, today);
   return {
     bucket: bucket.name, balance: money(balance), target: money(target), remaining: money(progress.remainingCents), perMonth: money(perMonth),
-    alreadyReached: progress.reached, monthsNeeded: reachedOn && Number(deposits), reachedOn,
-    byDate, inTime: byDate && reachedOn ? reachedOn <= byDate : null, neededPerMonth: progress.monthlyCents === null ? null : money(progress.monthlyCents),
-    assumes: 'The first deposit is one month from today and nothing else moves the bucket.',
+    alreadyReached: progress.reached, monthsNeeded: plan.monthsNeeded, reachedAround: plan.reachedAround,
+    byDate, inTime: plan.inTime, balanceByDate: plan.balanceByDateCents === null ? null : money(plan.balanceByDateCents), neededPerMonth: progress.monthlyCents === null ? null : money(progress.monthlyCents),
+    assumes: 'One deposit a month, counted in whole months, and nothing else moves the bucket.',
   };
 }
 

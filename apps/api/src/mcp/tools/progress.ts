@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { composition, GROUPINGS } from '../../domain/composition.js';
-import { goalProgress, hasGoal } from '../../domain/goal.js';
-import { occurrence } from '../../services/balanceReminders.js';
+import { hasGoal, savingPlan } from '../../domain/goal.js';
 import { readDashboard, type DashboardBucket } from '../../services/reads/dashboard.js';
 import { readTrends, type TrendMonth } from '../../services/reads/trends.js';
 import { defineTool, type ToolContext } from '../kit.js';
@@ -61,12 +60,10 @@ export function recentPace(trends: TrendMonth[], bucketId: string, currentMonth:
 function goalPace({ money, today }: ToolContext, bucket: DashboardBucket & { goalTargetCents: string }, trends: TrendMonth[]) {
   const pace = recentPace(trends, bucket.id, today.slice(0, 7));
   if (!pace) return null;
-  const { remainingCents, monthlyCents, reached } = goalProgress(BigInt(bucket.balanceCents), BigInt(bucket.goalTargetCents), bucket.goalDate, today);
-  const monthsLeft = pace.perMonth > 0n && !reached ? (remainingCents + pace.perMonth - 1n) / pace.perMonth : null;
+  const plan = savingPlan(BigInt(bucket.balanceCents), BigInt(bucket.goalTargetCents), pace.perMonth, bucket.goalDate, today);
   return {
     completeMonthsConsidered: pace.months, averagePerMonth: money(pace.perMonth),
-    enoughForTheDate: monthlyCents === null ? null : pace.perMonth >= monthlyCents,
-    reachedAround: monthsLeft !== null && monthsLeft <= 1200n ? occurrence(today, 1, Number(monthsLeft)).slice(0, 7) : null,
+    enoughForTheDate: plan.inTime, reachedAround: plan.monthsNeeded === 0 ? null : plan.reachedAround,
   };
 }
 
