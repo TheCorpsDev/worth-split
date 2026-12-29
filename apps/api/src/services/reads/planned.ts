@@ -66,10 +66,34 @@ export function endedExpense(row: EndedExpenseRow) {
 }
 
 /**
- * The planned expenses of a month, by due date. It only reads: plans that ended
- * are archived by the route, and one still waiting for that never shows up in a
- * month after its last, because the calendar is checked here too.
+ * Plans `p` with nothing left to come. A plan only becomes expired after its
+ * final scheduled month has passed; completing its final occurrence archives it
+ * immediately instead. The app archives them before it reads: a read that cannot
+ * write leaves them out with this same condition, so both show the same expenses.
  */
+export const finishedPlan = `
+  (p.frequency='once' AND (
+    p.start_month < date_trunc('month',CURRENT_DATE)::date
+    OR EXISTS(
+      SELECT 1 FROM planned_expense_occurrences o
+      WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id AND o.status='completed'
+    )
+  ))
+  OR (p.frequency='monthly' AND p.duration_months IS NOT NULL AND (
+    (p.start_month + (p.duration_months || ' months')::interval)::date <= date_trunc('month',CURRENT_DATE)::date
+    OR EXISTS(
+      SELECT 1 FROM planned_expense_occurrences o
+      WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id
+        AND o.period=(p.start_month + ((p.duration_months - 1) || ' months')::interval)::date
+        AND o.status='completed'
+    )
+    OR (p.amount_mode='fixed' AND (
+      SELECT COUNT(*) FROM planned_expense_occurrences o
+      WHERE o.planned_expense_id=p.id AND o.user_id=p.user_id AND o.status='completed'
+    ) >= p.duration_months)
+  ))`;
+
+/** The planned expenses of a month, by due date. */
 export async function readPlannedMonth(db: ReadDb, userId: string, month: string) {
   const active = await db.query<ActiveExpenseRow>(
     `SELECT p.id,p.name,p.description,p.bucket_id AS "bucketId",b.name AS "bucketName",b.icon AS "bucketIcon",b.color AS "bucketColor",b.type AS "bucketType",
@@ -93,7 +117,7 @@ export async function readPlannedMonth(db: ReadDb, userId: string, month: string
        -- Keep a materialized occurrence visible even after its plan is
        -- archived, so its payment can still be corrected or cancelled.
        o.id IS NOT NULL
-       OR (p.archived_at IS NULL AND (
+       OR (p.archived_at IS NULL AND NOT (${finishedPlan}) AND (
          (p.frequency='monthly' AND p.start_month <= $2::date
            AND (p.duration_months IS NULL OR (p.start_month + (p.duration_months || ' months')::interval)::date > $2::date))
          OR (p.frequency IN ('bimonthly','quarterly','semiannual','annual') AND p.start_month <= $2::date

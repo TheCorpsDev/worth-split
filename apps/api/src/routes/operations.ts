@@ -9,7 +9,7 @@ import { sendDomainError } from '../http/errors.js';
 import { centsSchema } from '../http/validation.js';
 import { movementsCsv, type MovementRow } from '../services/csvExport.js';
 import { readDashboard } from '../services/reads/dashboard.js';
-import { listMovements, movementYears, periodFilters } from '../services/reads/movements.js';
+import { listMovements, movementTextFilter, movementYears, periodFilters } from '../services/reads/movements.js';
 import { readTrends } from '../services/reads/trends.js';
 
 /** More lines than this is refused instead of building a huge response in memory. */
@@ -89,12 +89,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
     const filters = periodFilters(query.year, query.month, bind);
     if (query.bucketId) filters.push(`e.bucket_id=${bind(query.bucketId)}::uuid`);
     if (query.kind) filters.push(`o.kind=${bind(query.kind)}::operation_kind`);
-    if (query.q) {
-      const needle = bind(query.q);
-      filters.push(`(position(lower(${needle}) in lower(COALESCE(o.note,''))) > 0 OR EXISTS (
-        SELECT 1 FROM operation_entries x JOIN buckets xb ON xb.id=x.bucket_id
-        WHERE x.operation_id=o.id AND position(lower(${needle}) in lower(xb.name)) > 0))`);
-    }
+    if (query.q) filters.push(movementTextFilter(query.q, bind));
     const result = await pool.query<MovementRow>(
       `SELECT to_char(o.occurred_at AT TIME ZONE 'Europe/Rome','DD/MM/YYYY') AS day,
               to_char(o.occurred_at AT TIME ZONE 'Europe/Rome','HH24:MI') AS time,

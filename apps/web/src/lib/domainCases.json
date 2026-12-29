@@ -23,6 +23,12 @@
     {"balanceCents": "120000", "marketValue": {"valueCents": "125000", "balanceCents": "100000", "valuedOn": "2026-11-30", "investedCents": "115000"}, "expected": {"valueCents": "130000", "gainCents": "10000", "gainTenths": "83", "estimated": true, "valuedOn": "2026-11-30"}},
     {"balanceCents": "90000", "marketValue": {"valueCents": "110000", "balanceCents": "100000", "valuedOn": "2026-11-30", "investedCents": "100000"}, "expected": {"valueCents": "110000", "gainCents": "20000", "gainTenths": "222", "estimated": false, "valuedOn": "2026-11-30"}}
   ],
+  "holding": [
+    {"holding": {"valueCents": "151991", "costCents": "140000", "cashbackCents": "0"}, "expected": {"gainCents": "11991", "gainTenths": "86"}},
+    {"holding": {"valueCents": "9500", "costCents": "9000", "cashbackCents": "1000"}, "expected": {"gainCents": "-500", "gainTenths": "-50"}},
+    {"holding": {"valueCents": "120", "costCents": "0", "cashbackCents": "0"}, "expected": {"gainCents": "120", "gainTenths": null}},
+    {"holding": {"valueCents": null, "costCents": "9000", "cashbackCents": "0"}, "expected": null}
+  ],
   "planned": [
     {"totalCents": "886330", "expenses": [{"status": "completed", "amountCents": "65000", "actualAmountCents": "65000", "includedInEstimatedTotal": true}, {"status": "open", "amountCents": "40000", "actualAmountCents": "12050", "includedInEstimatedTotal": true}, {"status": "completed", "amountCents": "9000", "actualAmountCents": "9120", "includedInEstimatedTotal": true}, {"status": "open", "amountCents": "1299", "actualAmountCents": "0", "includedInEstimatedTotal": true}, {"status": "open", "amountCents": "3500", "actualAmountCents": "500", "includedInEstimatedTotal": false}, {"status": "open", "amountCents": "1000", "actualAmountCents": "1500", "includedInEstimatedTotal": true}], "pendingEach": ["65000", "27950", "9000", "1299", "3000", "0"], "expected": {"pendingCents": "29249", "actualCents": "88170", "leftCents": "857081"}},
     {"totalCents": "1000", "expenses": [{"status": "open", "amountCents": "2500", "actualAmountCents": "0", "includedInEstimatedTotal": true}], "pendingEach": ["2500"], "expected": {"pendingCents": "2500", "actualCents": "0", "leftCents": "-1500"}},

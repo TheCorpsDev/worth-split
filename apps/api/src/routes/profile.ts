@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticate, hasPinColumn, passwordSchema, presentedSessionTokens, requireAuth, sessionDigest } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { localeColumn } from '../i18n/locale.js';
+import { revokeAgentKeys } from '../services/agentKeys.js';
 import { AvatarError,avatarVersionColumn,parseAvatarDataUrl } from '../services/avatar.js';
 import { disabledMailer, sendInBackground, type Mailer } from '../services/mailer.js';
 import { passwordChangedEmail, type Recipient } from '../services/passwordLinks.js';
@@ -111,6 +112,7 @@ export function registerProfileRoutes(app: FastifyInstance, mailer: Mailer = dis
         'DELETE FROM sessions WHERE user_id=$1 AND NOT (token_hash=ANY($2::text[]))',
         [request.userId, currentDigests],
       );
+      await revokeAgentKeys(client, request.userId);
       // A pending reset link would otherwise undo the new password.
       await client.query('DELETE FROM password_tokens WHERE user_id=$1', [request.userId]);
       await client.query('COMMIT');

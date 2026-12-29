@@ -6,6 +6,7 @@ import { passwordSchema, requireAdmin } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { emailSchema } from '../http/validation.js';
 import { localeColumn, localeSchema } from '../i18n/locale.js';
+import { revokeAgentKeys } from '../services/agentKeys.js';
 import { avatarVersionColumn } from '../services/avatar.js';
 import { resetUserData } from '../services/dataReset.js';
 import { disabledMailer, sendInBackground, type Mailer } from '../services/mailer.js';
@@ -112,6 +113,7 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
       if (emailChanged) {
         await client.query('DELETE FROM password_tokens WHERE user_id=$1', [targetId]);
         await client.query('DELETE FROM sessions WHERE user_id=$1', [targetId]);
+        await revokeAgentKeys(client, targetId);
       }
       await client.query('COMMIT');
       if (emailChanged) sendInBackground(mail.mailer, request.log, emailChangedEmail(previous));
@@ -188,6 +190,7 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
       if (!input.isActive) {
         await client.query('DELETE FROM sessions WHERE user_id=$1', [targetId]);
         await client.query('DELETE FROM password_tokens WHERE user_id=$1', [targetId]);
+        await revokeAgentKeys(client, targetId);
       }
       await client.query('COMMIT');
       return { user: result.rows[0] };
@@ -262,6 +265,7 @@ export function registerAdminUserRoutes(app: FastifyInstance, mail: AdminMailOpt
         return reply.code(404).send({ error: 'USER_NOT_FOUND' });
       }
       await client.query('DELETE FROM sessions WHERE user_id=$1', [targetId]);
+      await revokeAgentKeys(client, targetId);
       // An earlier link would otherwise undo the reset.
       await client.query('DELETE FROM password_tokens WHERE user_id=$1', [targetId]);
       await client.query('COMMIT');

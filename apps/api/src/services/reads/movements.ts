@@ -83,3 +83,88 @@ export async function movementYears(db: ReadDb, userId: string): Promise<number[
   );
   return years.rows.map((row) => row.year);
 }
+
+/** Text found in the note of a movement or in the name of one of its buckets, whatever the case. */
+export function movementTextFilter(text: string, bind: Bind): string {
+  const needle = bind(text);
+  return `(position(lower(${needle}) in lower(COALESCE(o.note,''))) > 0 OR EXISTS (
+        SELECT 1 FROM operation_entries x JOIN buckets xb ON xb.id=x.bucket_id
+        WHERE x.operation_id=o.id AND position(lower(${needle}) in lower(xb.name)) > 0))`;
+}
+
+/**
+ * What a movement was for. The history stores planned payments, their
+ * corrections and their cancellations as adjustments: they are told apart by the
+ * payment they belong to, which goes away if the expense is deleted for good.
+ */
+export const MOVEMENT_PURPOSES = ['planned_payment', 'manual_adjustment', 'transfer', 'distribution', 'rebalance'] as const;
+export type MovementPurpose = (typeof MOVEMENT_PURPOSES)[number];
+const purposeColumn = `CASE WHEN EXISTS (SELECT 1 FROM planned_expense_payments pp WHERE pp.operation_id=o.id) THEN 'planned_payment'
+         WHEN o.kind='adjustment' THEN 'manual_adjustment' ELSE o.kind::text END`;
+
+export type MovementSearch = {
+  bucketId?: string | undefined; purpose?: MovementPurpose | undefined; text?: string | undefined;
+  /** Italian calendar days, both included. */
+  from?: string | undefined; to?: string | undefined;
+};
+export type FoundMovement = {
+  id: string; at: string; purpose: MovementPurpose; note: string | null; plannedExpense: string | null;
+  entries: { bucketName: string; amountCents: string; balanceAfterCents: string }[];
+};
+/** `addedCents` and `removedCents` are both positive, and only of the bucket searched for, if any. */
+export type MovementTotals = { purpose: MovementPurpose; count: number; addedCents: string; removedCents: string };
+
+function searchFilters(search: MovementSearch, bind: Bind): string {
+  const filters: string[] = [];
+  if (search.from) filters.push(`o.occurred_at >= (${bind(search.from)}::date)::timestamp AT TIME ZONE 'Europe/Rome'`);
+  if (search.to) filters.push(`o.occurred_at < (${bind(search.to)}::date + 1)::timestamp AT TIME ZONE 'Europe/Rome'`);
+  if (search.bucketId) filters.push(`EXISTS (SELECT 1 FROM operation_entries x WHERE x.operation_id=o.id AND x.bucket_id=${bind(search.bucketId)}::uuid)`);
+  if (search.text) filters.push(movementTextFilter(search.text, bind));
+  if (search.purpose) filters.push(`(${purposeColumn})=${bind(search.purpose)}`);
+  return filters.map((filter) => `AND ${filter}`).join('\n         ');
+}
+
+/** The movements that match, newest first. */
+export async function findMovements(db: ReadDb, userId: string, search: MovementSearch, page: { limit: number; offset: number }): Promise<{ movements: FoundMovement[]; hasMore: boolean }> {
+  const values: unknown[] = [userId];
+  const bind: Bind = (value) => `$${values.push(value)}`;
+  const filters = searchFilters(search, bind);
+  const text = `SELECT o.id,to_char(o.occurred_at AT TIME ZONE 'Europe/Rome','YYYY-MM-DD HH24:MI') AS at,${purposeColumn} AS purpose,o.note,
+            (SELECT p.name FROM planned_expense_payments pp JOIN planned_expense_occurrences oc ON oc.id=pp.occurrence_id
+               JOIN planned_expenses p ON p.id=oc.planned_expense_id WHERE pp.operation_id=o.id) AS "plannedExpense",
+            (SELECT json_agg(json_build_object('bucketName',b.name,'amountCents',e.amount_cents::text,'balanceAfterCents',e.balance_after_cents::text) ORDER BY e.id)
+               FROM operation_entries e JOIN buckets b ON b.id=e.bucket_id WHERE e.operation_id=o.id) AS entries
+     FROM (
+       SELECT o.* FROM operations o
+       WHERE o.user_id=$1 AND EXISTS (SELECT 1 FROM operation_entries e0 WHERE e0.operation_id=o.id)
+         ${filters}
+       ORDER BY o.occurred_at DESC,o.id DESC LIMIT ${bind(page.limit + 1)}::int OFFSET ${bind(page.offset)}::int
+     ) o ORDER BY o.occurred_at DESC,o.id DESC`;
+  const rows = (await db.query<FoundMovement>(text, values)).rows;
+  return { movements: rows.slice(0, page.limit), hasMore: rows.length > page.limit };
+}
+
+/** Totals of every movement that matches, not only of the page shown. */
+export async function movementTotals(db: ReadDb, userId: string, search: MovementSearch): Promise<MovementTotals[]> {
+  const values: unknown[] = [userId];
+  const bind: Bind = (value) => `$${values.push(value)}`;
+  const filters = searchFilters(search, bind);
+  const onlyBucket = search.bucketId ? `AND e.bucket_id=${bind(search.bucketId)}::uuid` : '';
+  const text = `SELECT o.purpose,COUNT(DISTINCT o.id)::int AS count,
+            COALESCE(SUM(e.amount_cents) FILTER (WHERE e.amount_cents>0),0)::text AS "addedCents",
+            COALESCE(-SUM(e.amount_cents) FILTER (WHERE e.amount_cents<0),0)::text AS "removedCents"
+     FROM (
+       SELECT o.id,${purposeColumn} AS purpose FROM operations o
+       WHERE o.user_id=$1
+         ${filters}
+     ) o JOIN operation_entries e ON e.operation_id=o.id ${onlyBucket}
+     GROUP BY o.purpose`;
+  return (await db.query<MovementTotals>(text, values)).rows;
+}
+
+/** Every bucket the history can mention, archived ones included. */
+export async function readBucketNames(db: ReadDb, userId: string): Promise<{ id: string; name: string; archived: boolean }[]> {
+  return (await db.query<{ id: string; name: string; archived: boolean }>(
+    'SELECT id,name,archived_at IS NOT NULL AS archived FROM buckets WHERE user_id=$1 ORDER BY archived_at NULLS FIRST,sort_order,id', [userId],
+  )).rows;
+}

@@ -5,7 +5,7 @@ import type { Config } from '../config.js';
 import { errorClassOf, type Telemetry } from '../observability/telemetry.js';
 
 /** Per i log: l'oggetto non si può usare, perché può contenere il nome di un bucket. */
-export type MailKind = 'invite' | 'password_reset' | 'password_changed' | 'email_changed' | 'stale_reminder' | 'planned_due' | 'balance_reminder';
+export type MailKind = 'invite' | 'password_reset' | 'password_changed' | 'email_changed' | 'stale_reminder' | 'planned_due' | 'balance_reminder' | 'agent_key_created';
 export type MailMessage = {
   kind: MailKind; to: string; subject: string; text: string; html: string;
   /** Chiesta da chi non ha fatto l'accesso: può usare solo metà dei limiti di invio. */

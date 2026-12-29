@@ -37,6 +37,7 @@ describe('personal password changes',()=>{
       'DELETE FROM sessions WHERE user_id=$1 AND NOT (token_hash=ANY($2::text[]))',
       ['00000000-0000-4000-8000-000000000002',[sessionDigest('current-token')]],
     ]);
+    expect(clientQueryMock.mock.calls[3]).toEqual(['DELETE FROM agent_keys WHERE user_id=$1',['00000000-0000-4000-8000-000000000002']]);
     await app.close();
   });
 
