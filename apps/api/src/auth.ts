@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import argon2 from 'argon2';
-import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, RequestPayload } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction, RequestPayload } from 'fastify';
 import { z } from 'zod';
 import { pool } from './db/pool.js';
 import type { Config } from './config.js';
@@ -322,12 +322,27 @@ async function loadSession(request: FastifyRequest): Promise<boolean> {
   return true;
 }
 
-// Every rejection returns the reply: Fastify then waits until the response is
-// written and skips the route handler. Without the return, the handler could
-// still run (and, for example, change a password) while the 401 is being sent.
-export async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  if (!(await loadSession(request))) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
-  return undefined;
+type Check = (request: FastifyRequest, reply: FastifyReply) => Promise<boolean>;
+
+// False, so that a check can end with it: the caller has its answer.
+function reject(reply: FastifyReply, statusCode: number, error: string): false {
+  void reply.code(statusCode).send({ error });
+  return false;
+}
+
+// The request goes on only if `done` is called, and a rejected one never calls
+// it. An async guard that returns the reply is not enough: when the client
+// leaves before the answer, Fastify takes the closed connection for a finished
+// response and runs the route handler (for example, to change a password)
+// without a valid session.
+function guard(check: Check) {
+  return (request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction): void => {
+    check(request, reply).then((passed) => { if (passed) done(); }, done);
+  };
+}
+
+async function checkSession(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  return await loadSession(request) || reject(reply, 401, 'UNAUTHENTICATED');
 }
 
 // Writes per account and minute, whatever the client IP: far above what the
@@ -336,30 +351,34 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
 export const userWriteLimitOptions = { max: 60, windowMs: 60_000 };
 const userWriteLimiter = new UserWriteLimiter(userWriteLimitOptions);
 
-function limitWrites(request: FastifyRequest, reply: FastifyReply): FastifyReply | undefined {
-  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+function checkWrites(request: FastifyRequest, reply: FastifyReply): boolean {
+  if (request.method === 'GET' || request.method === 'HEAD') return true;
   const decision = userWriteLimiter.reserve(request.userId);
-  if (decision.allowed) return undefined;
+  if (decision.allowed) return true;
   reply.header('retry-after', decision.retryAfterSeconds);
-  return reply.code(429).send({ error: 'RATE_LIMITED' });
+  return reject(reply, 429, 'RATE_LIMITED');
 }
 
-export async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  if (!(await loadSession(request))) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
-  if (request.mustChangePassword) return reply.code(403).send({ error: 'PASSWORD_CHANGE_REQUIRED' });
-  return limitWrites(request, reply);
+async function checkUser(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  if (!(await checkSession(request, reply))) return false;
+  if (request.mustChangePassword) return reject(reply, 403, 'PASSWORD_CHANGE_REQUIRED');
+  return checkWrites(request, reply);
 }
 
-// The same guard for routes that accept large bodies: it runs after the rate
+async function checkAdmin(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  if (!(await checkSession(request, reply))) return false;
+  if (request.mustChangePassword) return reject(reply, 403, 'PASSWORD_CHANGE_REQUIRED');
+  if (request.userRole !== 'admin') return reject(reply, 403, 'ADMIN_REQUIRED');
+  return checkWrites(request, reply);
+}
+
+export const authenticate = guard(checkSession);
+export const requireAuth = guard(checkUser);
+export const requireAdmin = guard(checkAdmin);
+
+// `requireAuth` for routes that accept large bodies: it runs after the rate
 // limit but before the body is read, so nobody can make the server buffer
-// megabytes without a session. `done` is not called once a rejection is sent.
+// megabytes without a session.
 export function requireAuthBeforeBody(request: FastifyRequest, reply: FastifyReply, payload: RequestPayload, done: (error?: Error | null, payload?: RequestPayload) => void): void {
-  requireAuth(request, reply).then((rejected) => { if (!rejected) done(null, payload); }, done);
-}
-
-export async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  if (!(await loadSession(request))) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
-  if (request.mustChangePassword) return reply.code(403).send({ error: 'PASSWORD_CHANGE_REQUIRED' });
-  if (request.userRole !== 'admin') return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
-  return limitWrites(request, reply);
+  requireAuth(request, reply, (error) => { if (error) done(error); else done(null, payload); });
 }

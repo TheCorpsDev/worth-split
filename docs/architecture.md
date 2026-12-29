@@ -79,7 +79,7 @@ The API sends e-mail through SMTP (Resend in production) with `nodemailer`; with
 
 ## Request guards and HTTP hardening
 
-Authentication guards run as async `preHandler` hooks and always `return reply` after rejecting a request. Fastify only skips the route handler once `reply.sent` is true, which happens when the response has been written; the asynchronous `onSend` hooks of operation logging delay that write, so a guard that only calls `reply.send()` lets the handler run for an anonymous request. Guards therefore decide on the session they loaded, never on `reply.sent`.
+Authentication guards are `preHandler` hooks with a `done` callback: a request goes on only when the guard calls `done`, and a rejected one never does. An async guard that rejects with `return reply` is not enough. Fastify skips the route handler only once `reply.sent` is true, the asynchronous `onSend` hooks of operation logging delay that moment, and if the client closes the connection meanwhile Fastify stops waiting and runs the handler without a valid session. Guards decide on the session they loaded, never on `reply.sent`; new ones go through `guard()` in `auth.ts`. `guards.test.ts` covers every rejection, with and without a client that leaves early.
 
 SQL is always parameterised. Inputs are bounded before they reach PostgreSQL (amounts to 15 digits, years 1900–2199, array and text lengths), and SQLSTATE class 22 data exceptions map to `400 INVALID_INPUT`. The web container sets a strict same-origin Content-Security-Policy and the other security headers on every response, recovers the client IP from private proxies only, and applies `limit_req`/`limit_conn` before traffic reaches the API.
 
