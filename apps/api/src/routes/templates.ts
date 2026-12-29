@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth.js';
 import { pool } from '../db/pool.js';
 import { positiveCentsSchema } from '../http/validation.js';
+import { readTemplates } from '../services/reads/templates.js';
 
 const itemSchema = z.object({
   bucketId: z.string().uuid(),
@@ -25,16 +26,7 @@ const inputSchema = z.object({
 });
 
 export function registerTemplateRoutes(app: FastifyInstance): void {
-  app.get('/api/templates', { preHandler: requireAuth }, async (request) => {
-    const result = await pool.query(
-      `SELECT t.id,t.name,t.allocation_mode AS "mode",t.created_at AS "createdAt", COALESCE(json_agg(json_build_object(
-        'bucketId',i.bucket_id,'bucketName',b.name,'amountCents',i.amount_cents::text,'percentageBasisPoints',i.percentage_basis_points,'receivesRemainder',i.receives_remainder,'sortOrder',i.sort_order
-      ) ORDER BY i.sort_order) FILTER (WHERE i.id IS NOT NULL),'[]') AS items
-      FROM templates t LEFT JOIN template_items i ON i.template_id=t.id LEFT JOIN buckets b ON b.id=i.bucket_id
-      WHERE t.user_id=$1 GROUP BY t.id ORDER BY t.created_at`, [request.userId],
-    );
-    return { templates: result.rows };
-  });
+  app.get('/api/templates', { preHandler: requireAuth }, async (request) => ({ templates: await readTemplates(pool, request.userId) }));
   app.post('/api/templates', { preHandler: requireAuth }, async (request, reply) => {
     const input = inputSchema.parse(request.body);
     const client = await pool.connect();
