@@ -90,6 +90,14 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - **Notifiche via email** da accendere o spegnere una per una: nessun aggiornamento da 7 giorni, spese previste in scadenza, bucket da aggiornare. Non contengono mai importi.
 - Un **calendario di aggiornamento** per ogni bucket, da ogni mese a una volta all’anno, con il promemoria anche nell’app.
 
+### Assistenti AI
+
+- Colleghi un assistente come **Claude** e chiedi a parole tue: «Quanto mi resta questo mese?», «Posso permettermi un portatile da 1.200 €?», «Sono in tempo per il Giappone?».
+- **Sola lettura**: legge e simula, non può mai spostare denaro né modificare nulla. I conti li fa il server, con le stesse regole delle schermate.
+- **Spento finché non crei una chiave** nelle Impostazioni, con la tua password. Ogni chiave si vede una volta sola, può avere una scadenza e si revoca con un tocco. Cambiando la password vengono revocate tutte.
+- Quello che l’assistente legge arriva a chi lo fornisce: importi, date, nomi, note dei movimenti e quote dei titoli. La tua email, i riferimenti dei conti e le descrizioni di bucket e spese mai.
+- Funziona con i programmi che supportano i server MCP remoti e possono inviare una chiave; per Claude Code il comando è pronto da copiare.
+
 ### Impostazioni
 
 - Profilo con **foto**, nome e cambio password.
@@ -103,7 +111,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - Più account con patrimoni completamente separati e nessuna registrazione pubblica.
 - L’amministratore crea gli account con nome e ruolo, mandando un **invito via email** (l’utente sceglie la password da un link valido 7 giorni) oppure consegnando una password temporanea generata.
 - Modifica dei dati, cambio di ruolo, reinvio dell’invito o del link per la password, disattivazione ed eliminazione degli utenti. L’amministratore non vede mai i dati finanziari degli altri.
-- Password dimenticata: un link monouso via email, valido un’ora. Un avviso via email segnala ogni cambio o reimpostazione della password.
+- Password dimenticata: un link monouso via email, valido un’ora. Un avviso via email segnala ogni cambio o reimpostazione della password e ogni nuova chiave per un assistente AI.
 - **PIN** facoltativo di sei cifre, uguale su tutti i tuoi dispositivi: copre l’app se qualcun altro prende in mano un telefono o un computer sbloccato. Non sostituisce la password.
 - Password e PIN protetti con Argon2id, sessioni in cookie HttpOnly e link salvati solo come impronta SHA-256.
 
@@ -158,7 +166,7 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 - **Storico affidabile.** Ogni correzione diventa un nuovo movimento: la storia non viene riscritta.
 - **Operazioni atomiche.** Trasferimenti, distribuzioni e ribilanciamenti si completano per intero oppure non avvengono; il server ricalcola tutto senza fidarsi delle anteprime.
 - **Mobile prima di tutto.** Tastierino per gli importi, controlli touch ampi, aree sicure di iPhone e finestre pensate per la tastiera virtuale.
-- **Autonomia.** Nessun tracker, font remoto, pubblicità o servizio esterno necessario al funzionamento. I prezzi automatici sono facoltativi: verso l’esterno va solo il codice del titolo, mai quote o importi.
+- **Autonomia.** Nessun tracker, font remoto, pubblicità o servizio esterno necessario al funzionamento. I prezzi automatici sono facoltativi: verso l’esterno va solo il codice del titolo, mai quote o importi. Anche gli assistenti AI sono facoltativi: i tuoi dati arrivano a uno di loro solo se lo colleghi tu con una chiave.
 
 ## Tecnologie
 

@@ -90,6 +90,14 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - **E-mail notifications** you turn on or off one by one: no updates for 7 days, planned expenses about to fall due, buckets to update. They never contain amounts.
 - An **update schedule** for each bucket, from every month to once a year, with a reminder in the app as well.
 
+### AI assistants
+
+- Connect an assistant such as **Claude** and ask in plain words: “How much is left this month?”, “Can I afford a €1,200 laptop?”, “Am I on track for Japan?”.
+- **Read-only**: it reads and simulates, and it can never move money or change anything. The figures are worked out by the server, the same way as on the screens.
+- **Off until you create a key** in Settings, with your password. Each key is shown once, can expire and is revoked in one tap. Changing the password revokes them all.
+- What the assistant reads reaches its provider: amounts, dates, names, operation notes and the shares you hold. Your e-mail address, account references and the descriptions of buckets and expenses never do.
+- It works with programs that support remote MCP servers and can send a key; for Claude Code the command is ready to copy.
+
 ### Settings
 
 - Profile with **photo**, name and password change.
@@ -103,7 +111,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - Multiple accounts with fully separate finances and no public sign-up.
 - The administrator creates accounts with name and role, either with an **e-mail invitation** (the user picks a password through a link valid for 7 days) or with a generated temporary password.
 - Editing user data, changing roles, resending the invitation or a password link, disabling and deleting users. The administrator never sees other users' financial data.
-- Forgotten password: a single-use e-mail link valid for one hour. An e-mail notice reports every password change or reset.
+- Forgotten password: a single-use e-mail link valid for one hour. An e-mail notice reports every password change or reset, and every new key for an AI assistant.
 - Optional six-digit **PIN**, the same on all your devices: it covers the app when someone else picks up an unlocked phone or computer. It does not replace the password.
 - Passwords and PINs hashed with Argon2id, sessions in HttpOnly cookies and links stored only as SHA-256 digests.
 
@@ -158,7 +166,7 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 - **A history you can trust.** Every correction becomes a new operation: history is never rewritten.
 - **Atomic operations.** Transfers, distributions and rebalances either complete in full or do not happen; the server recomputes everything and never trusts client previews.
 - **Mobile first.** A keypad for amounts, large touch targets, iPhone safe areas and dialogs designed around the on-screen keyboard.
-- **Self-contained.** No trackers, remote fonts, ads or external services needed to run it. Automatic prices are optional: only the code of the security is sent out, never shares or amounts.
+- **Self-contained.** No trackers, remote fonts, ads or external services needed to run it. Automatic prices are optional: only the code of the security is sent out, never shares or amounts. AI assistants are optional too: your data reaches one only if you connect it with a key.
 
 ## Tech stack
 

@@ -98,6 +98,7 @@ export function PasswordPage(){
 }
 
 function PasswordForm({embedded=false}:{embedded?:boolean}){
+  const qc=useQueryClient();
   const [current,setCurrent]=useState('');
   const [next,setNext]=useState('');
   const [confirmation,setConfirmation]=useState('');
@@ -119,6 +120,8 @@ function PasswordForm({embedded=false}:{embedded?:boolean}){
       await api('/profile/password',{method:'POST',body:JSON.stringify({currentPassword:current,newPassword:next})});
       setCurrent('');setNext('');setConfirmation('');
       setMessage(t.passwordUpdated);
+      // The server has just revoked them.
+      void qc.invalidateQueries({queryKey:['agent-keys']});
     }catch(caught){
       if(caught instanceof ApiError&&caught.code==='CURRENT_PASSWORD_INVALID')setError(t.wrongCurrent);
       else if(caught instanceof ApiError&&caught.code==='PASSWORD_UNCHANGED')setError(t.sameAsCurrent);

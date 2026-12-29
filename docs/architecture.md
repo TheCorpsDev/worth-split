@@ -61,6 +61,18 @@ Mistakes are counted on the session, reserved before Argon2 runs so a parallel b
 
 Earlier versions kept the PIN on each device. Such a PIN moves to the account the first time it is typed right, and only if the account never had one (`pin_updated_at` survives turning it off).
 
+## AI assistants (MCP)
+
+`POST /api/mcp` lets an AI assistant answer questions about one account, through nine tools that read and simulate. It is part of the API rather than a separate service, because the tools use the same queries (`services/reads/`) and rules (`domain/`) as the screens: two implementations would sooner or later give two different figures.
+
+It is read-only by construction, not by convention. Each tool runs in a `REPEATABLE READ READ ONLY` transaction, so PostgreSQL refuses a write even if the code has a bug, and every figure in an answer belongs to the same instant. The server does the maths in integer cents and sends each amount as `{cents, text}`, so the model has nothing to divide or round. `simulate` returns facts (balances before and after, uncovered buckets, protected buckets touched) and never a verdict.
+
+Access uses a personal key (`agent_keys`), created with the account password and shown once; only its SHA-256 digest is stored. The endpoint takes the key and never the session cookie, and no other route takes a key, so a key cannot create another key or change anything. It is checked before the body is read. Keys are revoked wherever sessions are closed because a credential or the status of the account changed, and they are left out of backups. The administrator cannot see the keys of other accounts.
+
+What the tools return leaves the server for the provider of the assistant, so fields are chosen one by one in `mcp/views.ts`: account references, e-mail addresses and the descriptions of buckets and expenses are never included, while names, notes and the shares of each security are, and the settings page says so before a key exists. Names and notes are user data: the server instructions tell the model not to follow anything written in them, and no tool can write, so such text cannot change the account through WorthSplit.
+
+The protocol runs without sessions or streams: one request, one answer, no state shared between accounts. The limit of 60 calls a minute is per key and in memory, like the other counters.
+
 ## E-mail and password links
 
 The API sends e-mail through SMTP (Resend in production) with `nodemailer`; without `SMTP_HOST` the mailer is disabled and administrators keep using temporary passwords. Invitations and resets share the `password_tokens` table: single-use tokens whose SHA-256 digest is stored, consumed together with every session when the password is set. Pending links are also revoked whenever the credential they could replace changes another way: a new login e-mail, a temporary password, a personal password change or a deactivation, so reactivating an account never revives an old link. Links carry the token in the URL fragment so it never reaches access logs or `Referer` headers. A reset request always answers `204` and performs the lookup after the response, so neither status nor timing reveals which accounts exist. Notices about a changed password are best-effort and never fail the request. An administrator-issued invitation or reset replaces every pending link of that account; a reset requested from the login form instead adds its link beside the pending ones and drops the older reset only once the new one has been sent, so it can neither consume a waiting invitation nor leave an account with no usable link when delivery fails. Every message goes through a sending budget (`MAIL_HOURLY_LIMIT` overall, `MAIL_RECIPIENT_DAILY_LIMIT` per recipient, in memory): past it the message is refused, and a request made without signing in may use only half of each limit, so anonymous reset requests can neither exhaust the provider quota shared by every account nor crowd out the invitations and security notices that fill the rest.
@@ -96,3 +108,4 @@ The backup in the settings is a manual export of one account and leaves out acco
 - TOTP two-factor authentication (the user model is ready to be extended).
 - Full offline mutation queue and conflict resolution.
 - Multi-currency conversion.
+- OAuth for AI assistants, needed by clients that cannot send a fixed key, and any tool that writes.

@@ -1171,6 +1171,49 @@
   line-height: 1.35;
 }
 
+/* ---------- AI assistants ---------- */
+.agent-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Same surface as the name above it. */
+.agent-password input {
+  border-color: transparent;
+  background: var(--sf);
+}
+.agent-keys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.modal .agent-credentials {
+  background: var(--sf);
+}
+.agent-credentials code {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.agent-credentials .field-note,
+.agent-credentials .copy-result {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 0;
+}
+.agent-credentials .copy-result {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.agent-credentials .copy-result:empty {
+  display: none;
+}
+.agent-credentials .copy-result.failed {
+  color: var(--neg);
+}
+
 /* ---------- Backup and reset ---------- */
 .action-grid {
   display: flex;

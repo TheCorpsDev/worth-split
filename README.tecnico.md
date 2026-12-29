@@ -168,6 +168,8 @@ Per gli aggiornamenti manuali, applica prima le migrazioni e poi riavvia l’API
 
 Lo stack non include un backup automatico del database: predisponilo sul server, con una copia cifrata anche fuori da esso, e prova periodicamente il ripristino. Il backup nelle Impostazioni non lo sostituisce, perché è manuale, riguarda un solo account e non contiene credenziali.
 
+Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/publish-images.yml`). Ogni lunedì `.github/workflows/scan-images.yml` le controlla con Trivy e fallisce se una falla grave ha già una correzione. Le decisioni architetturali sono in [docs/architecture.md](docs/architecture.md).
+
 ### Log delle operazioni (Elasticsearch)
 
 L’API deposita prima gli eventi sanitizzati nell’outbox PostgreSQL e li invia a Elasticsearch in batch. Un’indisponibilità del motore di ricerca non blocca né modifica una richiesta finanziaria: gli eventi restano in coda e vengono ritentati con backoff.
@@ -200,7 +202,15 @@ Per i bucket con il valore automatico l’API scarica i prezzi da due fonti pubb
 
 Non sono servizi ufficiali e possono smettere di rispondere: in quel caso resta l’ultimo valore conosciuto e il resto dell’app funziona come sempre.
 
-Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/publish-images.yml`). Ogni lunedì `.github/workflows/scan-images.yml` le controlla con Trivy e fallisce se una falla grave ha già una correzione. Le decisioni architetturali sono in [docs/architecture.md](docs/architecture.md).
+### Assistenti AI (MCP)
+
+L’API espone un server MCP in sola lettura su `POST /api/mcp`, con 9 strumenti. Non c’è niente da configurare: il percorso passa già da `/api/` e risponde `401` finché un utente non crea una chiave in Impostazioni → Assistenti AI. Per collegare Claude Code (la schermata prepara il comando con la chiave):
+
+```bash
+claude mcp add --transport http --scope user worth-split https://worth.example.com/api/mcp --header "Authorization: Bearer wsp_…"
+```
+
+Altri programmi funzionano se supportano i server MCP remoti (Streamable HTTP) e possono inviare l’intestazione `Authorization`. L’accesso con OAuth non c’è. Per spegnere tutto subito, per tutti gli account, basta svuotare la tabella delle chiavi: `DELETE FROM agent_keys;`.
 
 ## Sicurezza
 
@@ -215,6 +225,7 @@ Le immagini di produzione sono pubblicate da GitHub Actions (`.github/workflows/
 - L’IP del client è ricavato solo attraverso i proxy fidati (`TRUST_PROXY`): un header `X-Forwarded-For` inviato dal client non permette di cambiare IP ad ogni richiesta.
 - In produzione usa sempre HTTPS e `COOKIE_SECURE=true`.
 - Inviti e reimpostazione password usano link monouso inviati via email: nel database c’è solo l’hash SHA-256 del token, ogni utente ha al massimo un link valido (7 giorni per l’invito, 1 ora per il reset) e usarlo chiude tutte le sessioni. Il token viaggia nel frammento dell’URL (`#token=…`), quindi non arriva mai ai log di Nginx né nell’header `Referer`. La richiesta di reset risponde sempre `204` e lavora dopo la risposta, così né lo stato né i tempi rivelano quali email esistono; al massimo un link al minuto per account. Nginx applica a `/api/auth/password-reset*` lo stesso limite del login.
+- Le chiavi degli assistenti AI si creano solo con la password (5 tentativi al minuto), al massimo 10 per account; nel database c’è solo l’hash SHA-256. `/api/mcp` accetta solo la chiave, mai il cookie, e nessun’altra rotta accetta la chiave. Ogni strumento gira in una transazione PostgreSQL `READ ONLY`, con 60 richieste al minuto per chiave. Cambio o reimpostazione della password, e ogni modifica dell’amministratore a email, password o stato, revocano tutte le chiavi dell’account.
 - Nginx invia Content-Security-Policy restrittiva (solo risorse same-origin, nessuno script inline, `frame-ancestors 'none'`), HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy` e `Permissions-Policy` su pagine, asset e API, e nasconde la versione del server. Le risposte API sono `Cache-Control: no-store`.
 - PWA cache-only per la shell statica; le API restano `NetworkOnly`, quindi non esistono mutazioni finanziarie offline.
 - I log operativi non contengono payload o risposte: non sono registrati importi, titoli, nomi, note, backup, e-mail, password, cookie né token. Vale anche per lavori, email, prezzi ed errori dell’interfaccia: un valore di testo che non sembra un codice viene scartato prima di essere scritto. L’accesso a Grafana resta riservato agli amministratori dell’infrastruttura.

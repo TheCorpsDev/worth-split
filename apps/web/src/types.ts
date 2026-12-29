@@ -17,6 +17,8 @@ export type Holding = { id:string; isin:string; name:string; quantity:string; co
 /** One line of the history of the securities; the lines of a purchase share createdAt. */
 export type HoldingMovement = { id:string; kind:'added'|'purchase'|'cashback'|'edited'|'removed'; isin:string; name:string; quantity:string; amountCents:string; priceEur:string|null; createdAt:string };
 export type NotificationSettings = { emailAvailable:boolean; staleReminder:boolean; plannedDue:boolean; balanceReminder:boolean };
+/** A key of an AI assistant, as listed: the key itself is shown only when it is created. */
+export type AgentKey = { id:string; name:string; lastFour:string; createdAt:string; expiresAt:string|null; lastUsedAt:string|null };
 export type Dashboard = { totalCents:string; monthlyChangeCents:string; buckets:Bucket[] };
 export type OperationEntry = { bucketId:string; bucketName:string; bucketIcon:string; bucketType:Bucket['type']; amountCents:string; balanceAfterCents:string };
 export type Operation = { id:string; kind:'adjustment'|'transfer'|'distribution'|'rebalance'; note:string|null; occurredAt:string; entries:OperationEntry[] };
