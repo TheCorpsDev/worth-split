@@ -92,6 +92,8 @@ const bucketSchema=z.object({
   monthlyTargetCents:cents.nullable(),
   sortOrder:z.number().int(),
   includeInTotal:z.boolean(),
+  // I backup di prima della scelta per Andamento non hanno questo campo.
+  inTrends:z.boolean().default(true),
   // Backups created before bucket logos and institutions have none of these fields.
   logo:logoSchema.nullable().default(null),
   logoBackground:z.enum(LOGO_BACKGROUNDS).default('auto'),

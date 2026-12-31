@@ -133,7 +133,7 @@ describe('a monthly saving towards a goal', () => {
 });
 
 it('measures the pace on complete months only', () => {
-  const month = (name: string, balanceCents?: string) => ({ month: name, totalCents: '0', buckets: balanceCents === undefined ? [] : [{ id: 'g', name: 'g', type: 'goal' as const, color: '', includeInTotal: true, institution: null, archived: false, balanceCents }] });
+  const month = (name: string, balanceCents?: string) => ({ month: name, totalCents: '0', buckets: balanceCents === undefined ? [] : [{ id: 'g', name: 'g', type: 'goal' as const, color: '', includeInTotal: true, inTrends: true, institution: null, archived: false, balanceCents }] });
   const year = [month('2026-08', '1000'), month('2026-09', '2000'), month('2026-10', '2500'), month('2026-11', '4001'), month('2026-12', '99999')];
   expect(recentPace(year, 'g', '2026-12')).toEqual({ months: 3, perMonth: 1000n });
   // Born in October with 2500 in it: two complete months, starting from nothing.

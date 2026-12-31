@@ -37,14 +37,14 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
   const backup = (operations = 1) => {
     const bucket = (legacyId: string, name: string) => ({
       legacyId, name, description: null, logoBackground: 'auto', withdrawalProtected: false, valueTracking: null, goalTargetCents: null, goalDate: null, type: 'spending', balanceCents: '5000', currency: 'EUR', icon: 'wallet',
-      color: '#8B5CF6', monthlyTargetCents: null, sortOrder: 0, includeInTotal: true, archivedAt: null, createdAt: timestamp, updatedAt: timestamp,
+      color: '#8B5CF6', monthlyTargetCents: null, sortOrder: 0, includeInTotal: true, inTrends: true, archivedAt: null, createdAt: timestamp, updatedAt: timestamp,
     });
     const [first, second, operation, expense, occurrence] = Array.from({ length: 5 }, () => randomUUID());
     return {
       format: 'worth-split-backup', exportedAt: timestamp,
       buckets: [{ ...bucket(first!, 'Spese'), type: 'goal', goalTargetCents: '300000', goalDate: '2027-09-30', logo: { mime: 'image/png', data: tinyPng.toString('base64') }, logoBackground: 'black', withdrawalProtected: true, valueTracking: 'automatic',
         institution: 'Poste Italiane', productType: 'postal_savings', accountReference: '…1234',
-        updateReminder: { everyMonths: 3, startOn: '2026-01-31' }, balanceConfirmedAt: timestamp }, { ...bucket(second!, 'Risparmi'), type: 'pension', productType: 'pension_fund', archivedAt: timestamp }],
+        updateReminder: { everyMonths: 3, startOn: '2026-01-31' }, balanceConfirmedAt: timestamp }, { ...bucket(second!, 'Risparmi'), type: 'pension', productType: 'pension_fund', inTrends: false, archivedAt: timestamp }],
       operations: Array.from({ length: operations }, (_, index) => ({
         legacyId: index === 0 ? operation : randomUUID(), kind: 'distribution', note: index === 0 ? 'Stipendio' : null,
         idempotencyKey: null, occurredAt: timestamp, createdAt: timestamp,
@@ -770,7 +770,7 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
        )
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
-                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'institution', b.institution, 'archived', b.archived_at IS NOT NULL,
+                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'inTrends', b.in_trends, 'institution', b.institution, 'archived', b.archived_at IS NOT NULL,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                   WHERE e.bucket_id=b.id AND o.user_id=$1 AND o.occurred_at >= months.month_start + interval '1 month'

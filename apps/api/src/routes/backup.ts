@@ -40,7 +40,7 @@ async function readSnapshot(client:PoolClient,userId:string){
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const buckets=await client.query(
       `SELECT id AS "legacyId",name,description,type,balance_cents::text AS "balanceCents",currency,icon,color,
-              monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",
+              monthly_target_cents::text AS "monthlyTargetCents",sort_order AS "sortOrder",include_in_total AS "includeInTotal",in_trends AS "inTrends",
               institution,product_type AS "productType",account_reference AS "accountReference",logo_background AS "logoBackground",withdrawal_protected AS "withdrawalProtected",value_tracking AS "valueTracking",
               CASE WHEN update_reminder_months IS NULL THEN NULL
                 ELSE json_build_object('everyMonths',update_reminder_months,'startOn',to_char(update_reminder_start_on,'YYYY-MM-DD')) END AS "updateReminder",
@@ -251,13 +251,13 @@ export function registerBackupRoutes(app:FastifyInstance):void{
           const userId=request.userId;
 
           await insertRows(client,`INSERT INTO buckets(id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-               sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
+               sort_order,include_in_total,in_trends,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at)
              SELECT id,user_id,name,description,type,balance_cents,currency,icon,color,monthly_target_cents,
-               sort_order,include_in_total,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
+               sort_order,include_in_total,in_trends,logo,logo_mime,logo_updated_at,institution,product_type,account_reference,logo_background,withdrawal_protected,value_tracking,goal_target_cents,goal_date,update_reminder_months,update_reminder_start_on,balance_confirmed_at,archived_at,created_at,updated_at
              FROM jsonb_populate_recordset(NULL::buckets,$1::jsonb)`,
             backup.buckets.map(bucket=>({id:bucketIds.get(bucket.legacyId),user_id:userId,name:bucket.name,description:bucket.description,
               type:bucket.type,balance_cents:bucket.balanceCents,currency:bucket.currency,icon:bucket.icon,color:bucket.color,
-              monthly_target_cents:bucket.monthlyTargetCents,sort_order:bucket.sortOrder,include_in_total:bucket.includeInTotal,
+              monthly_target_cents:bucket.monthlyTargetCents,sort_order:bucket.sortOrder,include_in_total:bucket.includeInTotal,in_trends:bucket.inTrends,
               // bytea travels as hex text inside the JSON recordset.
               logo:bucket.logo?`\\x${Buffer.from(bucket.logo.data,'base64').toString('hex')}`:null,
               logo_mime:bucket.logo?.mime??null,logo_updated_at:bucket.logo?new Date().toISOString():null,

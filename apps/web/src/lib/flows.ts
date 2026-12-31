@@ -3,22 +3,22 @@ import { labels } from '../i18n/labels';
 import type { Bucket,FlowChoice,FlowMovement,FlowSide,MonthlyFlow } from '../types';
 
 export type Uncounted={count:number;cents:bigint};
-export type FlowTotals={income:bigint;expense:bigint;/** Messi da parte: entrate meno uscite. */saved:bigint;/** La parte finita nei bucket esclusi dal totale. */outside:bigint;uncounted:Record<FlowSide,Uncounted>};
+export type FlowTotals={income:bigint;expense:bigint;/** Messi da parte: entrate meno uscite, più ciò che è passato dai bucket non mostrati. */saved:bigint;/** Arrivati dai bucket non mostrati; negativo se ci sono andati. */moved:bigint;uncounted:Record<FlowSide,Uncounted>};
 
 /** Entrate e uscite di uno o più mesi insieme. Un mese senza movimenti non c'è. */
 export function sumFlows(months:(MonthlyFlow|undefined)[]):FlowTotals{
-  const total:FlowTotals={income:0n,expense:0n,saved:0n,outside:0n,uncounted:{income:{count:0,cents:0n},expense:{count:0,cents:0n}}};
+  const total:FlowTotals={income:0n,expense:0n,saved:0n,moved:0n,uncounted:{income:{count:0,cents:0n},expense:{count:0,cents:0n}}};
   for(const month of months){
     if(!month)continue;
     total.income+=BigInt(month.incomeCents);
     total.expense+=BigInt(month.expenseCents);
-    total.outside+=BigInt(month.outsideTotalCents);
+    total.moved+=BigInt(month.movedCents);
     for(const [side,flow] of [['income',month.uncountedIn],['expense',month.uncountedOut]] as const){
       total.uncounted[side].count+=flow.count;
       total.uncounted[side].cents+=BigInt(flow.cents);
     }
   }
-  total.saved=total.income-total.expense;
+  total.saved=total.income-total.expense+total.moved;
   return total;
 }
 

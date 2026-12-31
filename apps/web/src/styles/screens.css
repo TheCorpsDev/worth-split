@@ -1493,7 +1493,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 8px;
+  gap: 4px 8px;
   min-height: 44px;
 }
 .trend-figure-info {
@@ -1518,7 +1518,8 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.tick-toggle i {
+.tick-toggle i,
+.bucket-tick .tick {
   display: grid;
   place-items: center;
   width: 18px;
@@ -1528,7 +1529,8 @@
   border-radius: 6px;
   color: transparent;
 }
-.tick-toggle svg {
+.tick-toggle svg,
+.bucket-tick svg {
   width: 12px;
   height: 12px;
   stroke-width: 4;
@@ -1536,14 +1538,43 @@
 .tick-toggle[aria-pressed="true"] {
   color: var(--ink);
 }
-.tick-toggle[aria-pressed="true"] i {
+.tick-toggle[aria-pressed="true"] i,
+.bucket-tick[aria-pressed="true"] .tick {
   border-color: var(--ac);
   background: var(--ac);
   color: var(--aci);
 }
+.trend-buckets {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: var(--sf2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Si preme bene anche col dito senza alzare la riga. */
+.trend-buckets::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+.trend-buckets svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.trend-sum .mono {
+  flex: none;
+}
 .trend-note {
   min-height: 18px;
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--mu);
   font-size: 13px;
 }
@@ -1560,11 +1591,6 @@
   gap: 12px;
   padding: 8px 0;
   font-weight: 700;
-}
-.trend-sum p {
-  margin: 0;
-  color: var(--mu);
-  font-size: 13px;
 }
 .trend-box .cap {
   display: flex;

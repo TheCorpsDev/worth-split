@@ -1,6 +1,6 @@
 import { useMemo,useState } from 'react';
 import { keepPreviousData,useQuery } from '@tanstack/react-query';
-import { ChartNoAxesCombined,Check,ChevronLeft,ChevronRight,Info,X } from 'lucide-react';
+import { ChartNoAxesCombined,ChevronLeft,ChevronRight,Info,X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { formatEuro,formatPercent } from '../lib/money';
@@ -11,9 +11,10 @@ import { composition,groupings,institutionColors } from '../lib/composition';
 import { averageOf,sumFlows,type FlowTotals } from '../lib/flows';
 import { useFlowCounting } from '../lib/useFlowCounting';
 import { useTrends,useTrendsView,type Measure,type Range } from '../lib/useTrends';
-import type { FlowMovement,FlowSide,TrendBucket,TrendMonth } from '../types';
+import type { FlowMovement,FlowSide,TrendMonth } from '../types';
 import { FlowRow } from '../components/FlowRow';
 import { Money } from '../components/Money';
+import { HiddenBuckets,TrendBuckets } from '../components/TrendBuckets';
 import { TrendChart,type ChartMonth } from '../components/TrendChart';
 import { common } from '../i18n/common';
 import { flows as f } from '../i18n/flows';
@@ -32,7 +33,8 @@ const signedPercent=(value:number)=>`${value>=0?'+':'−'}${formatPercent(Math.a
 function growth(before:bigint,now:bigint){
   return before>0n?signedPercent(Number((now-before)*1000n/before)/10):null;
 }
-const totalOf=(month:TrendMonth|undefined,counts:(bucket:TrendBucket)=>boolean)=>(month?.buckets??[]).reduce((sum,bucket)=>counts(bucket)?sum+BigInt(bucket.balanceCents):sum,0n);
+/** Il patrimonio di un mese, nei bucket mostrati. */
+const totalOf=(month:TrendMonth|undefined)=>(month?.buckets??[]).reduce((sum,bucket)=>bucket.inTrends?sum+BigInt(bucket.balanceCents):sum,0n);
 
 type View=ReturnType<typeof useTrendsView>;
 type Data=ReturnType<typeof useTrends>;
@@ -84,17 +86,13 @@ function Boxes({items}:{items:Box[]}){
 function Worth({view,data}:{view:View;data:Data}){
   const {hidden}=useAmountPrivacy();
   const {months,start,last,selected}=data;
-  const {withExcluded}=view;
-  const counts=(bucket:TrendBucket)=>withExcluded||bucket.includeInTotal;
   const active=selected??last;
-  const at=(index:number)=>index<0?0n:totalOf(months[index],counts);
+  const at=(index:number)=>totalOf(months[index]);
   const now=at(active);
   // Da dove parte il periodo: la fine del mese prima, o zero se lo storico comincia al suo interno.
   const beforePeriod=at(start-1);
   const beforeMonth=at(active-1);
-  const excludedCents=totalOf(months[active],bucket=>!bucket.includeInTotal);
-  const hasExcluded=months.some(month=>month.buckets.some(bucket=>!bucket.includeInTotal));
-  const chart:ChartMonth[]=months.slice(start).map(month=>({month:month.month,value:totalOf(month,counts)}));
+  const chart:ChartMonth[]=months.slice(start).map(month=>({month:month.month,value:totalOf(month)}));
   const previous=months[active-1];
   const signed=(value:bigint)=>formatEuro(value,hidden,{sign:true});
   return <div className="trends-body">
@@ -102,9 +100,9 @@ function Worth({view,data}:{view:View;data:Data}){
       <section className="tile" aria-label={t.worthNow}>
         <FigureHead view={view} data={data} title={t.worthNow}/>
         <div className="trend-figure-row"><Money className={`mono trend-total${sizeOf(formatEuro(now))}`} cents={now} hidden={hidden}/>
-          {hasExcluded&&<button type="button" className="tick-toggle" aria-pressed={withExcluded} onClick={()=>view.setWithExcluded(!withExcluded)}><i><Check aria-hidden="true"/></i>{t.withExcluded}</button>}
+          <TrendBuckets buckets={data.buckets}/>
         </div>
-        {hasExcluded&&<p className="trend-note">{excludedCents>0n&&(withExcluded?t.ofWhichExcluded:t.withoutExcluded)(formatEuro(excludedCents,hidden))}</p>}
+        <HiddenBuckets buckets={data.buckets}/>
         <TrendChart key={chart.length} kind="line" months={chart} selected={selected===null?null:months[selected]!.month} onSelect={view.setMonth} hidden={hidden} format={value=>formatEuro(value,hidden)}/>
       </section>
       <Boxes items={[
@@ -118,7 +116,7 @@ function Worth({view,data}:{view:View;data:Data}){
 
 function Composition({view,data}:{view:View;data:Data}){
   const {hidden}=useAmountPrivacy();
-  const {grouping,withExcluded}=view;
+  const {grouping}=view;
   const {months,selected,from,to}=data;
   // Gli istituti di tutti i mesi, bucket eliminati compresi, così un colore non cambia con il mese mostrato.
   const colors=useMemo(()=>institutionColors(months.flatMap(month=>month.buckets)),[months]);
@@ -127,13 +125,13 @@ function Composition({view,data}:{view:View;data:Data}){
   // Un bucket svuotato ed eliminato nel frattempo non c'è più, ma i suoi soldi hanno lasciato il totale: resta a zero.
   const here=new Set(end.buckets.map(bucket=>bucket.id));
   const gone=(before?.buckets??[]).filter(bucket=>!here.has(bucket.id)).map(bucket=>({...bucket,archived:true,balanceCents:'0'}));
-  const all=[...end.buckets,...gone];
-  const shown:TrendMonth={...end,buckets:withExcluded?all.map(bucket=>({...bucket,includeInTotal:true})):all};
-  const inTotal=new Set(composition({...end,buckets:all},undefined,grouping,colors).map(item=>item.key));
+  const all=[...end.buckets,...gone].filter(bucket=>bucket.inTrends);
+  // Qui conta la scelta di Andamento, non quella del totale della Home.
+  const shown:TrendMonth={...end,buckets:all.map(bucket=>({...bucket,includeInTotal:true}))};
   const deleted=new Set(all.filter(bucket=>bucket.archived).map(bucket=>bucket.id));
   // Mai in memoria: contiene nomi di gruppi, che seguono la lingua.
   const parts=composition(shown,before,grouping,colors)
-    .map(({delta,...item})=>({...item,change:delta??item.balance,tag:!inTotal.has(item.key)?t.excluded:deleted.has(item.key)?t.deleted:null}))
+    .map(({delta,...item})=>({...item,change:delta??item.balance,tag:deleted.has(item.key)?t.deleted:null}))
     .filter(item=>item.balance!==0n||item.change!==0n);
   return <section className="tile" aria-label={t.composition}>
     <div className="cap trend-title">{selected===null?t.breakdownPeriod:t.breakdownMonth}</div>
@@ -158,6 +156,7 @@ function Flow({view,data,measure}:{view:View;data:Data;measure:FlowMeasure}){
   const {months,flows,start,selected,from,to}=data;
   const flowAt=(index:number)=>sumFlows([flows.get(months[index]?.month??'')]);
   const visible=months.slice(start);
+  const unseen=data.buckets.filter(bucket=>!bucket.inTrends);
   const period=sumFlows(visible.map(month=>flows.get(month.month)));
   const totals=selected===null?period:flowAt(selected);
   const shown=shownFlow(measure,totals);
@@ -182,11 +181,13 @@ function Flow({view,data,measure}:{view:View;data:Data;measure:FlowMeasure}){
         <FigureHead view={view} data={data} title={title}/>
         <div className="trend-figure-row"><span className="trend-figure-info"><Money className={`mono trend-total ${flowTone(measure,shown)}${sizeOf(signed(shown))}`} cents={shown} hidden={hidden} sign/>
           {measure==='saved'&&<button type="button" className={`round${open?'':' mu'}`} aria-expanded={open} aria-label={t.howItAddsUp} onClick={()=>setOpen(value=>!value)}><Info aria-hidden="true"/></button>}</span>
+          <TrendBuckets buckets={data.buckets}/>
         </div>
+        <HiddenBuckets buckets={data.buckets}/>
         {measure==='saved'&&open&&<div className="trend-sum">
           <div><span>{t.measures.income}</span><span className="mono pos">{signed(totals.income)}</span></div>
           <div><span>{t.measures.expense}</span><span className="mono neg">{signed(-totals.expense)}</span></div>
-          {totals.outside>0n&&<p>{t.wentToExcluded(formatEuro(totals.outside,hidden))}</p>}
+          {totals.moved!==0n&&<div><span>{(totals.moved<0n?t.movedOut:t.movedIn)(unseen.length,unseen[0]?.name??'')}</span><span className={`mono ${toneOf(totals.moved)}`}>{signed(totals.moved)}</span></div>}
         </div>}
         <TrendChart key={`${measure==='saved'}${byMonth.length}`} kind="bars" months={byMonth} selected={selected===null?null:months[selected]!.month} onSelect={view.setMonth} average={average} hidden={hidden}
           format={value=>signed(measure==='expense'?-value:value)} tone={value=>(measure==='expense'?value>=0n:value<0n)?'neg':'pos'}/>

@@ -22,14 +22,14 @@ export type AgentKey = { id:string; name:string; lastFour:string; createdAt:stri
 export type Dashboard = { totalCents:string; monthlyChangeCents:string; buckets:Bucket[] };
 export type OperationEntry = { bucketId:string; bucketName:string; bucketIcon:string; bucketType:Bucket['type']; amountCents:string; balanceAfterCents:string };
 export type Operation = { id:string; kind:'adjustment'|'transfer'|'distribution'|'rebalance'; note:string|null; occurredAt:string; entries:OperationEntry[] };
-export type TrendBucket = Pick<Bucket,'id'|'name'|'type'|'color'|'includeInTotal'|'institution'> & { /** Eliminato dopo: c'è solo nei mesi in cui esisteva ancora. */ archived?:boolean; balanceCents:string };
+export type TrendBucket = Pick<Bucket,'id'|'name'|'type'|'color'|'includeInTotal'|'institution'> & { /** Se conta in Andamento: una scelta a parte da quella del totale della Home. */ inTrends:boolean; /** Eliminato dopo: c'è solo nei mesi in cui esisteva ancora. */ archived?:boolean; balanceCents:string };
 export type TrendMonth = { month:string; totalCents:string; buckets:TrendBucket[] };
 /** Come un movimento entra nei totali di Andamento: soldi entrati, spesi o nessuno dei due. */
 export type FlowChoice = 'income'|'expense'|'none';
 export type FlowSide = 'income'|'expense';
 type UncountedFlow = { count:number; cents:string };
-/** Entrate e uscite di un mese, qualunque sia il bucket. Le uscite sono positive; outsideTotalCents è finito nei bucket esclusi dal totale. */
-export type MonthlyFlow = { month:string; incomeCents:string; expenseCents:string; outsideTotalCents:string; uncountedIn:UncountedFlow; uncountedOut:UncountedFlow };
+/** Entrate e uscite di un mese, nei bucket mostrati in Andamento. Le uscite sono positive; movedCents è arrivato dai bucket non mostrati, o ci è andato se è negativo. */
+export type MonthlyFlow = { month:string; incomeCents:string; expenseCents:string; movedCents:string; uncountedIn:UncountedFlow; uncountedOut:UncountedFlow };
 /** Un singolo movimento di quei totali. day è AAAA-MM-GG in Italia; bucketName è null quando sono più di uno; choice è null finché decide il segno. */
 export type FlowMovement = { id:string; day:string; kind:Operation['kind']; note:string|null; plannedExpense:string|null; amountCents:string; bucketName:string|null; bucketCount:number; countsAs:FlowChoice; choice:FlowChoice|null };
 export type PlannedExpenseAmountMode = 'fixed'|'estimated';

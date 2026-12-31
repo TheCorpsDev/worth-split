@@ -13,6 +13,7 @@ import type { FlowMovement,FlowSide } from '../types';
 import { BackLink } from '../components/BackLink';
 import { FlowRow } from '../components/FlowRow';
 import { Money } from '../components/Money';
+import { HiddenBuckets } from '../components/TrendBuckets';
 import { common } from '../i18n/common';
 import { flows as f } from '../i18n/flows';
 import { history } from '../i18n/history';
@@ -66,6 +67,7 @@ export function FlowList({side}:{side:FlowSide}){
       <section className="tile">
         <div className="cap">{onlyUncounted?f.uncountedIn(period):period}</div>
         <Money className={`mono trend-total ${tone}`} cents={shown} hidden={hidden} sign/>
+        <HiddenBuckets buckets={data.buckets}/>
         {(spare>0||onlyUncounted)&&<button type="button" className="tick-toggle" aria-pressed={onlyUncounted} onClick={()=>view.setOnlyUncounted(!onlyUncounted)}><i><Check aria-hidden="true"/></i>{f.onlyUncounted(spare)}</button>}
       </section>
       {[...groups].map(([month,rows])=><section key={month} className="tile list-tile" aria-label={formatMonth(month)}>
