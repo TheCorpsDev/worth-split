@@ -49,7 +49,8 @@ export function Trends(){
   const header=<header className={mobile?'screen-head':'desk-head'}><h1>{common.trends}</h1><div className="pills mono-pills trends-range" role="group" aria-label={t.period}>{ranges.map(item=><button key={item} type="button" aria-pressed={view.range===item} onClick={()=>view.setRange(item)}>{t.ranges[item]}</button>)}</div></header>;
   if(data.isLoading)return <div className="screen trends">{header}<div className="skeleton card"/></div>;
   if(data.isError)return <div className="screen trends">{header}<div className="empty"><h3>{t.loadFailed}</h3><p>{common.checkConnection}</p><button type="button" className="btn sm" onClick={data.retry}>{common.retry}</button></div></div>;
-  if(!data.months.length)return <div className="screen trends">{header}<div className="empty"><span className="empty-icon"><ChartNoAxesCombined/></span><h3>{t.none}</h3><p>{t.noneHint}</p></div></div>;
+  // Senza movimenti il server manda comunque dieci anni di mesi a zero.
+  if(!data.flows.size&&data.months.every(month=>month.buckets.every(bucket=>BigInt(bucket.balanceCents)===0n)))return <div className="screen trends">{header}<div className="empty"><span className="empty-icon"><ChartNoAxesCombined/></span><h3>{t.none}</h3><p>{t.noneHint}</p></div></div>;
   return <div className="screen trends">
     {header}
     <div className="pills trends-measures" role="group" aria-label={t.measure}>{measures.map(item=><button key={item} type="button" aria-pressed={measure===item} onClick={()=>view.setMeasure(item)}>{t.measures[item]}</button>)}</div>
@@ -167,7 +168,7 @@ function Flow({view,data,measure}:{view:View;data:Data;measure:FlowMeasure}){
   const title=t.over[measure](data.period);
   const averageShown=measure==='expense'?-average:average;
   const boxes:Box[]=[{label:t.monthlyAverage,value:signed(averageShown),tone:flowTone(measure,averageShown)}];
-  if(selected===null)boxes.push({label:t.highestMonth,value:highest.value===0n&&measure!=='saved'?t.noMonth:monthYear(highest.month)});
+  if(selected===null)boxes.push({label:t.highestMonth,value:byMonth.every(month=>month.value===0n)?t.noMonth:monthYear(highest.month)});
   else if(selected===0)boxes.push({label:t.previousMonth,value:t.noMonth,tone:'mu'});
   else{
     const difference=totals[measure]-flowAt(selected-1)[measure];

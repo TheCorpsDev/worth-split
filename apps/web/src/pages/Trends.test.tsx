@@ -225,10 +225,14 @@ describe('Trends',()=>{
   });
 
   it('says when there is nothing yet and when the data cannot be loaded',async()=>{
-    months=[];flows=[];
-    const first=open();
-    expect(await screen.findByText('Nessun andamento disponibile')).toBeInTheDocument();
-    first.unmount();
+    flows=[];
+    // Un conto nuovo: nessun mese, oppure tanti mesi con i bucket ancora a zero.
+    for(const empty of [[],months.map(month=>({...month,totalCents:'0',buckets:[bucket('a','Risparmi','0')]}))]){
+      months=empty;
+      const page=open();
+      expect(await screen.findByText('Nessun andamento disponibile')).toBeInTheDocument();
+      page.unmount();
+    }
     apiMock.mockRejectedValue(new Error('offline'));
     open();
     expect(await screen.findByText('Non riesco a caricare l’andamento.')).toBeInTheDocument();
@@ -240,5 +244,7 @@ describe('Trends',()=>{
     expect(await screen.findByText('Nessuna uscita in questo periodo.')).toBeInTheDocument();
     expect(screen.getByText('Mese più alto').closest('.tile')).toHaveTextContent('nessuno');
     expect(screen.queryByRole('link',{name:'Vedi tutte'})).not.toBeInTheDocument();
+    await press('Da parte');
+    expect(screen.getByText('Mese più alto').closest('.tile')).toHaveTextContent('nessuno');
   });
 });
