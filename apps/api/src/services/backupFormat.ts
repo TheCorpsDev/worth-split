@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defaultLocale,localeSchema } from '../i18n/locale.js';
+import { canCountAs,flowChoiceSchema } from '../domain/flows.js';
 import { centsSchema,daySchema,positiveCentsSchema,quantitySchema,signedCentsSchema } from '../http/validation.js';
 import { BUCKET_LOGO_MAX_BYTES,BucketLogoError,LOGO_BACKGROUNDS,parseBucketLogo } from './bucketLogo.js';
 import { BUCKET_TYPES } from './bucketTypes.js';
@@ -116,12 +117,14 @@ const operationSchema=z.object({
   idempotencyKey:uuid.nullable(),
   occurredAt:timestamp,
   createdAt:timestamp,
+  // I backup di prima delle entrate e uscite in Andamento non hanno questo campo.
+  countsAs:flowChoiceSchema.nullable().default(null),
   entries:rows(z.object({
     bucketLegacyId:uuid,
     amountCents:signedCents,
     balanceAfterCents:cents,
   })).refine(entries=>entries.length>0,'An operation needs at least one entry'),
-});
+}).refine(({countsAs,entries})=>countsAs===null||canCountAs(entries.reduce((sum,entry)=>sum+BigInt(entry.amountCents),0n),countsAs),{message:'The operation cannot be counted that way',path:['countsAs']});
 
 const settingsSchema=z.object({
   currency:z.literal('EUR'),

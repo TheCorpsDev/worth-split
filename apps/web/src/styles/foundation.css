@@ -30,7 +30,6 @@
   --hero-chip: rgba(127, 127, 127, 0.2);
   --nav: #0f0f10;
   --nav-ink: #a3a3a8;
-  --bar: #cfcfca;
   --scr: rgba(10, 10, 10, 0.5);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.22);
   --focus: rgba(63, 107, 0, 0.35);
@@ -79,7 +78,6 @@
   --hero-chip: rgba(15, 15, 16, 0.12);
   --nav: #1f1f22;
   --nav-ink: #8e8e94;
-  --bar: #38383d;
   --scr: rgba(0, 0, 0, 0.66);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
   --focus: rgba(198, 242, 78, 0.35);

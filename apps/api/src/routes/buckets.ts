@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../auth.js';
 import { revalueHoldings, VALUE_TRACKING } from '../services/holdings.js';
+import { flowChoiceSchema } from '../domain/flows.js';
 import { recordOperation } from '../services/ledger.js';
 import { BUCKET_TYPES } from '../services/bucketTypes.js';
 import { goalFields } from '../services/goals.js';
@@ -35,6 +36,8 @@ const bucketInput = z.object({
 });
 const adjustment = z.object({
   mode: z.enum(['add', 'subtract', 'set']), amountCents: centsSchema, note: z.string().max(300).optional(), idempotencyKey: z.string().uuid(),
+  // Come si conta in Andamento. Se manca decide il segno.
+  countsAs: flowChoiceSchema.optional(),
 });
 const totalVisibility = z.object({ includeInTotal: z.boolean() });
 
@@ -249,7 +252,7 @@ export function registerBucketRoutes(app: FastifyInstance): void {
       const amount = BigInt(input.amountCents);
       const delta = input.mode === 'set' ? amount - BigInt(current.rows[0].balance_cents) : input.mode === 'add' ? amount : -amount;
       if (delta === 0n) throw new Error('AMOUNT_MUST_BE_POSITIVE');
-      const operationId = await recordOperation(client, request.userId, 'adjustment', [{ bucketId, amountCents: delta.toString() }], input.note, input.idempotencyKey);
+      const operationId = await recordOperation(client, request.userId, 'adjustment', [{ bucketId, amountCents: delta.toString() }], input.note, input.idempotencyKey, input.countsAs);
       await client.query('UPDATE buckets SET balance_confirmed_at=now() WHERE id=$1', [bucketId]);
       // Setting the balance corrects what was paid in, it is not a new payment:
       // the latest market value must stay as it was read.

@@ -98,6 +98,18 @@ describe('align with the bank',()=>{
     expect(screen.queryByText(/è protetto/)).toBeNull();
   });
 
+  it('asks whether the money is new when it is the first one of the bucket',async()=>{
+    apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[holidays,{...small,balanceCents:'0',hasMovements:false}]}):path==='/institutions'?Promise.resolve({institutions:[institution('1736000','5000')]}):Promise.resolve({}));
+    renderPage({path:'/impostazioni/istituti',routes:{'/impostazioni/istituti':<InstitutionsPage/>}});
+    fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:/Salvadanaio/}));
+    fireEvent.click(screen.getByRole('button',{name:'Registra rettifica'}));
+    const question=await screen.findByRole('dialog',{name:'Primi soldi in Salvadanaio'});
+    expect(adjustCall()).toBeUndefined();
+    fireEvent.click(within(question).getByRole('button',{name:/^Li avevo già/}));
+    await waitFor(()=>expect(JSON.parse(adjustCall()![1].body)).toMatchObject({mode:'add',amountCents:'5000',countsAs:'none'}));
+  });
+
   it('changes nothing when the sheet is closed without confirming',async()=>{
     setup([institution('1726000','-5000')]);
     fireEvent.click(await screen.findByRole('button',{name:'Allinea'}));

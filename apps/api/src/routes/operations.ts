@@ -4,11 +4,13 @@ import { requireAuth } from '../auth.js';
 import { csvTexts, noteTexts } from '../i18n/records.js';
 import { pool } from '../db/pool.js';
 import { romeDate } from '../services/plannedDueReminders.js';
-import { rebalanceEntries, recordOperation, transferEntries, validateDistribution } from '../services/ledger.js';
+import { canCountAs, flowChoiceSchema, type FlowChoice } from '../domain/flows.js';
+import { chooseFlow, rebalanceEntries, recordOperation, transferEntries, validateDistribution } from '../services/ledger.js';
 import { sendDomainError } from '../http/errors.js';
-import { centsSchema } from '../http/validation.js';
+import { centsSchema, monthSchema } from '../http/validation.js';
 import { movementsCsv, type MovementRow } from '../services/csvExport.js';
 import { readDashboard } from '../services/reads/dashboard.js';
+import { listFlowMovements, readFlows } from '../services/reads/flows.js';
 import { listMovements, movementTextFilter, movementYears, periodFilters } from '../services/reads/movements.js';
 import { readTrends } from '../services/reads/trends.js';
 
@@ -24,16 +26,16 @@ const exportFilters = z.object({
 
 const common = { note: z.string().max(300).optional(), idempotencyKey: z.string().uuid() };
 const transferSchema = z.object({ fromBucketId: z.string().uuid(), toBucketId: z.string().uuid(), amountCents: centsSchema, ...common });
-const distributionSchema = z.object({ totalCents: centsSchema, entries: z.array(z.object({ bucketId: z.string().uuid(), amountCents: centsSchema })).max(200), ...common });
+const distributionSchema = z.object({ totalCents: centsSchema, entries: z.array(z.object({ bucketId: z.string().uuid(), amountCents: centsSchema })).max(200), countsAs: flowChoiceSchema.optional(), ...common });
 const rebalanceSchema = z.object({
-  bucketIds: z.array(z.string().uuid()).min(1).max(200), targetTotalCents: centsSchema, ...common,
+  bucketIds: z.array(z.string().uuid()).min(1).max(200), targetTotalCents: centsSchema, countsAs: flowChoiceSchema.optional(), ...common,
 }).refine((input) => new Set(input.bucketIds).size === input.bucketIds.length, 'Invalid rebalance buckets');
 
-async function transact(request: any, reply: any, kind: 'transfer' | 'distribution', entries: any[], note: string | undefined, key: string) {
+async function transact(request: any, reply: any, kind: 'transfer' | 'distribution', entries: any[], note: string | undefined, key: string, countsAs?: FlowChoice) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const operationId = await recordOperation(client, request.userId, kind, entries, note, key);
+    const operationId = await recordOperation(client, request.userId, kind, entries, note, key, countsAs);
     await client.query('COMMIT');
     return reply.code(201).send({ operationId });
   } catch (error: any) {
@@ -50,7 +52,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
   });
   app.post('/api/distributions', { preHandler: requireAuth }, async (request, reply) => {
     const input = distributionSchema.parse(request.body);
-    return transact(request, reply, 'distribution', validateDistribution(input.entries, input.totalCents), input.note, input.idempotencyKey);
+    return transact(request, reply, 'distribution', validateDistribution(input.entries, input.totalCents), input.note, input.idempotencyKey, input.countsAs);
   });
   app.post('/api/rebalances', { preHandler: requireAuth }, async (request, reply) => {
     const input = rebalanceSchema.parse(request.body);
@@ -66,7 +68,7 @@ export function registerOperationRoutes(app: FastifyInstance): void {
       const byId = new Map(result.rows.map((bucket) => [bucket.id, bucket]));
       const buckets = input.bucketIds.map((bucketId) => byId.get(bucketId)!);
       const entries = rebalanceEntries(buckets, input.targetTotalCents);
-      const operationId = await recordOperation(client, request.userId, 'rebalance', entries, input.note ?? noteTexts(request.locale).rebalance, input.idempotencyKey);
+      const operationId = await recordOperation(client, request.userId, 'rebalance', entries, input.note ?? noteTexts(request.locale).rebalance, input.idempotencyKey, input.countsAs);
       await client.query('COMMIT');
       return reply.code(201).send({ operationId });
     } catch (error: any) {
@@ -115,6 +117,30 @@ export function registerOperationRoutes(app: FastifyInstance): void {
   app.post('/api/operations/export', { preHandler: requireAuth }, (request, reply) => exportMovements(request, reply, request.body));
   // Solo per le app rimaste aperte dalla versione precedente.
   app.get('/api/operations/export', { preHandler: requireAuth }, (request, reply) => exportMovements(request, reply, request.query));
+  // Come si conta un movimento in Andamento. Movimento e saldi restano come sono.
+  app.put('/api/operations/:id/counts-as', { preHandler: requireAuth }, async (request, reply) => {
+    const operationId = z.string().uuid().parse((request.params as { id: string }).id);
+    const { countsAs } = z.object({ countsAs: flowChoiceSchema.nullable() }).parse(request.body);
+    try {
+      const operation = (await pool.query<{ netCents: string }>(
+        `SELECT (SELECT COALESCE(SUM(e.amount_cents),0) FROM operation_entries e WHERE e.operation_id=o.id)::text AS "netCents"
+           FROM operations o WHERE o.id=$1 AND o.user_id=$2`, [operationId, request.userId],
+      )).rows[0];
+      if (!operation) throw new Error('OPERATION_NOT_FOUND');
+      if (countsAs === null) await pool.query('DELETE FROM operation_flow_choices WHERE operation_id=$1 AND user_id=$2', [operationId, request.userId]);
+      else if (canCountAs(BigInt(operation.netCents), countsAs)) await chooseFlow(pool, request.userId, operationId, countsAs);
+      else throw new Error('INVALID_FLOW_CHOICE');
+      return reply.code(204).send();
+    } catch (error) { return sendDomainError(reply, error); }
+  });
+  app.get('/api/trends/flows', { preHandler: requireAuth }, async (request) => ({ months: await readFlows(pool, request.userId) }));
+  app.get('/api/trends/movements', { preHandler: requireAuth }, (request) => {
+    const search = z.object({
+      side: z.enum(['income', 'expense']), from: monthSchema, to: monthSchema, show: z.enum(['all', 'counted', 'uncounted']).default('all'),
+      limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).default(0),
+    }).parse(request.query);
+    return listFlowMovements(pool, request.userId, search);
+  });
   app.get('/api/trends', { preHandler: requireAuth }, async (request) => ({ months: await readTrends(pool, request.userId) }));
   app.get('/api/dashboard', { preHandler: requireAuth }, (request) => readDashboard(pool, request.userId, romeDate(new Date())));
 }

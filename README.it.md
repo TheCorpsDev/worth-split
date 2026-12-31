@@ -83,7 +83,8 @@ Il denaro ha destinazioni diverse: spese correnti, fondo emergenza, vacanze, inv
 
 - Storico completo con filtri per tipo di operazione, mese e bucket, più la ricerca, paginato su desktop.
 - **Esportazione CSV** di ciò che i filtri mostrano, o di tutti i movimenti, pronta per Excel in formato italiano.
-- Andamento su 6 mesi, 1 anno o tutto lo storico, con composizione e variazione per **bucket, istituto o tipo**.
+- Andamento su 6 mesi, 1 anno o tutto lo storico, con composizione e variazione per **bucket, istituto o tipo**, con o senza i bucket esclusi dal totale.
+- **Entrate, uscite e messi da parte**, nel periodo, mese per mese e movimento per movimento. Gli spostamenti tra bucket non contano mai, i rimborsi abbassano le uscite, e decidi tu come contare un movimento: i soldi che avevi già, per esempio, non sono un’entrata.
 
 ### Promemoria
 

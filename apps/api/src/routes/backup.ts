@@ -53,6 +53,7 @@ async function readSnapshot(client:PoolClient,userId:string){
     );
     const operations=await client.query(
       `SELECT o.id AS "legacyId",o.kind,o.note,o.idempotency_key AS "idempotencyKey",o.occurred_at AS "occurredAt",o.created_at AS "createdAt",
+              (SELECT c.counts_as FROM operation_flow_choices c WHERE c.operation_id=o.id) AS "countsAs",
               json_agg(json_build_object('bucketLegacyId',e.bucket_id,'amountCents',e.amount_cents::text,'balanceAfterCents',e.balance_after_cents::text) ORDER BY e.id) AS entries
        FROM operations o JOIN operation_entries e ON e.operation_id=o.id
        WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.occurred_at,o.id`,
@@ -277,6 +278,12 @@ export function registerBackupRoutes(app:FastifyInstance):void{
              FROM jsonb_populate_recordset(NULL::operation_entries,$1::jsonb)`,
             backup.operations.flatMap(operation=>operation.entries.map(entry=>({operation_id:operationIds.get(operation.legacyId),
               bucket_id:bucketIds.get(entry.bucketLegacyId),amount_cents:entry.amountCents,balance_after_cents:entry.balanceAfterCents}))));
+
+          await insertRows(client,`INSERT INTO operation_flow_choices(operation_id,user_id,counts_as)
+             SELECT operation_id,user_id,counts_as
+             FROM jsonb_populate_recordset(NULL::operation_flow_choices,$1::jsonb)`,
+            backup.operations.filter(operation=>operation.countsAs!==null).map(operation=>({operation_id:operationIds.get(operation.legacyId),
+              user_id:userId,counts_as:operation.countsAs})));
 
           const templateIds=backup.templates.map(()=>randomUUID());
           await insertRows(client,`INSERT INTO templates(id,user_id,name,allocation_mode,created_at,updated_at)

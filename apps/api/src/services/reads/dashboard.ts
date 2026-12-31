@@ -30,6 +30,8 @@ type DashboardRow = {
   marketValue: LatestValuation | null;
   monthlyChangeCents: string;
   plannedExpenseCents: string;
+  /** Falso finché non arrivano i primi soldi: un saldo a zero da solo non lo dice. */
+  hasMovements: boolean;
 };
 export type DashboardBucket = DashboardRow & { updateReminder: UpdateReminder | null };
 export type Dashboard = { totalCents: string; monthlyChangeCents: string; buckets: DashboardBucket[] };
@@ -80,7 +82,8 @@ export async function readDashboard(db: ReadDb, userId: string, today: string): 
                     )%CASE p.frequency WHEN 'bimonthly' THEN 2 WHEN 'quarterly' THEN 3 WHEN 'semiannual' THEN 6 ELSE 12 END=0)
                   OR (p.frequency='once' AND p.start_month=current_month.value)
                 )
-            ),0)::text AS "plannedExpenseCents"
+            ),0)::text AS "plannedExpenseCents",
+            EXISTS(SELECT 1 FROM operation_entries moved WHERE moved.bucket_id=b.id) AS "hasMovements"
      FROM buckets b CROSS JOIN current_month
      -- This month's movements come from the (user, date) index and are summed
      -- once per bucket, instead of walking every entry of every bucket.

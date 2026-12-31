@@ -6,7 +6,7 @@ import { counted,dictionary } from './dictionary';
 
 const modules=import.meta.glob<Record<string,unknown>>('./*.{ts,tsx}',{eager:true});
 /** Uguali nelle due lingue di proposito: nomi propri, sigle, parole che in inglese si scrivono così. */
-const same=new Set(['1 bucket','Bucket','+ Template','Password','password.','Backup','Admin','Account','account.','Cashback','ISIN','Home','Auto','MAX','Lime','Magenta']);
+const same=new Set(['1 bucket','In 1 bucket','in 1 bucket','Bucket','+ Template','Password','password.','Backup','Admin','Account','account.','Cashback','ISIN','Home','Auto','MAX','Lime','Magenta']);
 
 /** Ogni testo semplice di un dizionario, con il suo percorso ("labels.bucketType.saving"). */
 function texts(value:unknown,path:string,found=new Map<string,string>()):Map<string,string>{

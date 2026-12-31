@@ -75,7 +75,7 @@ describe('rebalance route',()=>{
 
     expect(response.statusCode).toBe(201);
     expect(rebalanceEntriesMock).toHaveBeenCalledWith([{id:bucketId,balanceCents:'5000'}],'4000');
-    expect(recordOperationMock).toHaveBeenCalledWith(expect.anything(),userId,'rebalance',[{bucketId,amountCents:'-1000'}],'Ribilanciamento smart',idempotencyKey);
+    expect(recordOperationMock).toHaveBeenCalledWith(expect.anything(),userId,'rebalance',[{bucketId,amountCents:'-1000'}],'Ribilanciamento smart',idempotencyKey,undefined);
     await app.close();
   });
 
@@ -92,7 +92,7 @@ describe('rebalance route',()=>{
 
     expect(response.statusCode).toBe(201);
     expect(rebalanceEntriesMock).toHaveBeenCalledWith([{id:bucketId,balanceCents:'5000'}],'6000');
-    expect(recordOperationMock).toHaveBeenCalledWith(expect.anything(),userId,'rebalance',[{bucketId,amountCents:'1000'}],'Ribilanciamento smart',idempotencyKey);
+    expect(recordOperationMock).toHaveBeenCalledWith(expect.anything(),userId,'rebalance',[{bucketId,amountCents:'1000'}],'Ribilanciamento smart',idempotencyKey,undefined);
     await app.close();
   });
 
