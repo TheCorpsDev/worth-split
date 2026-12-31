@@ -192,10 +192,31 @@
   gap: 12px;
   margin-top: 12px;
 }
-.home-spark {
+/* One bar per month: bars take 78% of the width and the gaps the rest, however many they are. */
+.month-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(22% / (var(--slots) - 1));
+}
+.month-bars span {
+  flex: none;
+  width: calc(78% / var(--slots));
+  min-height: 2px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.26;
+}
+.month-bars span:last-child {
+  opacity: 1;
+}
+/* On the narrowest phones the bars give way, not the change of the month. */
+.home-hero-row .hero-chip {
+  flex: none;
+}
+.home-bars {
+  justify-content: flex-end;
   width: 120px;
   height: 40px;
-  overflow: visible;
 }
 .quick-actions {
   display: flex;
@@ -2757,12 +2778,12 @@
   font-weight: 700;
   line-height: 1;
 }
-.desk-spark {
-  display: block;
-  width: 100%;
+.desk-bars {
   height: 90px;
   margin-top: 18px;
-  overflow: visible;
+}
+.desk-bars span {
+  border-radius: 7px;
 }
 .desk-stat {
   display: flex;

@@ -104,6 +104,7 @@
 ## Grafici per istituto e tipo
 
 - In Andamento la composizione si raggruppa per bucket, istituto o tipo (`apps/web/src/lib/composition.ts`), che conta solo i bucket inclusi nel totale: la pagina le passa quelli mostrati in Andamento come se lo fossero tutti. `GET /api/trends` restituisce tutti i bucket, con `inTrends`, `institution` e `archived`: un bucket eliminato resta nei mesi in cui esisteva, altrimenti il passato perderebbe i suoi soldi; `totalCents` resta quello degli inclusi (lo usa la Home). Manda fino a 121 mesi: l'interfaccia ne mostra 120, il primo serve solo come punto di partenza della variazione. Istituto e tipo non hanno storico: i mesi passati usano quelli attuali.
+- La scheda del patrimonio in Home disegna gli ultimi 12 `totalCents` con `components/MonthBars.tsx`: una barra per mese, sempre da zero, il mese in corso in evidenza. È solo un colpo d'occhio: niente cifre, mesi o pulsanti, e la scheda non cambia misura.
 - I colori dei gruppi sono `--chart-1…7` e `--chart-rest` in `foundation.css`, scelti per ciascun tema: non sostituirli con i colori dei tipi di bucket (Pensione e Contanti affiancati sono quasi uguali). I colori da soli non distinguono ogni coppia per chi è daltonico: l'elenco deve restare nello stesso ordine della barra, con nome e percentuale. Il colore di un istituto segue l'ordine alfabetico, quindi non cambia con il mese o l'importo ma può spostarsi se si aggiunge un istituto.
 
 ## Sessione nel client
