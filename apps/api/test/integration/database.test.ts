@@ -764,19 +764,20 @@ describe.skipIf(!databaseUrl)('against a real PostgreSQL', () => {
          SELECT date_trunc('month', MIN(occurred_at)) AS value FROM operations WHERE user_id=$1
        ), months AS (
          SELECT generate_series(
-           GREATEST((SELECT value FROM first_month), date_trunc('month', now()) - interval '35 months'),
+           GREATEST((SELECT value FROM first_month), date_trunc('month', now()) - interval '120 months'),
            date_trunc('month', now()), interval '1 month'
          ) AS month_start
        )
        SELECT to_char(months.month_start, 'YYYY-MM') AS month,
               COALESCE(json_agg(json_build_object(
-                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'institution', b.institution,
+                'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color, 'includeInTotal', b.include_in_total, 'institution', b.institution, 'archived', b.archived_at IS NOT NULL,
                 'balanceCents', (b.balance_cents - COALESCE((
                   SELECT SUM(e.amount_cents) FROM operation_entries e JOIN operations o ON o.id=e.operation_id
                   WHERE e.bucket_id=b.id AND o.user_id=$1 AND o.occurred_at >= months.month_start + interval '1 month'
                 ), 0))::text
-              ) ORDER BY b.sort_order) FILTER (WHERE b.id IS NOT NULL), '[]') AS buckets
-       FROM months LEFT JOIN buckets b ON b.user_id=$1 AND b.archived_at IS NULL AND b.created_at < months.month_start + interval '1 month'
+              ) ORDER BY b.sort_order, b.id) FILTER (WHERE b.id IS NOT NULL), '[]') AS buckets
+       FROM months LEFT JOIN buckets b ON b.user_id=$1 AND b.created_at < months.month_start + interval '1 month'
+         AND (b.archived_at IS NULL OR b.archived_at >= months.month_start + interval '1 month')
        GROUP BY months.month_start ORDER BY months.month_start`,
       [owner.id],
     )).rows;

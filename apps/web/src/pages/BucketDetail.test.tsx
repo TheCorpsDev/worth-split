@@ -43,6 +43,36 @@ describe('BucketDetail',()=>{
     expect(await screen.findByText('Home')).toBeInTheDocument();
   });
 
+  describe('first money',()=>{
+    beforeEach(()=>apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,balanceCents:'0',plannedExpenseCents:'0',hasMovements:false}]}):Promise.resolve({operationId:'op'})));
+    const sent=()=>apiMock.mock.calls.filter(([path])=>String(path).endsWith('/adjust')).map(([,request])=>JSON.parse(request.body));
+
+    it('asks whether it is new before recording it, and sends the answer with the movement',async()=>{
+      renderBucket();
+      fireEvent.click(await screen.findByRole('button',{name:'5'}));
+      fireEvent.click(screen.getByRole('button',{name:'Aggiungi €5,00'}));
+      const dialog=await screen.findByRole('dialog',{name:'Primi soldi in Spese correnti'});
+      expect(dialog).toHaveTextContent('+€5,00');
+      expect(sent()).toEqual([]);
+      fireEvent.click(within(dialog).getByRole('button',{name:/^Li avevo già/}));
+      expect(await screen.findByText('Home')).toBeInTheDocument();
+      expect(sent()).toEqual([expect.objectContaining({mode:'add',amountCents:'500',countsAs:'none'})]);
+    });
+
+    it('asks for a first balance too, and closing the question records nothing',async()=>{
+      renderBucket();
+      fireEvent.click(await screen.findByRole('button',{name:'Imposta'}));
+      fireEvent.click(screen.getByRole('button',{name:'5'}));
+      fireEvent.click(screen.getByRole('button',{name:/^Imposta €/}));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+      await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(sent()).toEqual([]);
+      fireEvent.click(screen.getByRole('button',{name:/^Imposta €/}));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:/^Sono soldi nuovi/}));
+      await waitFor(()=>expect(sent()).toEqual([expect.objectContaining({mode:'set',countsAs:'income'})]));
+    });
+  });
+
   describe('protected bucket',()=>{
     beforeEach(()=>apiMock.mockImplementation((path:string)=>path==='/dashboard'?Promise.resolve({...dashboard,buckets:[{...dashboard.buckets[0]!,withdrawalProtected:true}]}):Promise.resolve({operationId:'op'})));
     const type=(digits:string)=>digits.split('').forEach(digit=>fireEvent.click(screen.getByRole('button',{name:digit})));

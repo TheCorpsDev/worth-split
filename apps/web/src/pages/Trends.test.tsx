@@ -1,86 +1,244 @@
 // @vitest-environment jsdom
 
-import { cleanup,fireEvent,screen,within } from '@testing-library/react';
+import { cleanup,fireEvent,screen,waitFor,within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import type { ReactElement,ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+import type { FlowMovement,MonthlyFlow,TrendBucket,TrendMonth } from '../types';
+import { AmountPrivacyContext,useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { renderPage } from '../test/renderPage';
+import { FlowList } from './FlowList';
 import { Trends } from './Trends';
 
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
-
 vi.mock('../lib/api',()=>({api:apiMock}));
 
-function renderTrends(){return renderPage({routes:{'/':<Trends/>}})}
+const bucket=(id:string,name:string,balanceCents:string,rest:Partial<TrendBucket>={}):TrendBucket=>({id,name,type:'saving',color:'#B49CFF',includeInTotal:true,institution:null,archived:false,balanceCents,...rest});
+const flow=(month:string,incomeCents:string,expenseCents:string,rest:Partial<MonthlyFlow>={}):MonthlyFlow=>({month,incomeCents,expenseCents,outsideTotalCents:'0',uncountedIn:{count:0,cents:'0'},uncountedOut:{count:0,cents:'0'},...rest});
+const movement=(id:string,day:string,amountCents:string,rest:Partial<FlowMovement>={}):FlowMovement=>({id,day,kind:'adjustment',note:id,plannedExpense:null,amountCents,bucketName:'Conto',bucketCount:1,countsAs:BigInt(amountCents)>0n?'income':'expense',choice:null,...rest});
+
+let months:TrendMonth[];
+let flows:MonthlyFlow[];
+let movements:FlowMovement[];
+const sentChoices=()=>apiMock.mock.calls.filter(([path])=>String(path).endsWith('/counts-as')).map(([path,request])=>[path,JSON.parse(request.body).countsAs]);
+const asked=()=>apiMock.mock.calls.map(([path])=>String(path)).filter(path=>path.startsWith('/trends/movements')).map(path=>Object.fromEntries(new URLSearchParams(path.split('?')[1])));
+
+function Address(){const {pathname,search}=useLocation();return <output data-testid="address">{pathname+search}</output>}
+function Privacy({hidden,children}:{hidden:boolean;children:ReactNode}){return <AmountPrivacyContext.Provider value={{...useAmountPrivacy(),hidden}}>{children}</AmountPrivacyContext.Provider>}
+const address=()=>screen.getByTestId('address').textContent;
+const open=(path='/andamento',hidden=false)=>{
+  const page=(element:ReactElement)=><Privacy hidden={hidden}>{element}<Address/></Privacy>;
+  return renderPage({path,routes:{'/andamento':page(<Trends/>),'/andamento/entrate':page(<FlowList side="income"/>),'/andamento/uscite':page(<FlowList side="expense"/>)}});
+};
+const press=async(name:string|RegExp)=>fireEvent.click(await screen.findByRole('button',{name}));
+const chart=()=>screen.getByRole('group',{name:'Mese per mese'});
+const bars=()=>within(chart()).getAllByRole('button').map(bar=>bar.getAttribute('aria-label'));
 
 describe('Trends',()=>{
   beforeEach(()=>{
+    months=[
+      {month:'2026-06',totalCents:'10000',buckets:[bucket('a','Risparmi','10000')]},
+      {month:'2026-07',totalCents:'20000',buckets:[bucket('a','Risparmi','20000'),bucket('x','Nonna','5000',{includeInTotal:false})]},
+      {month:'2026-08',totalCents:'30000',buckets:[bucket('a','Risparmi','30000'),bucket('x','Nonna','9000',{includeInTotal:false})]},
+    ];
+    flows=[flow('2026-06','12000','2000'),flow('2026-07','20000','5000'),flow('2026-08','15000','1000',{outsideTotalCents:'4000',uncountedIn:{count:1,cents:'700'}})];
+    movements=[movement('Stipendio','2026-08-27','15000'),movement('Regalo','2026-07-03','20000')];
     apiMock.mockReset();
-    apiMock.mockResolvedValue({months:[
-      {month:'2026-06',totalCents:'10000',buckets:[{id:'bucket-1',name:'Risparmi',type:'saving',color:'#B49CFF',includeInTotal:true,balanceCents:'10000'}]},
-      {month:'2026-07',totalCents:'20000',buckets:[{id:'bucket-1',name:'Risparmi',type:'saving',color:'#B49CFF',includeInTotal:true,balanceCents:'20000'}]},
-      {month:'2026-08',totalCents:'30000',buckets:[{id:'bucket-1',name:'Risparmi',type:'saving',color:'#B49CFF',includeInTotal:true,balanceCents:'30000'}]},
-    ]});
+    apiMock.mockImplementation((path:string)=>{
+      if(path==='/trends')return Promise.resolve({months});
+      if(path==='/trends/flows')return Promise.resolve({months:flows});
+      if(path.startsWith('/trends/movements'))return Promise.resolve({movements,hasMore:false});
+      return Promise.resolve(undefined);
+    });
+  });
+  afterEach(()=>{cleanup();vi.useRealTimers()});
+
+  it('starts from the net worth of today, with the excluded buckets and the change over the period',async()=>{
+    open();
+    const figure=await screen.findByRole('region',{name:'Patrimonio oggi'});
+    expect(figure).toHaveTextContent('€390,00');
+    expect(figure).toHaveTextContent('di cui €90,00 in bucket esclusi');
+    expect(bars()).toEqual(['Giugno 2026: €100,00','Luglio 2026: €250,00','Agosto 2026: €390,00']);
+    expect(screen.getByText('vs lug').closest('.tile')).toHaveTextContent('+€140,00');
+    // Lo storico comincia dentro il periodo: si parte da zero, quindi niente percentuale.
+    expect(screen.getByText('3 mesi').closest('.tile')).toHaveTextContent('3 mesi+€390,00');
+    expect(screen.getByRole('region',{name:'Composizione del patrimonio'})).toHaveTextContent('Nonnaescluso23%€90,00+€90,00');
+    expect(document.querySelectorAll('[aria-pressed="true"] .trend-point')).toHaveLength(0);
+
+    await press('Con esclusi');
+    expect(figure).toHaveTextContent('€300,00');
+    expect(figure).toHaveTextContent('senza €90,00 in bucket esclusi');
+    expect(address()).toBe('/andamento?esclusi=no');
   });
 
-  afterEach(cleanup);
-
-  it('starts on the latest month and compares it with the previous one',async()=>{
-    renderTrends();
-
-    expect(await screen.findByText('Agosto 2026')).toBeInTheDocument();
-    expect(screen.getByText('vs lug')).toBeInTheDocument();
-    expect(screen.getAllByText('+€100,00').length).toBeGreaterThan(0);
-    expect(screen.getByText('+200% 3m')).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Composizione del patrimonio')).getByText('Risparmi')).toBeInTheDocument();
+  it('measures the period from the month before it',async()=>{
+    months=Array.from({length:9},(_,index)=>({month:`2026-0${index+1}`,totalCents:String((index+1)*1000),buckets:[bucket('a','Risparmi',String((index+1)*1000))]}));
+    open('/andamento?periodo=6');
+    // Da €30 a fine marzo a €90.
+    expect((await screen.findByText('6 mesi')).closest('.tile')).toHaveTextContent('+200%');
+    expect(screen.getByText('6 mesi').closest('.tile')).toHaveTextContent('+€60,00');
+    expect(screen.queryByRole('button',{name:'Con esclusi'})).not.toBeInTheDocument();
   });
 
-  it('selects an earlier month from its bar',async()=>{
-    renderTrends();
-
-    fireEvent.click(await screen.findByRole('button',{name:/^Luglio 2026/}));
-
-    expect(await screen.findByText('Luglio 2026')).toBeInTheDocument();
+  it('picks a month from the chart, moves with the arrows and goes back to the whole period',async()=>{
+    open();
+    await press(/^Luglio 2026/);
+    expect(address()).toBe('/andamento?mese=2026-07');
+    expect(screen.getByRole('button',{name:/^Luglio 2026/})).toHaveAttribute('aria-pressed','true');
     expect(screen.getByText('vs giu')).toBeInTheDocument();
+    await press('Mese prima');
+    expect(screen.getByRole('button',{name:'Mese prima'})).toBeDisabled();
+    expect(screen.getByText('Primo mese')).toBeInTheDocument();
+    await press('Mese dopo');
+    await press('Mese dopo');
+    expect(screen.getByRole('button',{name:'Mese dopo'})).toBeDisabled();
+    await press('Tutto il periodo');
+    expect(address()).toBe('/andamento');
+    await press(/^Luglio 2026/);
+    await press(/^Luglio 2026/);
+    expect(address()).toBe('/andamento');
   });
 
-  it('keeps every bar of the period visible when an earlier month is selected',async()=>{
-    renderTrends();
-
-    fireEvent.click(await screen.findByRole('button',{name:/^Giugno 2026/}));
-
-    expect(await screen.findByText('Giugno 2026')).toBeInTheDocument();
-    const bars=within(screen.getByRole('group',{name:/^Patrimonio mensile/})).getAllByRole('button');
-    expect(bars.map(bar=>bar.getAttribute('aria-label')?.split(':')[0])).toEqual(['Giugno 2026','Luglio 2026','Agosto 2026']);
-    expect(screen.getByRole('button',{name:/^Giugno 2026/})).toHaveAttribute('aria-pressed','true');
-
-    fireEvent.click(screen.getByRole('button',{name:/^Agosto 2026/}));
-
-    expect(await screen.findByText('Agosto 2026')).toBeInTheDocument();
-    expect(within(screen.getByRole('group',{name:/^Patrimonio mensile/})).getAllByRole('button')).toHaveLength(3);
+  it('ignores a month outside the period and what it does not know in the address',async()=>{
+    open('/andamento?mese=2020-01&misura=boh&periodo=99&gruppo=x');
+    expect(await screen.findByRole('region',{name:'Patrimonio oggi'})).toBeInTheDocument();
+    expect(bars()).toHaveLength(3);
   });
 
-  it('regroups the composition by institution and by type',async()=>{
-    const base={color:'#B49CFF',includeInTotal:true};
-    apiMock.mockResolvedValue({months:[{month:'2026-08',totalCents:'40000',buckets:[
-      {...base,id:'a',name:'Conto',type:'spending',institution:'Fineco',balanceCents:'10000'},
-      {...base,id:'b',name:'ETF',type:'investment',institution:'Fineco',balanceCents:'20000'},
-      {...base,id:'c',name:'Portafoglio',type:'cash',institution:null,balanceCents:'10000'},
-    ]}]});
-    renderTrends();
-    const card=await screen.findByLabelText('Composizione del patrimonio');
-    expect(within(card).getByRole('button',{name:'Bucket'})).toHaveAttribute('aria-pressed','true');
+  it('keeps in the breakdown the money of a bucket deleted in the period',async()=>{
+    months=[
+      {month:'2026-07',totalCents:'5000',buckets:[bucket('a','Risparmi','3000'),bucket('old','Vecchio','2000',{archived:true})]},
+      {month:'2026-08',totalCents:'4000',buckets:[bucket('a','Risparmi','4000')]},
+    ];
+    open('/andamento?mese=2026-08');
+    const card=await screen.findByRole('region',{name:'Composizione del patrimonio'});
+    expect(card).toHaveTextContent('Vecchioeliminato0%€0,00−€20,00');
+  });
+
+  it('regroups the breakdown by institution and by type',async()=>{
+    months=[{month:'2026-08',totalCents:'40000',buckets:[
+      bucket('a','Conto','10000',{type:'spending',institution:'Fineco'}),bucket('b','ETF','20000',{type:'investment',institution:'Fineco'}),bucket('c','Portafoglio','10000',{type:'cash'}),
+    ]}];
+    open();
+    const card=await screen.findByRole('region',{name:'Composizione del patrimonio'});
     fireEvent.click(within(card).getByRole('button',{name:'Istituto'}));
-    expect(within(card).getByText('Fineco').parentElement).toHaveTextContent('75%');
-    expect(within(card).getByText('Senza istituto').parentElement).toHaveTextContent('25%');
-    expect(within(card).queryByText('Conto')).not.toBeInTheDocument();
+    expect(card).toHaveTextContent('Fineco75%');
+    expect(card).toHaveTextContent('Senza istituto25%');
     fireEvent.click(within(card).getByRole('button',{name:'Tipo'}));
     expect(within(card).getByText('Investimento')).toBeInTheDocument();
     expect(within(card).queryByText('Fineco')).not.toBeInTheDocument();
   });
 
   it('says where to set the institution when no bucket has one',async()=>{
-    renderTrends();
-    fireEvent.click(await screen.findByRole('button',{name:'Istituto'}));
-    expect(screen.getByText(/Nessun bucket ha un istituto/)).toBeInTheDocument();
+    open('/andamento?gruppo=istituto');
+    expect(await screen.findByText(/Nessun bucket ha un istituto/)).toBeInTheDocument();
+  });
+
+  it('shows income in green and expenses in red with a minus, with average and highest month',async()=>{
+    open();
+    await press('Entrate');
+    const income=screen.getByRole('region',{name:'Entrate, ultimi 12 mesi'});
+    expect(income.querySelector('.trend-total')).toHaveTextContent('+€470,00');
+    expect(income.querySelector('.trend-total')).toHaveClass('pos');
+    expect(screen.getByText('Media al mese').closest('.tile')).toHaveTextContent('+€156,67');
+    expect(screen.getByText('Mese più alto').closest('.tile')).toHaveTextContent('Lug 2026');
+
+    await press('Uscite');
+    const expense=screen.getByRole('region',{name:'Uscite, ultimi 12 mesi'});
+    expect(expense.querySelector('.trend-total')).toHaveTextContent('−€80,00');
+    expect(expense.querySelector('.trend-total')).toHaveClass('neg');
+    expect(bars()).toEqual(['Giugno 2026: −€20,00','Luglio 2026: −€50,00','Agosto 2026: −€10,00']);
+    expect(chart().querySelectorAll('.trend-bar.neg')).toHaveLength(3);
+    // Spendere meno del mese prima è una buona notizia.
+    await press(/^Agosto 2026/);
+    expect(screen.getByText('Meno di luglio').closest('.tile')?.querySelector('.mono')).toHaveClass('pos');
+  });
+
+  it('explains what was set aside only when asked, and lists it month by month',async()=>{
+    flows[1]=flow('2026-07','1000','5000');
+    open('/andamento?misura=da-parte');
+    expect((await screen.findByRole('region',{name:'Messi da parte, ultimi 12 mesi'})).querySelector('.trend-total')).toHaveTextContent('+€200,00');
+    expect(screen.queryByText(/bucket esclusi dal totale/)).not.toBeInTheDocument();
+    await press('Come si arriva a questa cifra');
+    expect(screen.getByText('€40,00 sono andati in bucket esclusi dal totale della Home.')).toBeInTheDocument();
+    expect(chart().querySelectorAll('.trend-bar.below.neg')).toHaveLength(1);
+    const list=screen.getByRole('region',{name:'Mese per mese'});
+    expect(within(list).getAllByRole('button').map(row=>row.textContent)).toEqual(['Agosto 2026+€140,00','Luglio 2026−€40,00','Giugno 2026+€100,00']);
+    fireEvent.click(within(list).getByRole('button',{name:/^Luglio/}));
+    expect(address()).toBe('/andamento?misura=da-parte&mese=2026-07');
+  });
+
+  it('counts a movement in another way, and undoes it to what it was before',async()=>{
+    open('/andamento?misura=entrate');
+    await press(/^Stipendio/);
+    const sheet=await screen.findByRole('dialog',{name:'Stipendio'});
+    expect(within(sheet).getByRole('button',{name:/^Entrata/})).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(within(sheet).getByRole('button',{name:/^Li avevo già/}));
+    expect(await screen.findByText('Ora non viene contato')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(()=>expect(asked().length).toBeGreaterThan(1));
+    fireEvent.click(screen.getByRole('button',{name:'Annulla'}));
+    await waitFor(()=>expect(sentChoices()).toEqual([['/operations/Stipendio/counts-as','none'],['/operations/Stipendio/counts-as',null]]));
+    await waitFor(()=>expect(screen.queryByText('Ora non viene contato')).not.toBeInTheDocument());
+  });
+
+  it('keeps the sheet open when the choice cannot be saved',async()=>{
+    const answer=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation((path:string)=>path.endsWith('/counts-as')?Promise.reject(new Error('offline')):answer(path));
+    open('/andamento?misura=entrate');
+    await press(/^Stipendio/);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:/^Li avevo già/}));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Ora non viene contato')).not.toBeInTheDocument();
+  });
+
+  it('opens the full list on the same month, and those left out of the count',async()=>{
+    open('/andamento?misura=entrate&mese=2026-08');
+    expect(await screen.findByRole('link',{name:/1 movimento non contato: \+€7,00/})).toHaveAttribute('href','/andamento/entrate?misura=entrate&mese=2026-08&contati=no');
+    await waitFor(()=>expect(asked()).toEqual([{side:'income',from:'2026-08',to:'2026-08',show:'counted',limit:'6'}]));
+    fireEvent.click(await screen.findByRole('link',{name:'Vedi tutte'}));
+    expect(await screen.findByRole('heading',{name:'Entrate',level:1})).toBeInTheDocument();
+    expect(asked().at(-1)).toMatchObject({side:'income',from:'2026-08',to:'2026-08',show:'all',offset:'0'});
+  });
+
+  it('groups the full list by month, with totals that do not depend on the rows loaded',async()=>{
+    movements=[movement('Stipendio','2026-08-27','100'),movement('Trovati','2026-08-02','700',{countsAs:'none',choice:'none'}),movement('Regalo','2026-07-03','20000')];
+    open('/andamento/entrate');
+    const august=await screen.findByRole('region',{name:'Agosto 2026'});
+    expect(august).toHaveTextContent('+€150,00');
+    expect(within(august).getByRole('button',{name:/^Trovati/})).toHaveClass('spare');
+    expect(august).toHaveTextContent('Li avevo già, Conto');
+    await press('Solo i non contati (1)');
+    await waitFor(()=>expect(asked().at(-1)).toMatchObject({show:'uncounted'}));
+    expect(await screen.findByText('Non contate, ultimi 12 mesi')).toBeInTheDocument();
+  });
+
+  it('hides every amount, on the axis and for screen readers too',async()=>{
+    open('/andamento?misura=da-parte',true);
+    await press('Come si arriva a questa cifra');
+    expect(document.body.textContent).not.toMatch(/€|\d,\d|\dk/);
+    for(const element of document.querySelectorAll('[aria-label]'))expect(element.getAttribute('aria-label')).not.toMatch(/€/);
+    await press('Entrate');
+    await screen.findByRole('button',{name:/^Stipendio/});
+    for(const element of document.querySelectorAll('[aria-label]'))expect(element.getAttribute('aria-label')).not.toMatch(/€/);
+  });
+
+  it('says when there is nothing yet and when the data cannot be loaded',async()=>{
+    months=[];flows=[];
+    const first=open();
+    expect(await screen.findByText('Nessun andamento disponibile')).toBeInTheDocument();
+    first.unmount();
+    apiMock.mockRejectedValue(new Error('offline'));
+    open();
+    expect(await screen.findByText('Non riesco a caricare l’andamento.')).toBeInTheDocument();
+  });
+
+  it('shows a period without any movement',async()=>{
+    flows=[];movements=[];
+    open('/andamento?misura=uscite');
+    expect(await screen.findByText('Nessuna uscita in questo periodo.')).toBeInTheDocument();
+    expect(screen.getByText('Mese più alto').closest('.tile')).toHaveTextContent('nessuno');
+    expect(screen.queryByRole('link',{name:'Vedi tutte'})).not.toBeInTheDocument();
   });
 });

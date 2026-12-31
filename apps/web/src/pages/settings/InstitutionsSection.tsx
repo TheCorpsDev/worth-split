@@ -11,11 +11,13 @@ import { labels } from '../../i18n/labels';
 import { centsToInput,eurosToCents,formatEuro,sanitizeDecimalInput,shownDecimal } from '../../lib/money';
 import { WithdrawalConfirm } from '../../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../../lib/withdrawal';
+import { FirstMoneySheet } from '../../components/FirstMoneySheet';
+import { isFirstMoney } from '../../lib/flows';
 import { useAmountPrivacy } from '../../lib/amountPrivacyContext';
 import { useMobileLayout } from '../../lib/useMobileLayout';
 import { BucketSquare } from '../../components/BucketSquare';
 import { Modal } from '../../components/Modal';
-import type { Bucket,Dashboard,Institution } from '../../types';
+import type { Bucket,Dashboard,FlowChoice,Institution } from '../../types';
 import { SettingsPanel } from './SettingsPanel';
 import { Facts } from '../../components/Facts';
 import { common } from '../../i18n/common';
@@ -116,17 +118,24 @@ function AlignSheet({institution,buckets,onClose}:{institution:Institution;bucke
   const [selectedId,setSelectedId]=useState(buckets.length===1&&eligible(buckets[0]!)?buckets[0]!.id:'');
   const [error,setError]=useState('');
   const [confirming,setConfirming]=useState(false);
+  const [asking,setAsking]=useState(false);
   const selected=buckets.find(bucket=>bucket.id===selectedId);
   const next=selected?BigInt(selected.balanceCents)+difference:0n;
   const save=useMutation({
-    mutationFn:()=>api(`/buckets/${selectedId}/adjust`,{method:'POST',body:JSON.stringify({mode:adding?'add':'subtract',amountCents:amount.toString(),note:t.alignNote,idempotencyKey:key.current})}),
+    mutationFn:(countsAs?:FlowChoice)=>api(`/buckets/${selectedId}/adjust`,{method:'POST',body:JSON.stringify({mode:adding?'add':'subtract',amountCents:amount.toString(),note:t.alignNote,countsAs,idempotencyKey:key.current})}),
     onSuccess:()=>{refreshFinancialData(qc);onClose()},
     onError:()=>setError(t.adjustFailed),
   });
   const withdrawals=protectedWithdrawals([{bucket:selected,cents:-difference}]);
-  function record(){setError('');setConfirming(false);save.mutate()}
+  function record(countsAs?:FlowChoice){setError('');setConfirming(false);setAsking(false);save.mutate(countsAs)}
+  function confirm(){
+    if(withdrawals.length)setConfirming(true);
+    else if(selected&&adding&&isFirstMoney([selected]))setAsking(true);
+    else record();
+  }
   function choose(id:string){key.current=newKey();setSelectedId(id);setError('')}
-  if(confirming)return <WithdrawalConfirm withdrawals={withdrawals} action="align" onConfirm={record} onCancel={()=>setConfirming(false)}/>;
+  if(confirming)return <WithdrawalConfirm withdrawals={withdrawals} action="align" onConfirm={()=>record()} onCancel={()=>setConfirming(false)}/>;
+  if(asking&&selected)return <FirstMoneySheet names={[selected.name]} cents={amount} onChoose={record} onCancel={()=>setAsking(false)}/>;
   return <Modal title={t.alignTitle(institution.name)} onClose={onClose}><div className="stack">
     <p className="align-lead">{t.alignLead(formatEuro(amount,hidden),adding)}</p>
     <div className="sheet-list" role="group" aria-label={t.bucketToAdjust}>{buckets.map(bucket=><button key={bucket.id} type="button" className="sheet-option" aria-pressed={bucket.id===selectedId} disabled={!eligible(bucket)} onClick={()=>choose(bucket.id)}>
@@ -140,6 +149,6 @@ function AlignSheet({institution,buckets,onClose}:{institution:Institution;bucke
       {selected.marketValue&&<small className="field-note">{t.countsAsPaidIn}</small>}
     </div>}
     {error&&<p className="form-error" role="alert">{error}</p>}
-    <div className="edit-actions"><button type="button" className="secondary" onClick={onClose}>{common.cancel}</button><button type="button" className="primary" disabled={!selected||save.isPending} onClick={()=>withdrawals.length?setConfirming(true):record()}>{save.isPending?common.saving:t.record}</button></div>
+    <div className="edit-actions"><button type="button" className="secondary" onClick={onClose}>{common.cancel}</button><button type="button" className="primary" disabled={!selected||save.isPending} onClick={confirm}>{save.isPending?common.saving:t.record}</button></div>
   </div></Modal>;
 }

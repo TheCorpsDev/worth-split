@@ -10,7 +10,7 @@ import { centsToInput,formatEuro,formatEuroCompact,safeCents,sanitizeDecimalInpu
 import { useGoBack } from '../lib/useGoBack';
 import { useAmountPrivacy } from '../lib/amountPrivacyContext';
 import { refreshFinancialData } from '../lib/queryInvalidation';
-import type { Bucket,Dashboard } from '../types';
+import type { Bucket,Dashboard,FlowChoice } from '../types';
 import { basisPointsToInput,templateInputs,templateRemainder,templateTotalCents,unavailableBuckets,type DistributionTemplate } from '../lib/templates';
 import { FlowHeader } from '../components/FlowHeader';
 import { AmountEntry } from '../components/AmountEntry';
@@ -18,6 +18,8 @@ import { Keypad } from '../components/Keypad';
 import { BucketPicker } from '../components/BucketPicker';
 import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../lib/withdrawal';
+import { FirstMoneySheet } from '../components/FirstMoneySheet';
+import { isFirstMoney } from '../lib/flows';
 import { TextInputModal } from '../components/TextInputModal';
 import { SplitShares,SplitTotal } from '../components/SplitEditor';
 import { useSplit } from '../lib/useSplit';
@@ -120,6 +122,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
   const [templateId,setTemplateId]=useState<string|null>(initialTemplate?.id??null);
   const [note,setNote]=useState(initialTemplate?`Template: ${initialTemplate.name}`:'');
   const [naming,setNaming]=useState(false);
+  const [asking,setAsking]=useState(false);
   const [missing,setMissing]=useState<string[]>(()=>initialTemplate?unavailableBuckets(initialTemplate,buckets):[]);
   const [error,setError]=useState('');
   const key=useRef(newKey());
@@ -136,9 +139,10 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     onMode:()=>setMissing([]),
   });
   const {mode,totalCents,remaining,percentagePoints,rows}=split;
+  const receiving=split.entries.flatMap(entry=>entry.cents>0n?buckets.filter(bucket=>bucket.id===entry.id):[]);
   const entries=split.entries.map(entry=>({bucketId:entry.id,amountCents:entry.cents.toString()}));
   const mutation=useMutation({
-    mutationFn:()=>api('/distributions',{method:'POST',body:JSON.stringify({totalCents:totalCents.toString(),entries,note:note.trim(),idempotencyKey:key.current})}),
+    mutationFn:(countsAs?:FlowChoice)=>api('/distributions',{method:'POST',body:JSON.stringify({totalCents:totalCents.toString(),entries,note:note.trim(),countsAs,idempotencyKey:key.current})}),
     onSuccess:finish,
     onError:()=>setError(t.distributionFailed),
   });
@@ -165,7 +169,8 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
     if(totalCents<=0n){setError(t.enterTotal);return}
     if(remaining>0n){setError(t.leftToDistribute(formatEuro(remaining,hidden)));return}
     if(remaining<0n){setError(t.overTotal(formatEuro(-remaining,hidden)));return}
-    mutation.mutate();
+    if(isFirstMoney(receiving)){setAsking(true);return}
+    mutation.mutate(undefined);
   }
   // A percentage template needs the shares to total 100%, as the server checks.
   const canSaveTemplate=mode==='fixed'?entries.length>0:percentagePoints===10000;
@@ -184,6 +189,7 @@ export function DistributionPanel({buckets,initialTemplate}:{buckets:Bucket[];in
       <button ref={submitButton} className="btn" disabled={!split.complete||mutation.isPending}>{mutation.isPending?t.distributing:t.distribute(formatEuro(totalCents,hidden))}</button>
     </div>
   </form>
+  {asking&&<FirstMoneySheet names={receiving.map(bucket=>bucket.name)} cents={totalCents} onCancel={()=>setAsking(false)} onChoose={countsAs=>{setAsking(false);mutation.mutate(countsAs)}}/>}
   {naming&&<TextInputModal title={t.saveTemplate} label={t.templateName} submitLabel={common.save} onSubmit={saveTemplate} onClose={()=>setNaming(false)}/>}
   </>;
 }
@@ -195,6 +201,7 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
   const [real,setReal]=useState('');
   const [confirming,setConfirming]=useState(false);
+  const [asking,setAsking]=useState(false);
   const [error,setError]=useState('');
   const key=useRef(newKey());
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}),useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}));
@@ -213,7 +220,7 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
     :selected.map(bucket=>{const balance=BigInt(bucket.balanceCents);const reduction=remaining<balance?remaining:balance;remaining-=reduction;return {bucket,change:-reduction,next:balance-reduction}});
   const valid=selected.length>0&&hasReal&&!aligned;
   const mutation=useMutation({
-    mutationFn:()=>api('/rebalances',{method:'POST',body:JSON.stringify({bucketIds:selectedIds,targetTotalCents:target.toString(),idempotencyKey:key.current})}),
+    mutationFn:(countsAs?:FlowChoice)=>api('/rebalances',{method:'POST',body:JSON.stringify({bucketIds:selectedIds,targetTotalCents:target.toString(),countsAs,idempotencyKey:key.current})}),
     onSuccess:finish,
     onError:()=>setError(difference>0n?t.creditFailed:t.subtractionFailed),
   });
@@ -229,7 +236,9 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
     if(!hasReal){setError(t.enterReal);return}
     if(aligned)return;
     if(protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change}))).length){setConfirming(true);return}
-    mutation.mutate();
+    // Un accredito va per intero al primo.
+    if(difference>0n&&isFirstMoney(selected.slice(0,1))){setAsking(true);return}
+    mutation.mutate(undefined);
   }
   const changes=preview.filter(item=>item.change!==0n);
 
@@ -253,7 +262,8 @@ export function RebalancePanel({buckets}:{buckets:Bucket[]}){
       <button className="btn" disabled={!valid||mutation.isPending}>{mutation.isPending?t.rebalancing:aligned?t.aligned:common.rebalance}</button>
     </div>
   </form>
-  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change})))} action="rebalance" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate()}}/>}
+  {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals(preview.map(item=>({bucket:item.bucket,cents:-item.change})))} action="rebalance" onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);mutation.mutate(undefined)}}/>}
+  {asking&&<FirstMoneySheet names={selected.slice(0,1).map(bucket=>bucket.name)} cents={difference} onCancel={()=>setAsking(false)} onChoose={countsAs=>{setAsking(false);mutation.mutate(countsAs)}}/>}
   </>;
 }
 

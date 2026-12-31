@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { canCountAs, type FlowChoice } from '../domain/flows.js';
 import { applyDelta, requirePositive, total } from '../domain/money.js';
 
 type LockedBucket = { id: string; balance_cents: string };
@@ -24,7 +25,9 @@ export async function recordOperation(
   entries: EntryInput[],
   note?: string,
   idempotencyKey?: string,
+  countsAs?: FlowChoice,
 ): Promise<string> {
+  if (countsAs && !canCountAs(total(entries.map((entry) => BigInt(entry.amountCents))), countsAs)) throw new Error('INVALID_FLOW_CHOICE');
   const balances = await lockBuckets(client, userId, entries.map((entry) => entry.bucketId));
   const next = new Map(balances);
   for (const entry of entries) {
@@ -45,7 +48,17 @@ export async function recordOperation(
       [operationId, entry.bucketId, entry.amountCents, balance.toString()],
     );
   }
+  if (countsAs) await chooseFlow(client, userId, operationId, countsAs);
   return operationId;
+}
+
+/** Scrive come si conta un movimento in Andamento; il movimento non cambia mai. */
+export async function chooseFlow(client: Pick<PoolClient, 'query'>, userId: string, operationId: string, countsAs: FlowChoice): Promise<void> {
+  await client.query(
+    `INSERT INTO operation_flow_choices(operation_id,user_id,counts_as) VALUES($1,$2,$3)
+     ON CONFLICT (operation_id) DO UPDATE SET counts_as=EXCLUDED.counts_as,updated_at=now()`,
+    [operationId, userId, countsAs],
+  );
 }
 
 export function transferEntries(fromBucketId: string, toBucketId: string, amountCents: string): EntryInput[] {

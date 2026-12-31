@@ -11,7 +11,7 @@ const MAX_GROUPS = 40;
 export const getTrends = defineTool({
   name: 'get_trends',
   description: 'Net worth at the end of each month, up to 36 months, or how it splits by bucket, institution or type. The current month is not over yet. '
-    + 'Only today\'s active buckets are counted, also in past months, with the institution and type they have today. Market value is not included.',
+    + 'Buckets left out of the total are not counted; one deleted since counts in the months before that, and appears only in the total. Institution and type are those of today. Market value is not included.',
   input: z.strictObject({
     months: z.number().int().min(1).max(36).default(12),
     groupBy: z.enum(['total', ...GROUPINGS]).default('total'),

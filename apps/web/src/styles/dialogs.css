@@ -192,3 +192,104 @@
     0 0 0 3px var(--sf),
     0 0 0 5px var(--ink);
 }
+
+/* Poche risposte che valgono appena premute. */
+.choice-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choice-sheet p {
+  margin: 0;
+  color: var(--mu);
+  font-size: 13px;
+}
+.choice-sheet .form-error {
+  color: var(--neg);
+}
+.choice-amount {
+  font-size: 30px;
+  font-weight: 700;
+}
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choice-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 2px solid var(--ln);
+  border-radius: 18px;
+  color: var(--ink);
+  font-weight: 700;
+  text-align: left;
+}
+.choice-option > span {
+  min-width: 0;
+  flex: 1;
+}
+.choice-option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mu);
+  font-size: 13px;
+  font-weight: 500;
+}
+.choice-option i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 2px solid var(--ln2);
+  border-radius: 50%;
+}
+.choice-option[aria-pressed="true"] {
+  border-color: var(--act);
+}
+.choice-option[aria-pressed="true"] i {
+  border: 6px solid var(--act);
+}
+
+/* Ciò che si è appena fatto, con la via del ritorno; su telefono sopra la navigazione. */
+.undo-notice {
+  position: fixed;
+  z-index: 45;
+  right: 16px;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px);
+  left: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 440px;
+  min-height: 52px;
+  margin: auto;
+  padding: 4px 8px 4px 18px;
+  border-radius: 18px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 700;
+  animation: notice-in 0.2s ease;
+}
+.undo-notice button {
+  min-height: 44px;
+  padding: 0 12px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+:root[data-mobile-ui="false"] .undo-notice {
+  bottom: 24px;
+}

@@ -304,6 +304,45 @@ describe('MoveMoney',()=>{
     await waitFor(()=>expect(apiMock).toHaveBeenCalledWith('/rebalances',{method:'POST',body:JSON.stringify({bucketIds:[buckets[1]!.id,buckets[0]!.id],targetTotalCents:'20000',idempotencyKey:key})}));
   });
 
+  describe('first money',()=>{
+    const withNew=(...names:string[])=>apiMock.mockImplementation((path:string)=>Promise.resolve(path==='/dashboard'?{...dashboard,buckets:buckets.map(bucket=>({...bucket,hasMovements:!names.includes(bucket.name)}))}:path==='/templates'?{templates:[{id:'t1',name:'Stipendio',mode:'percentage',items:[{bucketId:buckets[0]!.id,amountCents:null,percentageBasisPoints:3333},{bucketId:buckets[1]!.id,amountCents:null,percentageBasisPoints:6667}]}]}:{operationId:'op'}));
+    const sent=(path:string)=>apiMock.mock.calls.filter(([url])=>url===path).map(([,request])=>JSON.parse(request.body));
+    async function distribute(){
+      renderMove('distribuisci');
+      fireEvent.click(await screen.findByRole('button',{name:'Stipendio'}));
+      fireEvent.change(screen.getByLabelText('Totale da distribuire'),{target:{value:'100'}});
+      fireEvent.click(screen.getByRole('button',{name:'Distribuisci €100,00'}));
+    }
+
+    it('asks once when a distribution only reaches new buckets',async()=>{
+      withNew('Risparmi','Spese');
+      await distribute();
+      fireEvent.click(within(await screen.findByRole('dialog',{name:'Primi soldi in 2 bucket'})).getByRole('button',{name:/^Li avevo già/}));
+      expect(await screen.findByText('Home')).toBeInTheDocument();
+      expect(sent('/distributions')).toEqual([expect.objectContaining({totalCents:'10000',countsAs:'none'})]);
+    });
+
+    it('does not ask when a salary also reaches a new bucket',async()=>{
+      withNew('Risparmi');
+      await distribute();
+      expect(await screen.findByText('Home')).toBeInTheDocument();
+      expect(sent('/distributions')[0]).not.toHaveProperty('countsAs');
+    });
+
+    it('asks when a rebalance credits a new bucket, never when money is only moved',async()=>{
+      withNew('Risparmi','Spese');
+      renderMove('ribilancia');
+      fireEvent.click(await screen.findByRole('button',{name:'Seleziona Risparmi'}));
+      fireEvent.change(screen.getByLabelText('Totale reale'),{target:{value:'150'}});
+      fireEvent.click(screen.getByRole('button',{name:'Ribilancia'}));
+      const dialog=await screen.findByRole('dialog',{name:'Primi soldi in Risparmi'});
+      expect(dialog).toHaveTextContent('+€50,00');
+      fireEvent.click(within(dialog).getByRole('button',{name:/^Sono soldi nuovi/}));
+      expect(await screen.findByText('Home')).toBeInTheDocument();
+      expect(sent('/rebalances')).toEqual([expect.objectContaining({countsAs:'income'})]);
+    });
+  });
+
   it('explains that an unchanged total cannot be rebalanced',async()=>{
     renderMove('ribilancia');
 

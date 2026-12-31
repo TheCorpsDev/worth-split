@@ -82,6 +82,8 @@ const oneDecimal=numberFormat({maximumFractionDigits:1});
 export const formatPercent=(value:number)=>`${oneDecimal.format(value)}%`;
 
 export const HIDDEN_AMOUNT='••••••';
+/** Dove quello intero non entra. */
+export const HIDDEN_SHORT='••';
 
 /**
  * Formats integer cents as "€1.234,56" ("€1,234.56" in English) using string

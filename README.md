@@ -83,7 +83,8 @@ Money has different purposes: day-to-day spending, an emergency fund, holidays, 
 
 - Full history with filters by operation type, month and bucket, plus search, paginated on desktop.
 - **CSV export** of what the filters show, or of every operation, ready for Excel in Italian format.
-- Trends over 6 months, 1 year or the whole history, with composition and change by **bucket, institution or type**.
+- Trends over 6 months, 1 year or the whole history, with composition and change by **bucket, institution or type**, with or without the buckets left out of the total.
+- **Income, expenses and what you saved**, for the period, month by month and one operation at a time. Moving money between buckets never counts, refunds lower your expenses, and you decide how to count an operation: money you already had, for example, is not income.
 
 ### Reminders
 

@@ -12,7 +12,7 @@ import { bucketLogo } from '../lib/bucketLogo';
 import { placementParts } from '../lib/institutions';
 import { Facts } from '../components/Facts';
 import { needsUpdate } from '../lib/updateReminder';
-import type { Bucket,Dashboard } from '../types';
+import type { Bucket,Dashboard,FlowChoice } from '../types';
 import { FlowHeader } from '../components/FlowHeader';
 import { Money } from '../components/Money';
 import { AmountEntry } from '../components/AmountEntry';
@@ -26,6 +26,8 @@ import { UpdateReminderNotice } from '../components/UpdateReminderNotice';
 import { DeleteBucketModal } from '../components/DeleteBucketModal';
 import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../lib/withdrawal';
+import { FirstMoneySheet } from '../components/FirstMoneySheet';
+import { isFirstMoney } from '../lib/flows';
 import { bucket as t,type BucketMode as Mode } from '../i18n/bucket';
 import { common } from '../i18n/common';
 
@@ -50,6 +52,7 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const [error,setError]=useState('');
   const [sheet,setSheet]=useState<'actions'|'delete'|null>(null);
   const [confirming,setConfirming]=useState(false);
+  const [asking,setAsking]=useState(false);
   const key=useRef(newKey());
   const logo=bucketLogo(bucket);
   const balance=BigInt(bucket.balanceCents);
@@ -58,7 +61,8 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
   const next=mode==='add'?balance+cents:mode==='subtract'?balance-cents:amount===''?balance:cents;
   const unchanged=mode==='set'?(amount===''||next===balance):cents<=0n;
   const adjust=useMutation({
-    mutationFn:()=>api(`/buckets/${bucket.id}/adjust`,{method:'POST',body:JSON.stringify({mode,amountCents:cents.toString(),note:note.trim(),idempotencyKey:key.current})}),
+    // JSON tralascia countsAs quando non si è chiesto nulla.
+    mutationFn:(countsAs?:FlowChoice)=>api(`/buckets/${bucket.id}/adjust`,{method:'POST',body:JSON.stringify({mode,amountCents:cents.toString(),note:note.trim(),countsAs,idempotencyKey:key.current})}),
     onSuccess:()=>{refreshFinancialData(qc);goBack()},
     onError:()=>setError(mode==='subtract'||next<0n?t.negativeRefused:common.failed),
   });
@@ -74,7 +78,8 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
     // Money leaving a protected bucket needs one more yes.
     const loss=mode==='subtract'?cents:mode==='set'?balance-next:0n;
     if(protectedWithdrawals([{bucket,cents:loss}]).length){setConfirming(true);return}
-    adjust.mutate();
+    if(next>balance&&isFirstMoney([bucket])){setAsking(true);return}
+    adjust.mutate(undefined);
   }
   const prefix=mode==='add'?'+':mode==='subtract'?'−':'';
   const followsValue=Boolean(bucket.marketValue)||invitesMarketValue(bucket);
@@ -101,7 +106,8 @@ function BucketDetailView({bucket,totalCents}:{bucket:Bucket;totalCents:string})
       <button className="btn" disabled={unchanged||adjust.isPending}>{adjust.isPending?common.saving:`${t.mode[mode]} ${formatEuro(cents,hidden)}`}</button>
     </div>
   </form>
-    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket,cents:mode==='subtract'?cents:balance-next}])} action={mode==='set'?'set':'withdraw'} onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);adjust.mutate()}}/>}
+    {confirming&&<WithdrawalConfirm withdrawals={protectedWithdrawals([{bucket,cents:mode==='subtract'?cents:balance-next}])} action={mode==='set'?'set':'withdraw'} onCancel={()=>setConfirming(false)} onConfirm={()=>{setConfirming(false);adjust.mutate(undefined)}}/>}
+    {asking&&<FirstMoneySheet names={[bucket.name]} cents={next-balance} onCancel={()=>setAsking(false)} onChoose={countsAs=>{setAsking(false);adjust.mutate(countsAs)}}/>}
 
     {sheet==='actions'&&<Modal title={bucket.name} onClose={()=>setSheet(null)}><div className="sheet-list">
       <Link className="sheet-option" to={`/impostazioni/bucket/${bucket.id}`}><PencilLine aria-hidden="true"/><span>{common.editBucket}<small>{t.editHint}</small></span></Link>

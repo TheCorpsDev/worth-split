@@ -30,9 +30,10 @@ try {
   await client.query('UPDATE buckets SET balance_cents=0,updated_at=now() WHERE user_id=$1 AND archived_at IS NULL', [userId]);
   for (const [index, bucket] of buckets.entries()) await client.query('UPDATE buckets SET created_at=$1,updated_at=now() WHERE id=$2', [monthDate(startOffset(bucket, index), 1, 8), bucket.id]);
 
-  async function record(kind: 'adjustment' | 'transfer' | 'distribution', occurredAt: Date, note: string, changes: Change[]) {
+  async function record(kind: 'adjustment' | 'transfer' | 'distribution', occurredAt: Date, note: string, changes: Change[], countsAs?: 'none') {
     if (!changes.length) return;
     const operation = await client.query<{ id: string }>('INSERT INTO operations(user_id,kind,note,occurred_at) VALUES($1,$2,$3,$4) RETURNING id', [userId, kind, note, occurredAt]);
+    if (countsAs) await client.query('INSERT INTO operation_flow_choices(operation_id,user_id,counts_as) VALUES($1,$2,$3)', [operation.rows[0]!.id, userId, countsAs]);
     for (const change of changes) {
       const next = (balances.get(change.bucketId) ?? 0n) + change.amountCents;
       if (next < 0n) throw new Error('Il seed demo ha generato un saldo negativo.');
@@ -44,7 +45,7 @@ try {
   for (let offset = firstOffset; offset <= 0; offset++) {
     const active = buckets.filter((bucket, index) => startOffset(bucket, index) <= offset);
     const newBuckets = active.filter((bucket) => startOffset(bucket, buckets.indexOf(bucket)) === offset);
-    await record('distribution', monthDate(offset, 3, 9), 'Versamento iniziale', newBuckets.map((bucket) => ({ bucketId: bucket.id, amountCents: initialAmount(bucket) })));
+    await record('distribution', monthDate(offset, 3, 9), 'Versamento iniziale', newBuckets.map((bucket) => ({ bucketId: bucket.id, amountCents: initialAmount(bucket) })), 'none');
     await record('distribution', monthDate(offset, 5, 9), 'Stipendio', active.map((bucket) => ({ bucketId: bucket.id, amountCents: monthlyIncome(bucket) })));
     const spending = active.find((bucket) => bucket.type === 'spending');
     const saving = active.find((bucket) => bucket.type === 'saving');

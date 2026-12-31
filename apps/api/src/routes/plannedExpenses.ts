@@ -338,8 +338,19 @@ export function registerPlannedExpenseRoutes(app: FastifyInstance): void {
   // immutable ledger operations stay in the financial history.
   app.delete('/api/planned-expenses/:id/permanent', { preHandler: requireAuth }, async (request, reply) => {
     const plannedExpenseId = id.parse((request.params as { id: string }).id);
+    // Senza il pagamento, i soldi restituiti da una correzione o da un annullamento
+    // sembrerebbero entrate in Andamento: prima si scrive come contarli.
     const result = await pool.query<{ id: string }>(
-      `DELETE FROM planned_expenses
+      `WITH refunds AS (
+         INSERT INTO operation_flow_choices(operation_id,user_id,counts_as)
+         SELECT pp.operation_id,pp.user_id,'expense'
+           FROM planned_expense_payments pp
+           JOIN planned_expense_occurrences o ON o.id=pp.occurrence_id
+           JOIN planned_expenses p ON p.id=o.planned_expense_id
+          WHERE p.id=$1 AND p.user_id=$2 AND p.archived_at IS NOT NULL AND pp.amount_cents<0
+         ON CONFLICT (operation_id) DO NOTHING
+       )
+       DELETE FROM planned_expenses
        WHERE id=$1 AND user_id=$2 AND archived_at IS NOT NULL
        RETURNING id`,
       [plannedExpenseId, request.userId],
