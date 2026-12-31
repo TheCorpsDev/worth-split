@@ -15,6 +15,7 @@ import { Avatar } from '../components/Avatar';
 import { useMobileLayout } from '../lib/useMobileLayout';
 import type { Bucket,Dashboard,Operation,PlannedExpensesResponse,TrendMonth } from '../types';
 import { Money } from '../components/Money';
+import { MonthBars } from '../components/MonthBars';
 import { MarketTileLine } from '../components/MarketValue';
 import { GoalProgress } from '../components/GoalProgress';
 import { hasGoal } from '../lib/goal';
@@ -25,7 +26,6 @@ import { BucketPicker } from '../components/BucketPicker';
 import { needsUpdate } from '../lib/updateReminder';
 import { WithdrawalConfirm } from '../components/WithdrawalConfirm';
 import { protectedWithdrawals } from '../lib/withdrawal';
-import { Sparkline } from '../components/Sparkline';
 import { BrandMark } from '../components/BrandMark';
 import { common } from '../i18n/common';
 import { home as t } from '../i18n/home';
@@ -81,7 +81,7 @@ export function Home(){
   const summary=plannedSummary(planned.data?.expenses??[]);
   const afterPlanned=BigInt(data.totalCents)-summary.pending;
   const change=BigInt(data.monthlyChangeCents);
-  const sparkMonths=(trends.data?.months??[]).slice(-12);
+  const latestMonths=(trends.data?.months??[]).slice(-12);
   const plannedProgress=summary.actual+summary.pending>0n?Number(summary.actual*1000n/(summary.actual+summary.pending))/10:0;
   const now=new Date();
 
@@ -116,7 +116,7 @@ export function Home(){
     <section className="hero-tile home-hero" aria-label={t.netWorth}>
       <div className="cap">{common.netWorth}</div>
       <Money className="mono home-total" cents={data.totalCents} hidden={hidden}/>
-      <div className="home-hero-row">{changeChip}<Sparkline className="home-spark" months={sparkMonths}/></div>
+      <div className="home-hero-row">{changeChip}<MonthBars className="home-bars" months={latestMonths}/></div>
       {allocationBar}
     </section>
     <nav className="quick-actions" aria-label={t.moveMoney}>
@@ -148,7 +148,7 @@ export function Home(){
       <section className="hero-tile s6 desk-hero" aria-label={t.netWorth}>
         <div className="row-between"><span className="cap">{common.netWorth}</span>{changeChip}</div>
         <Money className="mono desk-total" cents={data.totalCents} hidden={hidden}/>
-        <Sparkline className="desk-spark" months={sparkMonths}/>
+        <MonthBars className="desk-bars" months={latestMonths}/>
         {allocationBar}
       </section>
       <Link className="tile s3 desk-stat" to="/previsioni">

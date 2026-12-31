@@ -82,6 +82,30 @@ describe('Home',()=>{
     expect(await screen.findByText('Ciao, Giulia')).toBeInTheDocument();
   });
 
+  it('draws the last twelve months as bars that start from zero, on the phone and on the desktop',async()=>{
+    const totals=['99900','0','5000','10000','10000','10000','10000','10000','10000','10000','10000','15000','20000'];
+    const fallback=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation(async(path:string,init?:RequestInit)=>path==='/trends'?{months:totals.map((totalCents,index)=>({month:`${index===0?2025:2026}-${String(index===0?12:index).padStart(2,'0')}`,totalCents,buckets:[]}))}:fallback(path,init));
+    const heights=()=>[...document.querySelectorAll<HTMLElement>('.month-bars span')].map(bar=>bar.style.height);
+    for(const mobileUi of ['true','false']){
+      document.documentElement.dataset.mobileUi=mobileUi;
+      renderHome();
+      // The month before the last twelve is left out, so it does not flatten the others.
+      await waitFor(()=>expect(heights()).toEqual(['0%','25%',...Array<string>(8).fill('50%'),'75%','100%']));
+      cleanup();
+    }
+    delete document.documentElement.dataset.mobileUi;
+  });
+
+  it('leaves the bars out until there are two months to compare',async()=>{
+    const fallback=apiMock.getMockImplementation()!;
+    apiMock.mockImplementation(async(path:string,init?:RequestInit)=>path==='/trends'?{months:[{month:'2026-07',totalCents:'30000',buckets:[]}]}:fallback(path,init));
+    const {client}=renderHome();
+    await screen.findByLabelText('Patrimonio');
+    await waitFor(()=>expect(client.getQueryState(['trends'])?.status).toBe('success'));
+    expect(document.querySelector('.month-bars')).not.toBeInTheDocument();
+  });
+
   it('marks the market values that follow the exchange, not the ones typed by hand',async()=>{
     const value={valuedOn:'2026-07-01',valueCents:'22000',balanceCents:'20000'};
     const withValues=(first:string|null,second:string|null):Dashboard=>({...dashboard,buckets:[{...dashboard.buckets[0]!,plannedExpenseCents:'0',marketValue:{...value,investedCents:first}},{...dashboard.buckets[1]!,marketValue:{...value,investedCents:second}}]});
