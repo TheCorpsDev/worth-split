@@ -16,6 +16,7 @@ const operationNames: Record<string, string> = {
   'PATCH /api/buckets/:id': 'bucket.update',
   'GET /api/buckets/:id/logo': 'bucket.logo.read',
   'PATCH /api/buckets/:id/total-visibility': 'bucket.total_visibility.update',
+  'PATCH /api/buckets/:id/trends-visibility': 'bucket.trends_visibility.update',
   'DELETE /api/buckets/:id': 'bucket.archive',
   'PUT /api/buckets/order': 'bucket.order.update',
   'POST /api/buckets/:id/adjust': 'bucket.adjust',

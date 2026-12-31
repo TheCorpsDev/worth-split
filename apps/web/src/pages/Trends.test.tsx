@@ -14,8 +14,8 @@ import { Trends } from './Trends';
 const {apiMock}=vi.hoisted(()=>({apiMock:vi.fn()}));
 vi.mock('../lib/api',()=>({api:apiMock}));
 
-const bucket=(id:string,name:string,balanceCents:string,rest:Partial<TrendBucket>={}):TrendBucket=>({id,name,type:'saving',color:'#B49CFF',includeInTotal:true,institution:null,archived:false,balanceCents,...rest});
-const flow=(month:string,incomeCents:string,expenseCents:string,rest:Partial<MonthlyFlow>={}):MonthlyFlow=>({month,incomeCents,expenseCents,outsideTotalCents:'0',uncountedIn:{count:0,cents:'0'},uncountedOut:{count:0,cents:'0'},...rest});
+const bucket=(id:string,name:string,balanceCents:string,rest:Partial<TrendBucket>={}):TrendBucket=>({id,name,type:'saving',color:'#B49CFF',includeInTotal:true,inTrends:true,institution:null,archived:false,balanceCents,...rest});
+const flow=(month:string,incomeCents:string,expenseCents:string,rest:Partial<MonthlyFlow>={}):MonthlyFlow=>({month,incomeCents,expenseCents,movedCents:'0',uncountedIn:{count:0,cents:'0'},uncountedOut:{count:0,cents:'0'},...rest});
 const movement=(id:string,day:string,amountCents:string,rest:Partial<FlowMovement>={}):FlowMovement=>({id,day,kind:'adjustment',note:id,plannedExpense:null,amountCents,bucketName:'Conto',bucketCount:1,countsAs:BigInt(amountCents)>0n?'income':'expense',choice:null,...rest});
 
 let months:TrendMonth[];
@@ -42,7 +42,7 @@ describe('Trends',()=>{
       {month:'2026-07',totalCents:'20000',buckets:[bucket('a','Risparmi','20000'),bucket('x','Nonna','5000',{includeInTotal:false})]},
       {month:'2026-08',totalCents:'30000',buckets:[bucket('a','Risparmi','30000'),bucket('x','Nonna','9000',{includeInTotal:false})]},
     ];
-    flows=[flow('2026-06','12000','2000'),flow('2026-07','20000','5000'),flow('2026-08','15000','1000',{outsideTotalCents:'4000',uncountedIn:{count:1,cents:'700'}})];
+    flows=[flow('2026-06','12000','2000'),flow('2026-07','20000','5000'),flow('2026-08','15000','1000',{uncountedIn:{count:1,cents:'700'}})];
     movements=[movement('Stipendio','2026-08-27','15000'),movement('Regalo','2026-07-03','20000')];
     apiMock.mockReset();
     apiMock.mockImplementation((path:string)=>{
@@ -54,22 +54,18 @@ describe('Trends',()=>{
   });
   afterEach(()=>{cleanup();vi.useRealTimers()});
 
-  it('starts from the net worth of today, with the excluded buckets and the change over the period',async()=>{
+  it('starts from the net worth of today, with the buckets left out of Home and the change over the period',async()=>{
     open();
     const figure=await screen.findByRole('region',{name:'Patrimonio oggi'});
     expect(figure).toHaveTextContent('€390,00');
-    expect(figure).toHaveTextContent('di cui €90,00 in bucket esclusi');
     expect(bars()).toEqual(['Giugno 2026: €100,00','Luglio 2026: €250,00','Agosto 2026: €390,00']);
     expect(screen.getByText('vs lug').closest('.tile')).toHaveTextContent('+€140,00');
     // Lo storico comincia dentro il periodo: si parte da zero, quindi niente percentuale.
     expect(screen.getByText('3 mesi').closest('.tile')).toHaveTextContent('3 mesi+€390,00');
-    expect(screen.getByRole('region',{name:'Composizione del patrimonio'})).toHaveTextContent('Nonnaescluso23%€90,00+€90,00');
+    expect(screen.getByRole('region',{name:'Composizione del patrimonio'})).toHaveTextContent('Nonna23%€90,00+€90,00');
     expect(document.querySelectorAll('[aria-pressed="true"] .trend-point')).toHaveLength(0);
-
-    await press('Con esclusi');
-    expect(figure).toHaveTextContent('€300,00');
-    expect(figure).toHaveTextContent('senza €90,00 in bucket esclusi');
-    expect(address()).toBe('/andamento?esclusi=no');
+    expect(screen.getByRole('button',{name:'Tutti i bucket'})).toBeInTheDocument();
+    expect(figure).not.toHaveTextContent('Senza');
   });
 
   it('measures the period from the month before it',async()=>{
@@ -78,7 +74,8 @@ describe('Trends',()=>{
     // Da €30 a fine marzo a €90.
     expect((await screen.findByText('6 mesi')).closest('.tile')).toHaveTextContent('+200%');
     expect(screen.getByText('6 mesi').closest('.tile')).toHaveTextContent('+€60,00');
-    expect(screen.queryByRole('button',{name:'Con esclusi'})).not.toBeInTheDocument();
+    // Con un bucket solo non c'è nulla da scegliere.
+    expect(screen.queryByRole('button',{name:'Tutti i bucket'})).not.toBeInTheDocument();
   });
 
   it('picks a month from the chart, moves with the arrows and goes back to the whole period',async()=>{
@@ -157,16 +154,94 @@ describe('Trends',()=>{
 
   it('explains what was set aside only when asked, and lists it month by month',async()=>{
     flows[1]=flow('2026-07','1000','5000');
+    flows[2]=flow('2026-08','15000','1000',{movedCents:'-4000'});
+    months[2]!.buckets[1]!.inTrends=false;
     open('/andamento?misura=da-parte');
-    expect((await screen.findByRole('region',{name:'Messi da parte, ultimi 12 mesi'})).querySelector('.trend-total')).toHaveTextContent('+€200,00');
-    expect(screen.queryByText(/bucket esclusi dal totale/)).not.toBeInTheDocument();
+    expect((await screen.findByRole('region',{name:'Messi da parte, ultimi 12 mesi'})).querySelector('.trend-total')).toHaveTextContent('+€160,00');
+    expect(screen.queryByText('Spostati in Nonna')).not.toBeInTheDocument();
     await press('Come si arriva a questa cifra');
-    expect(screen.getByText('€40,00 sono andati in bucket esclusi dal totale della Home.')).toBeInTheDocument();
+    // Spostarli in un bucket che non si vede non è spenderli, ma da qui sono andati via.
+    expect(screen.getByText('Spostati in Nonna').parentElement).toHaveTextContent('−€40,00');
+    expect(screen.getByText('Senza Nonna')).toBeInTheDocument();
     expect(chart().querySelectorAll('.trend-bar.below.neg')).toHaveLength(1);
     const list=screen.getByRole('region',{name:'Mese per mese'});
-    expect(within(list).getAllByRole('button').map(row=>row.textContent)).toEqual(['Agosto 2026+€140,00','Luglio 2026−€40,00','Giugno 2026+€100,00']);
+    expect(within(list).getAllByRole('button').map(row=>row.textContent)).toEqual(['Agosto 2026+€100,00','Luglio 2026−€40,00','Giugno 2026+€100,00']);
     fireEvent.click(within(list).getByRole('button',{name:/^Luglio/}));
     expect(address()).toBe('/andamento?misura=da-parte&mese=2026-07');
+  });
+
+  describe('the buckets to count',()=>{
+    type Saved={path:string;inTrends:boolean;done:(failed?:boolean)=>void};
+    let saved:Saved[];
+    beforeEach(()=>{
+      saved=[];
+      months[0]!.buckets.push(bucket('old','Vecchio','1000',{archived:true}));
+      const answer=apiMock.getMockImplementation()!;
+      apiMock.mockImplementation((path:string,request?:{body:string})=>path.endsWith('/trends-visibility')
+        ?new Promise<void>((resolve,reject)=>{const {inTrends}=JSON.parse(request!.body) as {inTrends:boolean};saved.push({path,inTrends,done:failed=>{
+          if(failed){reject(new Error('offline'));return}
+          months=months.map(month=>({...month,buckets:month.buckets.map(item=>path===`/buckets/${item.id}/trends-visibility`?{...item,inTrends}:item)}));
+          resolve();
+        }})})
+        :answer(path));
+    });
+    const reads=()=>apiMock.mock.calls.filter(([path])=>path==='/trends').length;
+    const tick=(name:RegExp)=>within(screen.getByRole('dialog',{name:'Bucket in Andamento'})).getByRole('button',{name});
+    const figure=()=>screen.getByRole('region',{name:'Patrimonio oggi',hidden:true}).querySelector('.trend-total');
+
+    it('leaves one out at once, saves in order and reads again only after the last',async()=>{
+      open();
+      await press('Tutti i bucket');
+      expect(within(screen.getByRole('dialog')).getAllByRole('button',{pressed:true}).map(row=>row.textContent)).toEqual(['Risparmi€300,00','NonnaEscluso dalla Home€90,00','VecchioEliminato€0,00']);
+      fireEvent.click(tick(/^Nonna/));
+      await waitFor(()=>expect(figure()).toHaveTextContent('€300,00'));
+      expect(tick(/^Nonna/)).toHaveAttribute('aria-pressed','false');
+      expect(screen.getByText('Senza Nonna')).toBeInTheDocument();
+      fireEvent.click(tick(/^Vecchio/));
+      await waitFor(()=>expect(screen.getByText('Senza 2 bucket')).toBeInTheDocument());
+      expect(saved.map(({path,inTrends})=>[path,inTrends])).toEqual([['/buckets/x/trends-visibility',false]]);
+      saved[0]!.done();
+      await waitFor(()=>expect(saved).toHaveLength(2));
+      expect(reads()).toBe(1);
+      expect(tick(/^Vecchio/)).toHaveAttribute('aria-pressed','false');
+      saved[1]!.done();
+      await waitFor(()=>expect(reads()).toBe(2));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+      expect(await screen.findByRole('button',{name:'1 bucket su 3'})).toBeInTheDocument();
+      expect(screen.getByRole('region',{name:'Composizione del patrimonio'})).not.toHaveTextContent('Nonna');
+      // Vale in ogni vista, e nell'elenco completo.
+      await press('Entrate');
+      expect(screen.getByRole('button',{name:'1 bucket su 3'})).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('link',{name:'Vedi tutte'}));
+      expect(await screen.findByText('Senza 2 bucket')).toBeInTheDocument();
+    });
+
+    it('puts a tick back when it cannot be saved, and says so',async()=>{
+      open();
+      await press('Tutti i bucket');
+      fireEvent.click(tick(/^Nonna/));
+      await waitFor(()=>expect(saved).toHaveLength(1));
+      saved[0]!.done(true);
+      expect(await within(screen.getByRole('dialog')).findByText('Operazione non riuscita. Riprova.')).toBeInTheDocument();
+      expect(tick(/^Nonna/)).toHaveAttribute('aria-pressed','true');
+      expect(figure()).toHaveTextContent('€390,00');
+    });
+
+    it('keeps at least one, and stays usable when none is left',async()=>{
+      months=months.map(month=>({...month,buckets:month.buckets.map(item=>({...item,inTrends:item.id==='x'}))}));
+      open();
+      await press('1 bucket su 3');
+      fireEvent.click(tick(/^Nonna/));
+      expect(await screen.findByText('Lascia almeno un bucket.')).toBeInTheDocument();
+      expect(saved).toHaveLength(0);
+      cleanup();
+      // L'ultimo mostrato si può sempre eliminare altrove.
+      months=months.map(month=>({...month,buckets:month.buckets.map(item=>({...item,inTrends:false}))}));
+      flows=[];
+      open();
+      expect(await screen.findByRole('button',{name:'0 bucket su 3'})).toBeInTheDocument();
+      expect(screen.getByRole('region',{name:'Patrimonio oggi'})).toHaveTextContent('€0,00');
+    });
   });
 
   it('counts a movement in another way, and undoes it to what it was before',async()=>{

@@ -40,6 +40,7 @@ const adjustment = z.object({
   countsAs: flowChoiceSchema.optional(),
 });
 const totalVisibility = z.object({ includeInTotal: z.boolean() });
+const trendsVisibility = z.object({ inTrends: z.boolean() });
 
 type ParsedLogo = { change: boolean; bytes: Buffer | null; mime: string | null };
 /** Turns the optional `logo` field into the columns to write; throws BucketLogoError for a bad image. */
@@ -158,6 +159,14 @@ export function registerBucketRoutes(app: FastifyInstance): void {
        WHERE id=$2 AND user_id=$3 AND archived_at IS NULL RETURNING id`,
       [input.includeInTotal, bucketId, request.userId],
     );
+    return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
+  });
+
+  // Vale anche per un bucket eliminato: in Andamento resta nei mesi in cui esisteva.
+  app.patch('/api/buckets/:id/trends-visibility', { preHandler: requireAuth }, async (request, reply) => {
+    const bucketId = id.parse((request.params as { id: string }).id);
+    const { inTrends } = trendsVisibility.parse(request.body);
+    const result = await pool.query('UPDATE buckets SET in_trends=$1, updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id', [inTrends, bucketId, request.userId]);
     return result.rowCount ? reply.code(204).send() : reply.code(404).send({ error: 'BUCKET_NOT_FOUND' });
   });
 

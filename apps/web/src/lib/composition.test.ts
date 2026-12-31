@@ -2,7 +2,7 @@ import { describe,expect,it } from 'vitest';
 import type { TrendBucket,TrendMonth } from '../types';
 import { composition,institutionColors } from './composition';
 
-const bucket=(id:string,balanceCents:string,extra:Partial<TrendBucket>={}):TrendBucket=>({id,name:id,type:'saving',color:'#112233',includeInTotal:true,institution:null,balanceCents,...extra});
+const bucket=(id:string,balanceCents:string,extra:Partial<TrendBucket>={}):TrendBucket=>({id,name:id,type:'saving',color:'#112233',includeInTotal:true,inTrends:true,institution:null,balanceCents,...extra});
 const month=(name:string,buckets:TrendBucket[]):TrendMonth=>({month:name,totalCents:'0',buckets});
 const now=month('2026-12',[
   bucket('Conto','300000',{type:'spending',institution:'Fineco'}),

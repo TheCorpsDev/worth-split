@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { MonthlyFlow,TrendMonth } from '../types';
+import type { MonthlyFlow,TrendBucket,TrendMonth } from '../types';
 import { trends as t } from '../i18n/trends';
 import { api } from './api';
 import type { Grouping } from './composition';
@@ -32,7 +32,6 @@ export function useTrendsView(){
     measure:named(measureNames,params.get('misura'),'worth'),setMeasure:(value:Measure)=>set('misura',value==='worth'?null:measureNames[value]),
     range:named(rangeNames,params.get('periodo'),'12'),setRange:(value:Range)=>set('periodo',value==='12'?null:rangeNames[value]),
     month:asMonth(params.get('mese')),setMonth:(value:string|null)=>set('mese',value),
-    withExcluded:params.get('esclusi')!=='no',setWithExcluded:(value:boolean)=>set('esclusi',value?null:'no'),
     grouping:named(groupingNames,params.get('gruppo'),'bucket'),setGrouping:(value:Grouping)=>set('gruppo',value==='bucket'?null:groupingNames[value]),
     onlyUncounted:params.get('contati')==='no',setOnlyUncounted:(value:boolean)=>set('contati',value?'no':null),
     /** Stesso periodo e stesso mese, per l'elenco di un lato. */
@@ -44,6 +43,13 @@ export function useTrendsView(){
   };
 }
 
+/** Ogni bucket di Andamento una volta sola, con il saldo di oggi: prima quelli che ci sono, poi gli eliminati. */
+function bucketsOf(months:TrendMonth[]):TrendBucket[]{
+  const buckets=new Map((months.at(-1)?.buckets??[]).map(bucket=>[bucket.id,bucket]));
+  for(const month of [...months].reverse())for(const bucket of month.buckets)if(!buckets.has(bucket.id))buckets.set(bucket.id,{...bucket,balanceCents:'0'});
+  return [...buckets.values()];
+}
+
 /** I mesi del periodo, con quello scelto al suo interno. Patrimonio ed entrate e uscite si chiedono a parte: alla Home serve solo il primo. */
 export function useTrends(range:Range,month:string){
   const worth=useQuery({queryKey:['trends'],queryFn:({signal})=>api<{months:TrendMonth[]}>('/trends',{signal})});
@@ -51,12 +57,13 @@ export function useTrends(range:Range,month:string){
   const months=worth.data?.months??noMonths;
   const flowMonths=money.data?.months??noFlows;
   const flows=useMemo(()=>new Map(flowMonths.map(flow=>[flow.month,flow])),[flowMonths]);
+  const buckets=useMemo(()=>bucketsOf(months),[months]);
   const start=Math.max(0,months.length-(range==='all'?MAX_MONTHS:Number(range)));
   const picked=month?months.findIndex(item=>item.month===month):-1;
   const selected=picked>=start?picked:null;
   const last=months.length-1;
   return {
-    months,flows,start,last,selected,
+    months,flows,buckets,start,last,selected,
     /** Primo e ultimo mese a cui si riferiscono le cifre: quello scelto, o tutto il periodo. */
     from:selected??start,to:selected??last,
     period:range==='all'?t.since(months[start]?monthYearInText(months[start].month):''):t.lastMonths(Number(range)),

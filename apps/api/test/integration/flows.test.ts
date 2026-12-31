@@ -34,17 +34,19 @@ describe.skipIf(!databaseUrl)('money in and out against a real PostgreSQL', () =
   };
   const count = (account: Account, id: string, countsAs: string | null) => account.send('PUT', `/api/operations/${id}/counts-as`, { countsAs });
 
-  /** Ciò che deve valere in ogni mese, qualunque cosa si conti e comunque si conti. */
+  const showInTrends = (account: Account, id: string, inTrends: boolean) => account.send('PATCH', `/api/buckets/${id}/trends-visibility`, { inTrends });
+
+  /** Ciò che deve valere in ogni mese, qualunque cosa si conti, comunque si conti e quali che siano i bucket mostrati. */
   async function expectToAddUp(account: Account) {
     const [flows, trends] = [await flowsOf(account), await trendsOf(account)];
-    const totals = trends.map((month) => sum(month.buckets.map((bucket) => bucket.balanceCents)));
-    const outside = trends.map((month) => sum(month.buckets.filter((bucket) => !bucket.includeInTotal).map((bucket) => bucket.balanceCents)));
+    const totals = trends.map((month) => sum(month.buckets.filter((bucket) => bucket.inTrends).map((bucket) => bucket.balanceCents)));
+    const outside = trends.map((month) => sum(month.buckets.filter((bucket) => bucket.inTrends && !bucket.includeInTotal).map((bucket) => bucket.balanceCents)));
     let excludedMoved = 0n;
     for (const [index, { month }] of trends.entries()) {
       const flow = flows.find((item) => item.month === month);
       const counted = flow ? BigInt(flow.incomeCents) - BigInt(flow.expenseCents) : 0n;
       const uncounted = flow ? BigInt(flow.uncountedIn.cents) + BigInt(flow.uncountedOut.cents) : 0n;
-      expect(counted + uncounted, `change of ${month}`).toBe(totals[index]! - (totals[index - 1] ?? 0n));
+      expect(counted + uncounted + BigInt(flow?.movedCents ?? '0'), `change of ${month}`).toBe(totals[index]! - (totals[index - 1] ?? 0n));
       excludedMoved += BigInt(flow?.outsideTotalCents ?? '0');
       // I singoli movimenti di un mese danno i suoi totali, da entrambi i lati.
       for (const side of ['income', 'expense'] as const) {
@@ -56,6 +58,8 @@ describe.skipIf(!databaseUrl)('money in and out against a real PostgreSQL', () =
           .toBe(BigInt((side === 'income' ? flow?.incomeCents : flow?.expenseCents) ?? '0'));
         expect({ count: spare.length, cents: sum(spare.map((movement) => movement.amountCents)).toString() }).toEqual(uncountedSide ?? { count: 0, cents: '0' });
         expect(mine.length + spare.length).toBe(movements.length);
+        // Ogni riga si può contare come offre la sua schermata: il segno è quello del movimento intero.
+        expect(movements.every((movement) => movement.bucketCount > 0 && movement.amountCents !== '0')).toBe(true);
         expect(movements.every((movement) => movement.day.startsWith(month))).toBe(true);
       }
     }
@@ -141,6 +145,104 @@ describe.skipIf(!databaseUrl)('money in and out against a real PostgreSQL', () =
     await expectToAddUp(account);
   });
 
+  it('leaves out the buckets its owner does not want in Trends, and still adds up', async () => {
+    const account = await richAccount(app, pool);
+    const [flowsBefore, trendsBefore] = [await flowsOf(account), await trendsOf(account)];
+    expect(flowsBefore.every((month) => month.movedCents === '0')).toBe(true);
+    const buckets = (await pool.query<{ id: string; name: string }>('SELECT id,name FROM buckets WHERE user_id=$1 ORDER BY sort_order,id', [account.id])).rows;
+    const choices = [...buckets.map((bucket) => [bucket]), buckets.filter((_, index) => index % 2 === 0), buckets.slice(0, -1), buckets];
+    for (const hidden of choices) {
+      // Dal database: la rotta ha un limite di scritture al minuto, e la provano gli altri test.
+      await pool.query('UPDATE buckets SET in_trends=NOT (id=ANY($2::uuid[])) WHERE user_id=$1', [account.id, hidden.map((bucket) => bucket.id)]);
+      const { trends } = await expectToAddUp(account);
+      // Il totale della Home non dipende da questa scelta, e i bucket nascosti restano nella risposta.
+      expect(trends.map((month) => month.totalCents)).toEqual(trendsBefore.map((month) => month.totalCents));
+      expect(trends.map((month) => month.buckets.length)).toEqual(trendsBefore.map((month) => month.buckets.length));
+    }
+    expect((await list(account, 'income')).movements).toEqual([]);
+    await pool.query('UPDATE buckets SET in_trends=true WHERE user_id=$1', [account.id]);
+    expect(await flowsOf(account)).toEqual(flowsBefore);
+  }, 120_000);
+
+  it('tells money that only left the shown buckets from money spent', async () => {
+    const account = await newAccount(app, pool);
+    const bucket = async (name: string) => {
+      expect((await account.send('POST', '/api/buckets', { name, type: 'saving', icon: 'wallet', color: '#8B5CF6' })).statusCode).toBe(201);
+      return (await pool.query<{ id: string }>('SELECT id FROM buckets WHERE user_id=$1 AND name=$2', [account.id, name])).rows[0]!.id;
+    };
+    const [spending, saving, pension, second] = [await bucket('Spese'), await bucket('Fondo'), await bucket('Pensione'), await bucket('Altra pensione')];
+    const post = async (url: string, payload: object) => expect((await account.send('POST', url, { ...payload, idempotencyKey: randomUUID() })).statusCode).toBe(201);
+    const now = async () => { const { incomeCents, expenseCents, movedCents, uncountedIn, uncountedOut } = (await flowsOf(account))[0]!; return { incomeCents, expenseCents, movedCents, uncountedIn, uncountedOut }; };
+    const none = { count: 0, cents: '0' };
+    for (const id of [pension, second]) expect((await showInTrends(account, id, false)).statusCode).toBe(204);
+
+    // Uno stipendio diviso conta solo per la parte finita nei bucket mostrati.
+    await post('/api/distributions', { totalCents: '1000', entries: [{ bucketId: spending, amountCents: '600' }, { bucketId: saving, amountCents: '100' }, { bucketId: pension, amountCents: '300' }] });
+    expect(await now()).toEqual({ incomeCents: '700', expenseCents: '0', movedCents: '0', uncountedIn: none, uncountedOut: none });
+    expect((await list(account, 'income')).movements).toMatchObject([{ amountCents: '700', bucketCount: 2, bucketName: null }]);
+    // Un versamento diretto e uno spostamento tra bucket nascosti non compaiono.
+    await post(`/api/buckets/${pension}/adjust`, { mode: 'add', amountCents: '120' });
+    await post('/api/transfers', { fromBucketId: pension, toBucketId: second, amountCents: '20' });
+    expect(await now()).toMatchObject({ incomeCents: '700', expenseCents: '0', movedCents: '0' });
+    // Versare nella pensione non è una spesa, ma non è più tra i soldi che si vedono; e viceversa.
+    await post('/api/transfers', { fromBucketId: spending, toBucketId: pension, amountCents: '60' });
+    expect(await now()).toMatchObject({ incomeCents: '700', expenseCents: '0', movedCents: '-60' });
+    await post('/api/transfers', { fromBucketId: second, toBucketId: saving, amountCents: '5' });
+    expect(await now()).toMatchObject({ incomeCents: '700', expenseCents: '0', movedCents: '-55' });
+    expect((await list(account, 'expense')).movements).toEqual([]);
+
+    // Un movimento che sposta e aggiunge insieme: 40 escono da Spese e 100 entrano nella
+    // pensione. I 40 non sono spesi, e i 60 nuovi sono finiti dove non si guarda.
+    const mixed = (await pool.query(`INSERT INTO operations(user_id,kind) VALUES($1,'rebalance') RETURNING id`, [account.id])).rows[0].id as string;
+    const change = async (id: string, cents: number) => {
+      const after = (await pool.query('UPDATE buckets SET balance_cents=balance_cents+$2 WHERE id=$1 RETURNING balance_cents::text AS cents', [id, cents])).rows[0].cents;
+      await pool.query('INSERT INTO operation_entries(operation_id,bucket_id,amount_cents,balance_after_cents) VALUES($1,$2,$3,$4)', [mixed, id, cents, after]);
+    };
+    await change(spending, -40);
+    await change(pension, 100);
+    expect(await now()).toMatchObject({ incomeCents: '700', expenseCents: '0', movedCents: '-95' });
+    expect((await list(account, 'income')).movements.map((movement) => movement.id)).not.toContain(mixed);
+    await change(saving, 70);
+    // Ora i bucket mostrati hanno 30 in più, tutti nuovi.
+    expect(await now()).toMatchObject({ incomeCents: '730', expenseCents: '0', movedCents: '-55' });
+    expect((await list(account, 'income')).movements.find((movement) => movement.id === mixed)).toMatchObject({ amountCents: '30', bucketCount: 2 });
+
+    // «Li avevo già» vale per la parte che si vede.
+    expect((await count(account, mixed, 'none')).statusCode).toBe(204);
+    expect(await now()).toMatchObject({ incomeCents: '700', uncountedIn: { count: 1, cents: '30' } });
+    await expectToAddUp(account);
+    // Nascondendo anche gli altri non resta un movimento non contato da zero.
+    for (const id of [spending, saving]) await showInTrends(account, id, false);
+    expect(await now()).toEqual({ incomeCents: '0', expenseCents: '0', movedCents: '0', uncountedIn: none, uncountedOut: none });
+  });
+
+  it('keeps the choice of a deleted bucket changeable, out of reach of others and in the backup', async () => {
+    const [account, target] = [await richAccount(app, pool), await newAccount(app, pool)];
+    const id = async (name: string) => (await pool.query<{ id: string }>('SELECT id FROM buckets WHERE user_id=$1 AND name=$2', [account.id, name])).rows[0]!.id;
+    const [spending, old] = [await id('Spese'), await id('Vecchio conto')];
+    const refused = await showInTrends(target, spending, false);
+    expect([refused.statusCode, refused.json()]).toEqual([404, { error: 'BUCKET_NOT_FOUND' }]);
+    expect((await account.send('PATCH', `/api/buckets/${spending}/trends-visibility`, { inTrends: 'no' })).statusCode).toBe(400);
+    // Le spese previste pagate, corrette e annullate da un bucket nascosto spariscono con lui.
+    expect((await showInTrends(account, spending, false)).statusCode).toBe(204);
+    expect((await list(account, 'expense')).movements.some((movement) => movement.plannedExpense === 'Telefono')).toBe(false);
+    expect((await showInTrends(account, old, false)).statusCode).toBe(204);
+
+    const hidden = (months: TrendMonth[]) => [...new Set(months.flatMap((month) => month.buckets.filter((bucket) => !bucket.inTrends).map((bucket) => bucket.name)))].sort();
+    expect(hidden(await trendsOf(account))).toEqual(['Spese', 'Vecchio conto']);
+    const backup = (await account.send('GET', '/api/backup/export')).json();
+    expect((await target.send('POST', '/api/backup/import', backup)).statusCode).toBe(204);
+    expect(hidden(await trendsOf(target))).toEqual(['Spese', 'Vecchio conto']);
+    expect(await flowsOf(target)).toEqual(await flowsOf(account));
+    // Un file più vecchio non ha il campo: si vedono tutti.
+    const older = { ...backup, buckets: backup.buckets.map((bucket: any) => ({ ...bucket, inTrends: undefined })) };
+    expect((await target.send('POST', '/api/backup/import', older)).statusCode).toBe(204);
+    expect(hidden(await trendsOf(target))).toEqual([]);
+
+    expect((await showInTrends(account, old, true)).statusCode).toBe(204);
+    expect(hidden(await trendsOf(account))).toEqual(['Spese']);
+  });
+
   it('keeps the movements of one account out of reach of another', async () => {
     const [owner, stranger] = [await richAccount(app, pool), await newAccount(app, pool)];
     const { id } = (await list(owner, 'income')).movements[0]!;
@@ -183,7 +285,7 @@ describe.skipIf(!databaseUrl)('money in and out against a real PostgreSQL', () =
     expect((await post('/api/rebalances', { bucketIds: [one], targetTotalCents: '1000', countsAs: 'income' })).statusCode).toBe(201);
     // Svuotato, ma non più nuovo.
     expect(await seen()).toEqual({ Uno: true, Due: true, Tre: true });
-    expect(await flowsOf(account)).toEqual([{ month: thisMonth(), incomeCents: '900', expenseCents: '50', outsideTotalCents: '0', uncountedIn: { count: 2, cents: '350' }, uncountedOut: { count: 0, cents: '0' } }]);
+    expect(await flowsOf(account)).toEqual([{ month: thisMonth(), incomeCents: '900', expenseCents: '50', movedCents: '0', outsideTotalCents: '0', uncountedIn: { count: 2, cents: '350' }, uncountedOut: { count: 0, cents: '0' } }]);
 
     // Rifiutato per intero: non si scrive né il movimento né il saldo.
     const refused = await post(`/api/buckets/${one}/adjust`, { mode: 'subtract', amountCents: '10', countsAs: 'income' });

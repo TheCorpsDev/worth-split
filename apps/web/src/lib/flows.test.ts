@@ -2,13 +2,13 @@ import { describe,expect,it } from 'vitest';
 import type { FlowMovement,MonthlyFlow } from '../types';
 import { averageOf,flowChoices,isFirstMoney,movementName,movementPlace,sumFlows } from './flows';
 
-const month=(values:Partial<MonthlyFlow>={}):MonthlyFlow=>({month:'2026-08',incomeCents:'0',expenseCents:'0',outsideTotalCents:'0',uncountedIn:{count:0,cents:'0'},uncountedOut:{count:0,cents:'0'},...values});
+const month=(values:Partial<MonthlyFlow>={}):MonthlyFlow=>({month:'2026-08',incomeCents:'0',expenseCents:'0',movedCents:'0',uncountedIn:{count:0,cents:'0'},uncountedOut:{count:0,cents:'0'},...values});
 const movement=(values:Partial<FlowMovement>={}):FlowMovement=>({id:'m',day:'2026-08-04',kind:'adjustment',note:null,plannedExpense:null,amountCents:'5000',bucketName:'Conto',bucketCount:1,countsAs:'income',choice:null,...values});
 
 describe('money in and out',()=>{
   it('adds up months, including those without movements and those with more refunds than expenses',()=>{
-    expect(sumFlows([month({incomeCents:'9007199254740993',expenseCents:'100',uncountedIn:{count:1,cents:'70'}}),undefined,month({expenseCents:'-300',outsideTotalCents:'40',uncountedOut:{count:2,cents:'-5'}})])).toEqual({
-      income:9007199254740993n,expense:-200n,saved:9007199254741193n,outside:40n,uncounted:{income:{count:1,cents:70n},expense:{count:2,cents:-5n}},
+    expect(sumFlows([month({incomeCents:'9007199254740993',expenseCents:'100',uncountedIn:{count:1,cents:'70'}}),undefined,month({expenseCents:'-300',movedCents:'-40',uncountedOut:{count:2,cents:'-5'}})])).toEqual({
+      income:9007199254740993n,expense:-200n,saved:9007199254741153n,moved:-40n,uncounted:{income:{count:1,cents:70n},expense:{count:2,cents:-5n}},
     });
     expect(sumFlows([]).saved).toBe(0n);
   });

@@ -7,6 +7,8 @@ export type TrendBucket = {
   type: BucketType;
   color: string;
   includeInTotal: boolean;
+  /** Se conta in Andamento: una scelta a parte da quella del totale. */
+  inTrends: boolean;
   institution: string | null;
   /** Eliminato dopo: compare solo nei mesi in cui esisteva ancora. */
   archived: boolean;
@@ -41,7 +43,7 @@ export async function readTrends(db: ReadDb, userId: string): Promise<TrendMonth
        WHERE o.user_id=$1 AND o.occurred_at >= (SELECT MIN(month_start) FROM months) + interval '1 month'
        GROUP BY e.bucket_id, date_trunc('month', o.occurred_at)
      ), balances AS (
-       SELECT months.month_start, b.id, b.name, b.type, b.color, b.include_in_total, b.institution, b.archived_at, b.sort_order,
+       SELECT months.month_start, b.id, b.name, b.type, b.color, b.include_in_total, b.in_trends, b.institution, b.archived_at, b.sort_order,
               b.balance_cents - COALESCE(SUM(c.change_cents) OVER (
                 PARTITION BY b.id ORDER BY months.month_start DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
               ), 0) AS balance_cents
@@ -52,7 +54,7 @@ export async function readTrends(db: ReadDb, userId: string): Promise<TrendMonth
      SELECT to_char(months.month_start, 'YYYY-MM') AS month,
             COALESCE(json_agg(json_build_object(
               'id', b.id, 'name', b.name, 'type', b.type, 'color', b.color,
-              'includeInTotal', b.include_in_total, 'institution', b.institution,
+              'includeInTotal', b.include_in_total, 'inTrends', b.in_trends, 'institution', b.institution,
               'archived', b.archived_at IS NOT NULL, 'balanceCents', b.balance_cents::text
             ) ORDER BY b.sort_order, b.id) FILTER (WHERE b.id IS NOT NULL), '[]') AS buckets
      FROM months LEFT JOIN balances b ON b.month_start=months.month_start
